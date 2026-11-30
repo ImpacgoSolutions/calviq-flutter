@@ -85,11 +85,14 @@ has_setting() {
   return 1
 }
 setting() { # print a non-secret setting (PORT, REDIS_ENABLED, ...)
+  # tolerant like dotenv: Windows line endings (\r), quotes, spaces, trailing "# comment"
   local k="$1" v
-  v="$(grep -E "^${k}=" .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"'"'" || true)"
+  v="$(grep -E "^\s*${k}\s*=" .env 2>/dev/null | tail -1 | cut -d= -f2- || true)"
   [[ -z "$v" ]] && v="$(grep -E "^${k}=" <<<"$RUNNING_ENV" | tail -1 | cut -d= -f2- || true)"
+  v="$(printf '%s' "$v" | tr -d '\r"'"'" | sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//')"
   printf '%s' "$v"
 }
+app_port() { local p; p="$(setting PORT)"; [[ "$p" =~ ^[0-9]+$ ]] || p=3000; printf '%s' "$p"; }
 
 restart_app() {
   case "$PM" in
@@ -100,26 +103,29 @@ restart_app() {
 }
 
 health() { # wait up to 90 s for /api/health → 200 and db:true
-  local port; port="$(setting PORT)"; port="${port:-3000}"
+  local port body="" code=""; port="$(app_port)"
   for _ in $(seq 1 45); do
-    local body
     body="$(curl -s -m 5 -w '\n%{http_code}' "http://127.0.0.1:${port}/api/health" || true)"
-    if [[ "$(tail -1 <<<"$body")" == "200" ]] && grep -q '"db":true' <<<"$body"; then
-      ok "health: $(head -1 <<<"$body")"; return 0
+    code="$(tail -1 <<<"$body")"
+    if [[ "$code" == "200" ]] && grep -q '"db":true' <<<"$body"; then
+      ok "health (port $port): $(head -1 <<<"$body")"; return 0
     fi
     sleep 2
   done
-  warn "health check failed: $(head -1 <<<"${body:-no answer}")"
+  warn "health check failed on http://127.0.0.1:${port}/api/health — HTTP ${code:-none}: $(head -1 <<<"${body}" | cut -c1-200)"
+  [[ "$code" == "503" ]] && warn "503 = the app runs but cannot reach the database (check DB_* in .env)"
+  [[ "$code" == "000" || -z "$code" ]] && warn "no answer on port $port — is PORT in .env the port this app listens on? (pm2 logs $PM_ID)"
   return 1
 }
 
 responds() { # the previous (older) code has no /api/health: any HTTP answer counts
-  local port; port="$(setting PORT)"; port="${port:-3000}"
+  local port code=""; port="$(app_port)"
   for _ in $(seq 1 45); do
-    local code; code="$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/api/health" || true)"
-    [[ "$code" != "000" && -n "$code" ]] && { ok "server answers (HTTP $code)"; return 0; }
+    code="$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/api/health" || true)"
+    [[ "$code" != "000" && -n "$code" ]] && { ok "server answers on port $port (HTTP $code)"; return 0; }
     sleep 2
   done
+  warn "no answer on port $port"
   return 1
 }
 
