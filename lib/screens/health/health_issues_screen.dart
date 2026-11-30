@@ -1,9 +1,13 @@
-// lib/screens/health/health_issues_screen.dart
+﻿// lib/screens/health/health_issues_screen.dart
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../services/health_management_service.dart';
-import 'package:dfms/screens/more/health_issue_detail_screen.dart';
+import '../../services/paginated_list_controller.dart';
+import 'package:calviq/screens/more/health_issue_detail_screen.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
 
 class HealthIssuesScreen extends StatefulWidget {
   const HealthIssuesScreen({super.key});
@@ -13,22 +17,50 @@ class HealthIssuesScreen extends StatefulWidget {
 }
 
 class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
-  List<Map<String, dynamic>> _issues = [];
-  bool _loading = true;
+  // Server-side pagination: issues are loaded 50 at a time as the user
+  // scrolls; the status tabs and priority chips are applied by the server.
+  // The stat tiles come from the server's farm-wide `summary`.
+  final _list = PaginatedListController(endpoint: '/healthissue');
+  Map<String, dynamic>? _summary;
   String _statusFilter = 'All';
   String _priorityFilter = 'All';
 
   @override
   void initState() {
     super.initState();
+    _list.addListener(_onListChanged);
     _loadIssues();
   }
 
-  Future<void> _loadIssues() async {
-    setState(() => _loading = true);
-    final data = await HealthManagementService.fetchIssues();
-    if (mounted) setState(() { _issues = data; _loading = false; });
+  @override
+  void dispose() {
+    _list.removeListener(_onListChanged);
+    _list.dispose();
+    super.dispose();
   }
+
+  void _onListChanged() {
+    if (!mounted) return;
+    setState(() {
+      // Keep the last tile values while a reload is in flight.
+      if (!_list.isLoading) _summary = _list.summary;
+    });
+  }
+
+  /// Reloads page 1 (keeping the current tab / priority) and the summary.
+  /// Used on open, pull-to-refresh and after report / resolve / detail.
+  Future<void> _loadIssues() => _list.refresh();
+
+  Map<String, String?> _serverFilters() => {
+        'status': _statusFilter == 'Active'
+            ? 'active'
+            : _statusFilter == 'Resolved'
+                ? 'resolved'
+                : null,
+        'priority': _priorityFilter == 'All' ? null : _priorityFilter.toLowerCase(),
+      };
+
+  void _applyFilters() => _list.setFilters(_serverFilters());
 
   // ─── Derived ────────────────────────────────────────────────────────────────
 
@@ -40,21 +72,13 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
     return true;
   }
 
-  List<Map<String, dynamic>> get _filtered {
-    return _issues.where((issue) {
-      if (_statusFilter == 'Active' && !_isActive(issue)) return false;
-      if (_statusFilter == 'Resolved' && _isActive(issue)) return false;
-      if (_priorityFilter != 'All') {
-        final p = (issue['priority'] ?? '').toString().toLowerCase();
-        if (p != _priorityFilter.toLowerCase()) return false;
-      }
-      return true;
-    }).toList();
-  }
+  // Status + priority filtering now happens on the server (before paging).
+  List<Map<String, dynamic>> get _filtered => _list.items;
 
-  int get _activeCount => _issues.where(_isActive).length;
-  int get _criticalCount =>
-      _issues.where((i) => (i['priority'] ?? '').toString().toLowerCase() == 'critical').length;
+  int _summaryInt(String key) => (_summary?[key] as num?)?.toInt() ?? 0;
+  int get _totalCount => _summaryInt('total_count');
+  int get _activeCount => _summaryInt('active_count');
+  int get _criticalCount => _summaryInt('critical_count');
 
   // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -64,7 +88,7 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
       case 'high':     return const Color(0xFFEF4444);
       case 'medium':   return const Color(0xFFF59E0B);
       case 'low':      return const Color(0xFF10B981);
-      default:         return const Color(0xFF6B7280);
+      default:         return context.textSecondary;
     }
   }
 
@@ -87,20 +111,20 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Text('Resolve Issue?',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
-        content: const Text('Mark this health issue as resolved?',
-            style: TextStyle(fontSize: 14, color: Color(0xFF6B7280))),
+        title: Text('Resolve Issue?',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: context.textPrimary)),
+        content: Text('Mark this health issue as resolved?',
+            style: TextStyle(fontSize: 14, color: context.textSecondary)),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel', style: TextStyle(color: Color(0xFF6B7280)))),
+              child: Text('common_cancel'.tr(), style: TextStyle(color: context.textSecondary))),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF10B981),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-            child: const Text('Resolve', style: TextStyle(color: Colors.white)),
+            child: Text('common_confirm'.tr(), style: const TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -110,15 +134,15 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
       await HealthManagementService.resolveIssue(id);
       _loadIssues();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Issue resolved successfully'),
-            backgroundColor: Color(0xFF10B981)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('common_success'.tr()),
+            backgroundColor: const Color(0xFF10B981)));
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Failed to resolve issue'),
-            backgroundColor: Color(0xFFEF4444)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('common_failed'.tr()),
+            backgroundColor: const Color(0xFFEF4444)));
       }
     }
   }
@@ -129,32 +153,29 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
   Widget build(BuildContext context) {
     final filtered = _filtered;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('Health Issues',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+        title: Text('health_title'.tr(),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.textPrimary)),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_circle_outline, color: Color(0xFF15803D), size: 24),
-            tooltip: 'Report Issue',
+            tooltip: 'health_add_treatment'.tr(),
             onPressed: () async {
               await context.push('/health/report-issue');
               _loadIssues();
             },
           ),
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Color(0xFF6B7280)),
-            onPressed: _loadIssues,
-          ),
         ],
       ),
-      body: _loading
+      body: !_list.hasStarted ||
+              (_list.isLoading && filtered.isEmpty && _statusFilter == 'All' && _priorityFilter == 'All')
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF15803D)))
           : Column(
               children: [
@@ -162,36 +183,81 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
                 _buildFilterTabs(),
                 _buildPriorityFilter(),
                 Expanded(
-                  child: filtered.isEmpty
-                      ? _buildEmpty()
-                      : RefreshIndicator(
-                          onRefresh: _loadIssues,
-                          color: const Color(0xFF15803D),
-                          child: ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                            itemCount: filtered.length,
-                            itemBuilder: (_, i) => _buildCard(filtered[i]),
-                          ),
-                        ),
+                  child: _list.isLoading && filtered.isEmpty
+                      ? const Center(child: CircularProgressIndicator(color: Color(0xFF15803D)))
+                      : filtered.isEmpty
+                          ? (_list.hasError ? _buildError() : _buildEmpty())
+                          : RefreshIndicator(
+                              onRefresh: _loadIssues,
+                              color: const Color(0xFF15803D),
+                              child: NotificationListener<ScrollNotification>(
+                                onNotification: _list.onScroll,
+                                child: ListView.builder(
+                                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                                  physics: const AlwaysScrollableScrollPhysics(),
+                                  itemCount: filtered.length + (_list.hasNext || _list.hasError ? 1 : 0),
+                                  itemBuilder: (_, i) => i < filtered.length
+                                      ? _buildCard(filtered[i])
+                                      : _buildListFooter(),
+                                ),
+                              ),
+                            ),
                 ),
               ],
             ),
     );
   }
 
+  // ─── Pagination footer / error ──────────────────────────────────────────────
+
+  /// Spinner while the next page loads; a retry link if it failed.
+  Widget _buildListFooter() {
+    if (_list.hasError) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: _list.retry,
+            icon: const Icon(Icons.refresh, size: 18, color: Color(0xFF15803D)),
+            label: Text('common_failed'.tr(), style: const TextStyle(color: Color(0xFF15803D))),
+          ),
+        ),
+      );
+    }
+    // Trigger the next page if the list is shorter than the screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _list.loadMore());
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox(width: 22, height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF15803D))),
+      ),
+    );
+  }
+
+  Widget _buildError() => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off, size: 40, color: Color(0xFF94A3B8)),
+          const SizedBox(height: 8),
+          Text('common_failed'.tr(), style: TextStyle(fontSize: 14, color: context.textSecondary)),
+          const SizedBox(height: 8),
+          TextButton(onPressed: _list.retry, child: const Text('Retry')),
+        ]),
+      );
+
   // ─── Stats Row ──────────────────────────────────────────────────────────────
 
   Widget _buildStatsRow() {
     return Container(
-      color: Colors.white,
+      color: context.surfaceColor,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       child: Row(
         children: [
-          _stat('Total', '${_issues.length}', const Color(0xFF2563EB)),
+          _stat('herd_total'.tr(), '$_totalCount', const Color(0xFF2563EB)),
           const SizedBox(width: 10),
-          _stat('Active', '$_activeCount', const Color(0xFFDC2626)),
+          _stat('dashboard_active'.tr(), '$_activeCount', const Color(0xFFDC2626)),
           const SizedBox(width: 10),
-          _stat('Critical', '$_criticalCount', const Color(0xFF7C3AED)),
+          _stat('dashboard_urgent'.tr(), '$_criticalCount', const Color(0xFF7C3AED)),
         ],
       ),
     );
@@ -208,7 +274,7 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
       child: Column(children: [
         Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
         const SizedBox(height: 2),
-        Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+        Text(label, style: TextStyle(fontSize: 11, color: context.textSecondary)),
       ]),
     ),
   );
@@ -218,26 +284,29 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
   Widget _buildFilterTabs() {
     const tabs = ['All', 'Active', 'Resolved'];
     return Container(
-      color: Colors.white,
+      color: context.surfaceColor,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Row(
         children: tabs.map((t) {
           final active = _statusFilter == t;
           return Expanded(
             child: GestureDetector(
-              onTap: () => setState(() => _statusFilter = t),
+              onTap: () {
+                setState(() => _statusFilter = t);
+                _applyFilters(); // resets to page 1 on the server
+              },
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 3),
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 decoration: BoxDecoration(
-                  color: active ? const Color(0xFF15803D) : const Color(0xFFF1F5F9),
+                  color: active ? const Color(0xFF15803D) : context.neutralBgColor,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(t,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13, fontWeight: FontWeight.w600,
-                      color: active ? Colors.white : const Color(0xFF6B7280),
+                      color: active ? Colors.white : context.textSecondary,
                     )),
               ),
             ),
@@ -253,22 +322,25 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
     const priorities = ['All', 'Critical', 'High', 'Medium', 'Low'];
     return Container(
       height: 44,
-      color: const Color(0xFFF8FAFC),
+      color: context.bgColor,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         children: priorities.map((p) {
           final active = _priorityFilter == p;
-          final color = p == 'All' ? const Color(0xFF6B7280) : _priorityColor(p);
+          final color = p == 'All' ? context.textSecondary : _priorityColor(p);
           return GestureDetector(
-            onTap: () => setState(() => _priorityFilter = p),
+            onTap: () {
+              setState(() => _priorityFilter = p);
+              _applyFilters(); // resets to page 1 on the server
+            },
             child: Container(
               margin: const EdgeInsets.only(right: 8),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               decoration: BoxDecoration(
-                color: active ? color : Colors.white,
+                color: active ? color : context.cardColor,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: active ? color : const Color(0xFFE5E7EB)),
+                border: Border.all(color: active ? color : context.borderColor),
               ),
               child: Text(p,
                   style: TextStyle(
@@ -299,9 +371,9 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 6, offset: const Offset(0, 2))
         ],
@@ -330,11 +402,11 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(issueName,
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF111827)),
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: context.textPrimary),
                               maxLines: 2, overflow: TextOverflow.ellipsis),
                           const SizedBox(height: 3),
                           Text('$issueType · Cow $cowTag',
-                              style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+                              style: TextStyle(fontSize: 12, color: context.textSecondary)),
                         ],
                       ),
                     ),
@@ -356,10 +428,10 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
-                            color: active ? const Color(0xFFFEF2F2) : const Color(0xFFF0FDF4),
+                            color: active ? context.errorBgColor : context.successBgColor,
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: Text(active ? 'Active' : 'Resolved',
+                          child: Text(active ? 'dashboard_active'.tr() : 'common_done'.tr(),
                               style: TextStyle(
                                 fontSize: 11, fontWeight: FontWeight.w600,
                                 color: active ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
@@ -372,7 +444,7 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
                 if (notes.trim().isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(notes,
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                      style: TextStyle(fontSize: 12, color: context.textSecondary),
                       maxLines: 2, overflow: TextOverflow.ellipsis),
                 ],
                 const SizedBox(height: 10),
@@ -403,11 +475,11 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
           ),
           // Action bar
           Container(
-            decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFF3F4F6)))),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: context.dividerColor))),
             child: Row(
               children: [
                 _actionBtn(
-                  Icons.visibility_outlined, 'View Details',
+                  Icons.visibility_outlined, 'common_view_all'.tr(),
                   () => Navigator.of(context, rootNavigator: true)
                       .push(MaterialPageRoute(
                         builder: (_) => HealthIssueDetailScreen(issueId: issue['id'].toString()),
@@ -417,7 +489,7 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
                 if (active) ...[
                   _vDivider(),
                   _actionBtn(
-                    Icons.check_circle_outline, 'Resolve',
+                    Icons.check_circle_outline, 'common_done'.tr(),
                     () => _resolveIssue(issue['id'].toString()),
                     color: const Color(0xFF10B981),
                   ),
@@ -449,47 +521,17 @@ class _HealthIssuesScreenState extends State<HealthIssuesScreen> {
         ),
       );
 
-  Widget _vDivider() => const SizedBox(
-      width: 1, height: 40, child: VerticalDivider(thickness: 1, color: Color(0xFFF3F4F6)));
+  Widget _vDivider() => SizedBox(
+      width: 1, height: 40, child: VerticalDivider(thickness: 1, color: context.dividerColor));
 
   // ─── Empty ──────────────────────────────────────────────────────────────────
 
   Widget _buildEmpty() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 80, height: 80,
-            decoration: BoxDecoration(
-                color: const Color(0xFFF0FDF4), shape: BoxShape.circle),
-            child: const Icon(Icons.health_and_safety, size: 40, color: Color(0xFF15803D)),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            _statusFilter == 'All' ? 'No health issues recorded' : 'No ${_statusFilter.toLowerCase()} issues',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
-          ),
-          const SizedBox(height: 8),
-          const Text('Tap + to report a health issue',
-              style: TextStyle(fontSize: 14, color: Color(0xFF6B7280))),
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            onPressed: () async {
-              await context.push('/health/report-issue');
-              _loadIssues();
-            },
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Report Issue'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF15803D),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-          ),
-        ],
-      ),
+    return const EmptyStateWidget(
+      icon: Icons.health_and_safety_outlined,
+      title: 'No Health Issues',
+      subtitle: 'Great news — no health issues recorded. Your animals appear to be in good health.',
+      iconColor: Color(0xFF16A34A),
     );
   }
 }

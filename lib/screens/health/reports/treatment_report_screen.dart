@@ -1,18 +1,22 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import '../../../widgets/export_sheet.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:intl/intl.dart';
 import '../../../services/report_service.dart';
- 
+import 'package:calviq/utils/app_theme.dart';
+import 'package:calviq/widgets/custom_date_range_picker.dart';
+import '../../../widgets/empty_state.dart';
+
 class TreatmentReportScreen extends StatefulWidget {
   const TreatmentReportScreen({super.key});
- 
+
   @override
   State<TreatmentReportScreen> createState() => _TreatmentReportScreenState();
 }
- 
+
 class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
   String _filter = 'month';
   bool _isLoading = true;
@@ -20,24 +24,18 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
   DateTime? _customStart;
   DateTime? _customEnd;
 
-  final List<String> _filters = ['day', 'week', 'month'];
+  final List<String> _filters = ['day', 'week', 'month', 'custom'];
 
   @override
   void initState() { super.initState(); _loadReport(); }
 
   Future<void> _pickRange() async {
     final now = DateTime.now();
-    final range = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2020), lastDate: now,
-      initialDateRange: DateTimeRange(
-        start: _customStart ?? now.subtract(const Duration(days: 30)),
-        end:   _customEnd   ?? now,
-      ),
-      builder: (ctx, c) => Theme(
-        data: Theme.of(ctx).copyWith(colorScheme: const ColorScheme.light(primary: Color(0xFF14532D))),
-        child: c!,
-      ),
+    final range = await showCustomDateRangePicker(
+      context,
+      initialStart: _customStart ?? now.subtract(const Duration(days: 30)),
+      initialEnd:   _customEnd   ?? now,
+      accentColor:  const Color(0xFF047857),
     );
     if (range != null) {
       setState(() { _filter = 'custom'; _customStart = range.start; _customEnd = range.end; });
@@ -62,12 +60,12 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
- 
+
   // ================= CHART DATA =================
   List<BarChartGroupData> _buildChartData() {
     final dailyData = _data['daily_data'] ?? [];
     if (dailyData.isEmpty) return [];
- 
+
     return List.generate(dailyData.length, (index) {
       final day = dailyData[index];
       final count = double.tryParse(day['count']?.toString() ?? '0') ?? 0;
@@ -77,15 +75,15 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
       );
     });
   }
- 
+
   // ================= PDF SHARE =================
   Future<void> _shareReport() async {
     final pdfDoc = pw.Document();
- 
+
     final summary = _data['summary'] ?? {};
     final treatments = _data['data'] ?? [];
     final dateRange = _getDateRange();
- 
+
     pdfDoc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
@@ -145,7 +143,7 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
             ),
           ),
           pw.SizedBox(height: 20),
- 
+
           // Table
           pw.Text("Recent Treatments", style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
           pw.SizedBox(height: 10),
@@ -201,13 +199,13 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
         ],
       ),
     );
- 
+
     await Printing.sharePdf(
       bytes: await pdfDoc.save(),
       filename: "treatment_report_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.pdf",
     );
   }
- 
+
   pw.Widget _pdfSummaryCard(String title, String value) {
     return pw.Container(
       padding: pw.EdgeInsets.all(8),
@@ -220,7 +218,7 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
       ),
     );
   }
- 
+
   pw.Widget _pdfCell(String text, {bool isHeader = false, pw.Alignment alignment = pw.Alignment.centerLeft}) {
     final sanitized = _sanitizeText(text);
     return pw.Container(
@@ -235,19 +233,33 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
       ),
     );
   }
- 
-  String _sanitizeText(String text) => text.replaceAll('\u2011', '-');
- 
+
+  String _sanitizeText(String text) => text.replaceAll('‑', '-');
+
   // ================= UI =================
+  // Export (Excel / CSV) with the period currently shown.
+  void _export() {
+    final range = exportRangeForFilter(_filter, _customStart, _customEnd);
+    showExportSheet(context,
+      reportTypes: const ['treatments'],
+      start: range.start, end: range.end,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final summary = _data['summary'] ?? {};
     final treatments = _data['data'] ?? [];
- 
+
     return Scaffold(
       appBar: AppBar(
         title: const Text("Treatment Report"),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.file_download_outlined),
+            tooltip: 'Export',
+            onPressed: _export,
+          ),
           IconButton(
             icon: const Icon(Icons.picture_as_pdf),
             onPressed: _shareReport,
@@ -286,7 +298,11 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
+          : RefreshIndicator(
+              onRefresh: _loadReport,
+              color: const Color(0xFF166634),
+              child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
@@ -307,12 +323,12 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
                     ],
                   ),
                   const SizedBox(height: 20),
- 
+
                   // Chart
                   Container(
                     height: 220,
                     padding: const EdgeInsets.all(12),
-                    decoration: _box(),
+                    decoration: _box(context),
                     child: _data['daily_data'] == null || (_data['daily_data'] as List).isEmpty
                         ? const Center(child: Text("No data available"))
                         : BarChart(
@@ -325,27 +341,35 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
                           ),
                   ),
                   const SizedBox(height: 20),
- 
+
                   // List
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Text("Recent Treatments", style: Theme.of(context).textTheme.titleMedium),
                   ),
                   const SizedBox(height: 10),
-                  ...treatments.map((t) => Card(
-                        child: ListTile(
-                          leading: Icon(_getIconForTreatmentType(t['treatment_type'] ?? '')),
-                          title: Text(t['medication_name'] ?? ''),
-                          subtitle: Text('${t['cow_tag'] ?? ''} • ${t['treatment_type'] ?? ''}'),
-                          trailing: Text(_formatDate(t['treatment_date'])),
-                        ),
-                      )),
+                  if (treatments.isEmpty)
+                    const EmptyStateWidget(
+                      icon: Icons.medical_services_outlined,
+                      title: 'No Treatment Data',
+                      subtitle: 'Treatment frequency and outcome statistics will appear here.',
+                    )
+                  else
+                    ...treatments.map((t) => Card(
+                          child: ListTile(
+                            leading: Icon(_getIconForTreatmentType(t['treatment_type'] ?? '')),
+                            title: Text(t['medication_name'] ?? ''),
+                            subtitle: Text('${t['cow_tag'] ?? ''} • ${t['treatment_type'] ?? ''}'),
+                            trailing: Text(_formatDate(t['treatment_date'])),
+                          ),
+                        )),
                 ],
               ),
             ),
+            ),
     );
   }
- 
+
   // ================= HELPERS =================
   IconData _getIconForTreatmentType(String type) {
     switch (type.toLowerCase()) {
@@ -357,14 +381,14 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
       default: return Icons.local_hospital;
     }
   }
- 
+
   Widget _card(String title, dynamic value) {
     final val = value?.toString() ?? '0';
     return Expanded(
       child: Container(
         margin: const EdgeInsets.all(4),
         padding: const EdgeInsets.all(12),
-        decoration: _box(),
+        decoration: _box(context),
         child: Column(
           children: [
             Text(title),
@@ -375,13 +399,13 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
       ),
     );
   }
- 
-  BoxDecoration _box() => BoxDecoration(
-        color: Colors.white,
+
+  BoxDecoration _box(BuildContext context) => BoxDecoration(
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8)],
       );
- 
+
   String _formatDate(dynamic dateStr) {
     if (dateStr == null) return '';
     try {
@@ -390,7 +414,7 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
       return dateStr.toString().split('T')[0];
     }
   }
- 
+
   String _getDateRange() {
     final now = DateTime.now();
     switch (_filter) {
@@ -402,6 +426,6 @@ class _TreatmentReportScreenState extends State<TreatmentReportScreen> {
       default: return DateFormat('MMMM yyyy').format(now);
     }
   }
- 
+
   void _showSnack(String msg) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 }

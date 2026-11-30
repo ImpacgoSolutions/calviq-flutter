@@ -64,30 +64,17 @@ class _SideMenuState extends State<SideMenu> {
   child: Column(
     children: [
       // 🔥 LOGO
-      Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(
-          color: const Color(0xFF166534).withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Image.asset(
-              'assets/logo.png',
-              fit: BoxFit.contain,
-            ),
-          ),
-        ),
+      Image.asset(
+        'assets/logo.png',
+        height: 40,
+        fit: BoxFit.contain,
       ),
 
       const SizedBox(height: 14),
 
       // 🔥 BRAND NAME
       const Text(
-        'IMPACGO SOLUTIONS',
+        'CALVIQ',
         style: TextStyle(
           fontSize: 18,
           fontWeight: FontWeight.w700,

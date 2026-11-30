@@ -1,4 +1,4 @@
-import 'package:dfms/services/auth/api_client.dart';
+﻿import 'package:calviq/services/auth/api_client.dart';
 
 class LookupService {
   // In-memory cache (cleared when app restarts)
@@ -45,7 +45,7 @@ class LookupService {
     try {
       final r = await ApiClient.get('/insemination/last-for-cow?cow_tag=${Uri.encodeComponent(cowTag)}');
       if (r == null) return null;
-      return r as Map<String,dynamic>;
+      if (r is Map<String, dynamic>) return r; return null;
     } catch (_) {
       return null;
     }
@@ -54,7 +54,36 @@ class LookupService {
   // Generate payroll from attendance
   static Future<Map<String,dynamic>> generatePayroll(String payMonth) async {
     final r = await ApiClient.post('/staff/payroll/generate', {'pay_month': payMonth});
-    return r as Map<String,dynamic>;
+    return r is Map<String, dynamic> ? r : {};
+  }
+
+  /// Server-side tag search for the tag autocomplete: at most [limit] matches
+  /// (tag number or breed), instead of downloading every tag. Offline, falls
+  /// back to filtering the cached full tag list (previous behaviour).
+  static Future<List<Map<String, dynamic>>> searchCowTags(String query, {int limit = 20}) async {
+    final q = query.trim();
+    try {
+      final r = await ApiClient.getRaw(
+          '/herd/tags?limit=$limit${q.isEmpty ? '' : '&search=${Uri.encodeQueryComponent(q)}'}');
+      final data = r is Map ? r['data'] : r;
+      return (data as List? ?? const [])
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+    } catch (_) {
+      // Server search failed (usually offline): filter the in-memory or cached
+      // tag list — no network download of every tag.
+      final cached = _cowTagCache ?? await ApiClient.getCachedOnly('/herd/tags');
+      final all = (cached is List ? cached : const [])
+          .whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+      final lq = q.toLowerCase();
+      return all
+          .where((c) => lq.isEmpty ||
+              (c['tag_number'] ?? '').toString().toLowerCase().contains(lq) ||
+              (c['name'] ?? '').toString().toLowerCase().contains(lq))
+          .take(limit)
+          .toList();
+    }
   }
 
   static void clearCache() {

@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../services/feed_nutrition_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class FeedCostScreen extends StatefulWidget {
   const FeedCostScreen({super.key});
@@ -47,32 +49,35 @@ class _FeedCostScreenState extends State<FeedCostScreen> {
     final milkPrice = _n(kpis['milk_price_per_litre']);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text('Feed Cost per Litre',
-            style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+        title: Text('feed_cost'.tr(),
+            style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: context.textPrimary)),
         centerTitle: true,
         actions: [
           DropdownButton<int>(
             value: _days,
             underline: const SizedBox(),
-            style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B), fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: 13, color: context.textPrimary, fontWeight: FontWeight.w600),
             items: [7, 14, 30, 60].map((d) => DropdownMenuItem(value: d, child: Text('${d}d'))).toList(),
             onChanged: (v) { setState(() => _days = v!); _load(); },
           ),
           const SizedBox(width: 4),
-          IconButton(icon: const Icon(Icons.refresh, color: Color(0xFF166534)), onPressed: _load),
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF166534)))
-          : SingleChildScrollView(
+          ? const Center(child: CircularProgressIndicator(color: Color(0xFF166634)))
+          : RefreshIndicator(
+              onRefresh: _load,
+              color: const Color(0xFF166634),
+              child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.all(hp),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
 
@@ -91,7 +96,7 @@ class _FeedCostScreenState extends State<FeedCostScreen> {
                 // Cost per litre trend chart
                 Text('DAILY COST PER LITRE — LAST $_days DAYS',
                     style: TextStyle(fontSize: _rfs(11), fontWeight: FontWeight.w600,
-                        color: const Color(0xFF64748B), letterSpacing: 0.5)),
+                        color: context.textSecondary, letterSpacing: 0.5)),
                 const SizedBox(height: 12),
                 trend.isEmpty ? _noDataCard() : _trendChart(trend),
                 const SizedBox(height: 20),
@@ -100,7 +105,7 @@ class _FeedCostScreenState extends State<FeedCostScreen> {
                 if (trend.isNotEmpty) ...[
                   Text('DAILY BREAKDOWN (last 14 days)',
                       style: TextStyle(fontSize: _rfs(11), fontWeight: FontWeight.w600,
-                          color: const Color(0xFF64748B), letterSpacing: 0.5)),
+                          color: context.textSecondary, letterSpacing: 0.5)),
                   const SizedBox(height: 8),
                   _dailyTable(trend),
                   const SizedBox(height: 20),
@@ -110,6 +115,7 @@ class _FeedCostScreenState extends State<FeedCostScreen> {
                 _settingsCard(),
               ]),
             ),
+          ),
     );
   }
 
@@ -117,15 +123,15 @@ class _FeedCostScreenState extends State<FeedCostScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFEFF6FF),
+        color: context.infoBgColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFBFDBFE)),
+        border: Border.all(color: context.infoBorderColor),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           const Icon(Icons.info_outline, color: Color(0xFF3B82F6), size: 16),
           const SizedBox(width: 8),
-          Text('How this is calculated',
+          Text('finance_how_to_use_title'.tr(),
               style: TextStyle(fontSize: _rfs(13), fontWeight: FontWeight.w700, color: const Color(0xFF1E40AF))),
         ]),
         const SizedBox(height: 8),
@@ -144,9 +150,9 @@ class _FeedCostScreenState extends State<FeedCostScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -167,11 +173,11 @@ class _FeedCostScreenState extends State<FeedCostScreen> {
         Text(range,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: _rfs(11), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+          style: TextStyle(fontSize: _rfs(11), fontWeight: FontWeight.w700, color: context.textPrimary)),
         Text(label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: _rfs(10), color: const Color(0xFF64748B))),
+          style: TextStyle(fontSize: _rfs(10), color: context.textSecondary)),
       ])),
     ]);
   }
@@ -196,16 +202,16 @@ class _FeedCostScreenState extends State<FeedCostScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
       ),
       child: Column(children: [
         Icon(icon, color: color, size: 20),
         const SizedBox(height: 6),
-        Text(value, style: TextStyle(fontSize: _rfs(17), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+        Text(value, style: TextStyle(fontSize: _rfs(17), fontWeight: FontWeight.w700, color: context.textPrimary)),
         const SizedBox(height: 2),
-        Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(10), color: const Color(0xFF64748B))),
+        Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(10), color: context.textSecondary)),
         const SizedBox(height: 4),
         Text(tooltip, textAlign: TextAlign.center,
             style: TextStyle(fontSize: _rfs(9), color: const Color(0xFF94A3B8), fontStyle: FontStyle.italic)),
@@ -218,18 +224,18 @@ class _FeedCostScreenState extends State<FeedCostScreen> {
       padding: const EdgeInsets.all(24),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: Colors.white, borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: context.cardColor, borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.borderColor),
       ),
       child: Column(children: [
         const Icon(Icons.bar_chart_outlined, size: 40, color: Color(0xFF94A3B8)),
         const SizedBox(height: 12),
-        Text('No data yet for this period',
-            style: TextStyle(fontSize: _rfs(15), fontWeight: FontWeight.w600, color: const Color(0xFF1E293B))),
+        Text('dashboard_failed_to_load'.tr(),
+            style: TextStyle(fontSize: _rfs(15), fontWeight: FontWeight.w600, color: context.textPrimary)),
         const SizedBox(height: 8),
         Text('Start logging milk in the "Log Milk" button on the home screen. Once milk records exist, your cost per litre will appear here automatically.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: _rfs(13), color: const Color(0xFF64748B), height: 1.5)),
+            style: TextStyle(fontSize: _rfs(13), color: context.textSecondary, height: 1.5)),
       ]),
     );
   }
@@ -241,8 +247,8 @@ class _FeedCostScreenState extends State<FeedCostScreen> {
       height: 180,
       padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
       decoration: BoxDecoration(
-        color: Colors.white, borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: context.cardColor, borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.borderColor),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -278,17 +284,17 @@ class _FeedCostScreenState extends State<FeedCostScreen> {
     final recent = trend.reversed.take(14).toList();
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white, borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: context.cardColor, borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.borderColor),
       ),
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(children: [
-            Expanded(flex: 2, child: Text('Date', style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: const Color(0xFF64748B)))),
-            Expanded(child: Text('Milk (L)', textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: const Color(0xFF64748B)))),
-            Expanded(child: Text('Feed Cost', textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: const Color(0xFF64748B)))),
-            Expanded(child: Text('₹/Litre', textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: const Color(0xFF64748B)))),
+            Expanded(flex: 2, child: Text('health_date'.tr(), style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: context.textSecondary))),
+            Expanded(child: Text('Milk (L)', textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: context.textSecondary))),
+            Expanded(child: Text('Feed Cost', textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: context.textSecondary))),
+            Expanded(child: Text('₹/Litre', textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: context.textSecondary))),
           ]),
         ),
         const Divider(height: 1),
@@ -302,7 +308,7 @@ class _FeedCostScreenState extends State<FeedCostScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Row(children: [
                 Expanded(flex: 2, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_fmtDate(r['date']), style: TextStyle(fontSize: _rfs(13), color: const Color(0xFF1E293B))),
+                  Text(_fmtDate(r['date']), style: TextStyle(fontSize: _rfs(13), color: context.textPrimary)),
                   if (isEst) Text('estimated', style: TextStyle(fontSize: _rfs(9), color: const Color(0xFF94A3B8))),
                 ])),
                 Expanded(child: Text(_n(r['milk_l']).toStringAsFixed(1), textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(13)))),
@@ -322,27 +328,27 @@ class _FeedCostScreenState extends State<FeedCostScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white, borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: context.cardColor, borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.borderColor),
       ),
       child: Row(children: [
         Container(
           width: 40, height: 40,
-          decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(10)),
-          child: const Icon(Icons.tune, color: Color(0xFF64748B), size: 20),
+          decoration: BoxDecoration(color: context.iconBoxColor, borderRadius: BorderRadius.circular(10)),
+          child: Icon(Icons.tune, color: context.iconColor, size: 20),
         ),
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Update Feed Cost & Milk Price Settings',
-              style: TextStyle(fontSize: _rfs(13), fontWeight: FontWeight.w600, color: const Color(0xFF1E293B))),
+              style: TextStyle(fontSize: _rfs(13), fontWeight: FontWeight.w600, color: context.textPrimary)),
           Text('Change the estimated feed cost per cow/day and milk price used for calculations.',
-              style: TextStyle(fontSize: _rfs(11), color: const Color(0xFF64748B))),
+              style: TextStyle(fontSize: _rfs(11), color: context.textSecondary)),
         ])),
         const SizedBox(width: 8),
         TextButton(
           onPressed: () => context.push('/milk/quality'),
           style: TextButton.styleFrom(foregroundColor: const Color(0xFF166534)),
-          child: Text('Settings', style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600)),
+          child: Text('more_settings'.tr(), style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600)),
         ),
       ]),
     );

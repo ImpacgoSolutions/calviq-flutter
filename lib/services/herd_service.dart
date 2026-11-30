@@ -20,4 +20,9 @@ class HerdService {
   static Future<void> deleteDryCow(String id) async {
     await ApiClient.delete('/herd/dry-cows/$id');
   }
+
+  static Future<Map<String, dynamic>> estimateDryCow(String cowTag) async {
+    final r = await ApiClient.get('/herd/dry-cows/estimate?cow_tag=${Uri.encodeComponent(cowTag)}');
+    return r is Map<String, dynamic> ? r : {};
+  }
 }

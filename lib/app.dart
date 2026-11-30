@@ -1,11 +1,11 @@
-// lib/app.dart
+﻿// lib/app.dart
 
-import 'package:dfms/screens/herd/herd_dashboard_screen.dart';
-import 'package:dfms/screens/herd/enhanced_cow_profile_screen.dart';
-import 'package:dfms/screens/herd/enhanced_calf_profile_screen.dart';
-import 'package:dfms/screens/health_management_screen.dart';
-import 'package:dfms/screens/health/add_treatment_screen.dart';
-import 'package:dfms/screens/health/vet_visit_screen.dart';
+import 'package:calviq/screens/herd/herd_dashboard_screen.dart';
+import 'package:calviq/screens/herd/enhanced_cow_profile_screen.dart';
+import 'package:calviq/screens/herd/enhanced_calf_profile_screen.dart';
+import 'package:calviq/screens/health_management_screen.dart';
+import 'package:calviq/screens/health/add_treatment_screen.dart';
+import 'package:calviq/screens/health/vet_visit_screen.dart';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';

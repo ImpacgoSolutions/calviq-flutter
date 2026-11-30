@@ -124,6 +124,9 @@ class InventoryItem {
     'unit': unit,
     'last_updated': lastUpdated.toIso8601String(),
     'cow_id': cowId,
+    'cow_tag': cowTag,
+    'total_in': totalIn,
+    'total_out': totalOut,
     'cost_per_unit': costPerUnit,
   };
 }

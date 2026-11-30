@@ -11,7 +11,7 @@ class VaccinationApiService {
         ApiConstants.vaccinations,
         vaccinationData,
       );
-      return response;
+      return response is Map<String, dynamic> ? response : {};
     } catch (e) {
       print("❌ Vaccination API error: $e");
       rethrow;

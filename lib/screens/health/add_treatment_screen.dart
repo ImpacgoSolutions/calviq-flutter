@@ -1,13 +1,17 @@
-// lib/screens/health/add_treatment_screen.dart
+﻿// lib/screens/health/add_treatment_screen.dart
 
-import 'package:dfms/models/cow_model.dart';
-import 'package:dfms/services/auth/api_client.dart';
-import 'package:dfms/services/cow_api_service.dart';
+import 'dart:async';
+import 'package:calviq/models/cow_model.dart';
+import 'package:calviq/services/auth/api_client.dart';
+import 'package:calviq/services/cow_api_service.dart';
+import 'package:calviq/services/animal_search_source.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/treatment_api_service.dart';
-import '../../utils/constants.dart';
 import '../../widgets/animal_picker_scanner.dart';
+import '../../widgets/ocr_scan_button.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class AddTreatmentScreen extends StatefulWidget {
   final String? animalId;
@@ -50,11 +54,14 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
   bool _requiresFollowup = false;
   bool _submitting = false;
   bool _loadingAnimals = true;
+  Timer? _debounce;
 
-  List<Map<String, dynamic>> _allCows = [];
-  List<Map<String, dynamic>> _allCalves = [];
-  List<Map<String, dynamic>> _allAnimals = [];
-  List<Map<String, dynamic>> _searchResults = [];
+  // Animals are searched on the server, 30 at a time (cows, then calves),
+  // instead of downloading the whole herd and filtering on the device.
+  late final AnimalSearchSource<Map<String, dynamic>> _animals =
+      AnimalSearchSource(mapCow: _mapCow, mapCalf: _mapCalf);
+  List<Map<String, dynamic>> get _searchResults => _animals.results;
+  bool _hasAnimals = false; // herd is not empty
 
   final Map<String, String> _blockNames = {};
 
@@ -123,6 +130,8 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _animals.dispose();
     _searchController.dispose();
     _notesController.dispose();
     _medicationNameController.dispose();
@@ -136,25 +145,10 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
   }
 
   void _onSearchChanged() {
-    final query = _searchController.text.toLowerCase().trim();
-    setState(() {
-      if (query.isEmpty) {
-        _searchResults = List.from(_allAnimals);
-      } else {
-        _searchResults = _allAnimals.where((animal) {
-          final tag = animal['tag_number']?.toString().toLowerCase() ?? '';
-          final breed = animal['breed']?.toString().toLowerCase() ?? '';
-          final block = animal['block_name']?.toString().toLowerCase() ?? '';
-          final status = animal['status']?.toString().toLowerCase() ?? '';
-          final age = animal['age']?.toString().toLowerCase() ?? '';
-          return tag.contains(query) ||
-              breed.contains(query) ||
-              block.contains(query) ||
-              status.contains(query) ||
-              age.contains(query);
-        }).toList();
-      }
-    });
+    // server-side search (tag, serial number, breed); debounced by the source
+    if (_animals.query != _searchController.text.trim()) {
+      _animals.search(_searchController.text);
+    }
   }
 
   Future<void> _loadBlocks() async {
@@ -166,11 +160,23 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
     } catch (_) {}
   }
 
-  Future<List<dynamic>> _fetchCalves() async {
-    try {
-      final response = await ApiClient.get('/calves');
-      final List<dynamic> data = response is List ? response : [];
-      return data.map((calf) {
+  Map<String, dynamic> _mapCow(Map<String, dynamic> row) {
+    final cow = CowData.fromJson(row);
+    String blockName = _blockNames[cow.blockId] ?? 'No block assigned';
+    if (cow.blockId.isEmpty) blockName = 'No Block';
+    return {
+      'id': cow.id,
+      'tag_number': cow.tagNumber,
+      'breed': cow.breed,
+      'age': cow.age?.toString() ?? 'Unknown',
+      'block_name': blockName,
+      'block_id': cow.blockId,
+      'status': cow.status,
+      'is_calf': false,
+    };
+  }
+
+  Map<String, dynamic> _mapCalf(Map<String, dynamic> calf) {
         String blockName =
             _blockNames[calf['block_id']?.toString() ?? ''] ?? 'No block assigned';
         if (calf['block_id'] == null || calf['block_id'].toString().isEmpty) {
@@ -186,10 +192,6 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
           'status': calf['status']?.toString() ?? 'Calf',
           'is_calf': true,
         };
-      }).toList();
-    } catch (_) {
-      return [];
-    }
   }
 
   Future<void> _loadAnimalsFromApi() async {
@@ -198,32 +200,11 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
 
       await _loadBlocks();
 
-      final cowsFuture = CowApiService.getCows();
-      final calvesFuture = _fetchCalves();
-      final results = await Future.wait([cowsFuture, calvesFuture]);
-      final cows = results[0] as List<CowData>;
-      final calves = results[1] as List<Map<String, dynamic>>;
-
-      final mappedCows = cows.map((cow) {
-        String blockName = _blockNames[cow.blockId] ?? 'No block assigned';
-        if (cow.blockId.isEmpty) blockName = 'No Block';
-        return {
-          'id': cow.id,
-          'tag_number': cow.tagNumber,
-          'breed': cow.breed,
-          'age': cow.age?.toString() ?? 'Unknown',
-          'block_name': blockName,
-          'block_id': cow.blockId,
-          'status': cow.status,
-          'is_calf': false,
-        };
-      }).toList();
-
+      _animals.search('', immediate: true);
+      await _animals.start();
+      if (!mounted) return;
       setState(() {
-        _allCows = mappedCows;
-        _allCalves = calves;
-        _allAnimals = [...mappedCows, ...calves];
-        _searchResults = List.from(_allAnimals);
+        _hasAnimals = _animals.total > 0 || _animals.results.isNotEmpty;
         _loadingAnimals = false;
       });
 
@@ -235,13 +216,18 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
     }
   }
 
-  void _preSelectAnimal(String animalId, String animalType) {
-    final animal = _allAnimals.firstWhere(
-      (a) =>
-          a['id'] == animalId &&
-          (animalType == 'calf' ? a['is_calf'] == true : a['is_calf'] == false),
-      orElse: () => {},
-    );
+  Future<void> _preSelectAnimal(String animalId, String animalType) async {
+    Map<String, dynamic> animal = {};
+    try {
+      final raw = await ApiClient.get(animalType == 'calf' ? '/calves/$animalId' : '/cows/$animalId');
+      final row = raw is Map && raw['data'] is Map ? raw['data'] : raw;
+      if (row is Map) {
+        animal = animalType == 'calf'
+            ? _mapCalf(Map<String, dynamic>.from(row))
+            : _mapCow(Map<String, dynamic>.from(row));
+      }
+    } catch (_) {}
+    if (!mounted) return;
     if (animal.isNotEmpty) {
       setState(() {
         _selectedAnimal = animal['tag_number'] ?? '';
@@ -257,7 +243,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
 
   void _openSearchBottomSheet() {
     _searchController.clear();
-    setState(() => _searchResults = List.from(_allAnimals));
+    _animals.search('', immediate: true);
 
     showModalBottomSheet(
       context: context,
@@ -277,10 +263,12 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                     minChildSize: 0.5,
                     maxChildSize: 0.95,
                     builder: (context, scrollController) {
-                      return Container(
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.only(
+                      return ListenableBuilder(
+                        listenable: _animals,
+                        builder: (context, _) => Container(
+                        decoration: BoxDecoration(
+                          color: context.surfaceColor,
+                          borderRadius: const BorderRadius.only(
                             topLeft: Radius.circular(20),
                             topRight: Radius.circular(20),
                           ),
@@ -292,7 +280,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                               height: 5,
                               margin: const EdgeInsets.symmetric(vertical: 10),
                               decoration: BoxDecoration(
-                                  color: Colors.grey.shade300,
+                                  color: context.borderColor,
                                   borderRadius: BorderRadius.circular(2.5)),
                             ),
                             Padding(
@@ -300,15 +288,15 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                                   horizontal: 20, vertical: 10),
                               child: Row(
                                 children: [
-                                  const Text('Search Animal',
+                                  Text('health_search_animal'.tr(),
                                       style: TextStyle(
                                           fontSize: 20,
                                           fontWeight: FontWeight.bold,
-                                          color: Color(0xFF1E293B))),
+                                          color: context.textPrimary)),
                                   const Spacer(),
                                   IconButton(
-                                      icon: const Icon(Icons.close,
-                                          color: Color(0xFF6B7280)),
+                                      icon: Icon(Icons.close,
+                                          color: context.textSecondary),
                                       onPressed: () => Navigator.pop(context)),
                                 ],
                               ),
@@ -324,57 +312,18 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                                         color: Colors.grey.shade200)),
                                 child: Row(
                                   children: [
-                                    const Padding(
-                                        padding: EdgeInsets.only(left: 16),
+                                    Padding(
+                                        padding: const EdgeInsets.only(left: 16),
                                         child: Icon(Icons.search,
-                                            color: Color(0xFF6B7280))),
+                                            color: context.textSecondary)),
                                     Expanded(
                                       child: TextField(
                                         controller: _searchController,
                                         autofocus: true,
-                                        onChanged: (value) {
-                                          setState(() {
-                                            final query =
-                                                value.toLowerCase().trim();
-                                            if (query.isEmpty) {
-                                              _searchResults =
-                                                  List.from(_allAnimals);
-                                            } else {
-                                              _searchResults =
-                                                  _allAnimals.where((animal) {
-                                                final tag = animal['tag_number']
-                                                        ?.toString()
-                                                        .toLowerCase() ??
-                                                    '';
-                                                final breed = animal['breed']
-                                                        ?.toString()
-                                                        .toLowerCase() ??
-                                                    '';
-                                                final block =
-                                                    animal['block_name']
-                                                            ?.toString()
-                                                            .toLowerCase() ??
-                                                        '';
-                                                final status = animal['status']
-                                                        ?.toString()
-                                                        .toLowerCase() ??
-                                                    '';
-                                                final age = animal['age']
-                                                        ?.toString()
-                                                        .toLowerCase() ??
-                                                    '';
-                                                return tag.contains(query) ||
-                                                    breed.contains(query) ||
-                                                    block.contains(query) ||
-                                                    status.contains(query) ||
-                                                    age.contains(query);
-                                              }).toList();
-                                            }
-                                          });
-                                        },
+                                        onChanged: (_) => setState(() {}),
                                         decoration: InputDecoration(
                                           hintText:
-                                              'Search by tag, breed, block, status...',
+                                              'health_search_hint'.tr(),
                                           border: InputBorder.none,
                                           contentPadding:
                                               const EdgeInsets.symmetric(
@@ -389,10 +338,8 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                                                       color: Color(0xFF9CA3AF)),
                                                   onPressed: () {
                                                     _searchController.clear();
-                                                    setState(() =>
-                                                        _searchResults =
-                                                            List.from(
-                                                                _allAnimals));
+                                                    _animals.search('', immediate: true);
+                                                    setState(() {});
                                                   })
                                               : null,
                                         ),
@@ -410,21 +357,21 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                                 children: [
                                   Text(
                                     _searchController.text.isEmpty
-                                        ? '${_allAnimals.length} animals'
-                                        : '${_searchResults.length} animals found',
-                                    style: const TextStyle(
-                                        fontSize: 14, color: Color(0xFF6B7280)),
+                                        ? 'common_animals'.tr(args: [_animals.total.toString()])
+                                        : 'health_no_results'.tr(args: [_animals.total.toString()]),
+                                    style: TextStyle(
+                                        fontSize: 14, color: context.textSecondary),
                                   ),
                                   const Spacer(),
                                   if (_searchController.text.isNotEmpty)
                                     GestureDetector(
                                       onTap: () {
                                         _searchController.clear();
-                                        setState(() => _searchResults =
-                                            List.from(_allAnimals));
+                                        _animals.search('', immediate: true);
+                                        setState(() {});
                                       },
-                                      child: const Text('Clear',
-                                          style: TextStyle(
+                                      child: Text('common_clear'.tr(),
+                                          style: const TextStyle(
                                               fontSize: 14,
                                               color: Color(0xFF2563EB),
                                               fontWeight: FontWeight.w500)),
@@ -434,17 +381,27 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                             ),
                             const Divider(height: 1, thickness: 1),
                             Expanded(
-                              child: _allAnimals.isEmpty
+                              child: _animals.isLoading && _searchResults.isEmpty
+                                  ? const Center(child: CircularProgressIndicator(color: Color(0xFF2563EB)))
+                                  : _searchResults.isEmpty && _animals.query.isEmpty
                                   ? _buildEmptyState()
                                   : _searchResults.isEmpty &&
                                           _searchController.text.isNotEmpty
                                       ? _buildNoResults(_searchController.text)
-                                      : ListView.builder(
+                                      : NotificationListener<ScrollNotification>(
+                                          onNotification: _animals.onScroll,
+                                          child: ListView.builder(
                                           controller: scrollController,
                                           padding:
                                               const EdgeInsets.only(bottom: 20),
-                                          itemCount: _searchResults.length,
+                                          itemCount: _searchResults.length + (_animals.hasMore ? 1 : 0),
                                           itemBuilder: (context, index) {
+                                            if (index >= _searchResults.length) {
+                                              return const Padding(
+                                                padding: EdgeInsets.all(16),
+                                                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                                              );
+                                            }
                                             final animal =
                                                 _searchResults[index];
                                             final isSelected =
@@ -455,11 +412,11 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                                                 isSelected,
                                                 _searchController.text);
                                           },
-                                        ),
+                                        )),
                             ),
                           ],
                         ),
-                      );
+                      ));
                     },
                   ),
                 ),
@@ -483,47 +440,47 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
     Widget _buildTextWithHighlight(String text, String query) {
       if (query.isEmpty || !text.toLowerCase().contains(query.toLowerCase())) {
         return Text(text,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827)));
+                color: context.textPrimary));
       }
       final lowerText = text.toLowerCase();
       final lowerQuery = query.toLowerCase();
       final index = lowerText.indexOf(lowerQuery);
       if (index == -1)
         return Text(text,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827)));
+                color: context.textPrimary));
       return RichText(
         text: TextSpan(children: [
           TextSpan(
               text: text.substring(0, index),
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF111827))),
+                  color: context.textPrimary)),
           TextSpan(
               text: text.substring(index, index + query.length),
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF2563EB),
-                  backgroundColor: Color(0xFFEFF6FF))),
+                  color: const Color(0xFF2563EB),
+                  backgroundColor: context.infoBgColor)),
           TextSpan(
               text: text.substring(index + query.length),
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF111827))),
+                  color: context.textPrimary)),
         ]),
       );
     }
 
     return Material(
-      color: isSelected ? const Color(0xFFEFF6FF) : Colors.transparent,
+      color: isSelected ? context.infoBgColor : Colors.transparent,
       child: InkWell(
         onTap: () {
           setState(() {
@@ -561,7 +518,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                 child: Icon(isCalf ? Icons.egg : Icons.pets,
                     color: isSelected
                         ? const Color(0xFF2563EB)
-                        : Colors.grey.shade600,
+                        : context.textSecondary,
                     size: 24),
               ),
               const SizedBox(width: 16),
@@ -596,7 +553,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 8, vertical: 2),
                                 decoration: BoxDecoration(
-                                    color: const Color(0xFFFEF3C7),
+                                    color: context.warningBgColor,
                                     borderRadius: BorderRadius.circular(4)),
                                 child: const Text('Calf',
                                     overflow: TextOverflow.ellipsis,
@@ -611,8 +568,8 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                     Text('$breed • $age years',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 14, color: Color(0xFF6B7280))),
+                        style: TextStyle(
+                            fontSize: 14, color: context.textSecondary)),
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -626,9 +583,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                               child: Text(block,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 12,
-                                      color: Color(0xFF6B7280),
+                                      color: context.textSecondary,
                                       fontWeight: FontWeight.w500))),
                         ),
                         const SizedBox(width: 8),
@@ -669,14 +626,14 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
         children: [
           const Icon(Icons.pets, size: 64, color: Color(0xFFD1D5DB)),
           const SizedBox(height: 16),
-          const Text('No animals available',
+          Text('health_no_animals'.tr(),
               style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF374151))),
+                  color: context.textPrimary)),
           const SizedBox(height: 8),
-          const Text('Add cows or calves to the system first',
-              style: TextStyle(fontSize: 14, color: Color(0xFF6B7280))),
+          Text('health_add_animals_first'.tr(),
+              style: TextStyle(fontSize: 14, color: context.textSecondary)),
           const SizedBox(height: 24),
           ElevatedButton(
             onPressed: () {
@@ -687,7 +644,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                 backgroundColor: const Color(0xFF2563EB),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8))),
-            child: const Text('Refresh'),
+            child: Text('common_refresh'.tr()),
           ),
         ],
       ),
@@ -701,25 +658,26 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
         children: [
           const Icon(Icons.search_off, size: 64, color: Color(0xFFD1D5DB)),
           const SizedBox(height: 16),
-          Text('No results for "$query"',
-              style: const TextStyle(
+          Text('health_no_results'.tr(args: [query]),
+              style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF374151))),
+                  color: context.textPrimary)),
           const SizedBox(height: 8),
-          const Text('Try different search terms',
-              style: TextStyle(fontSize: 14, color: Color(0xFF6B7280))),
+          Text('cow_list_no_results_hint'.tr(),
+              style: TextStyle(fontSize: 14, color: context.textSecondary)),
           const SizedBox(height: 24),
           ElevatedButton(
             onPressed: () {
               _searchController.clear();
-              setState(() => _searchResults = List.from(_allAnimals));
+              _animals.search('', immediate: true);
+              setState(() {});
             },
             style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF2563EB),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8))),
-            child: const Text('Show All Animals'),
+            child: Text('health_show_all'.tr()),
           ),
         ],
       ),
@@ -729,21 +687,21 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+            icon: Icon(Icons.arrow_back, color: context.textPrimary),
             onPressed: () => Navigator.pop(context)),
-        title: const Text('Add Treatment Record',
+        title: Text('health_add_treatment'.tr(),
             style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B))),
+                color: context.textPrimary)),
         actions: [
           IconButton(
-              icon: const Icon(Icons.qr_code_scanner, color: Color(0xFF1E293B)),
+              icon: Icon(Icons.qr_code_scanner, color: context.textPrimary),
               onPressed: _scanAnimalQR)
         ],
       ),
@@ -756,6 +714,10 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildAnimalSelectionCard(),
+              const SizedBox(height: 16),
+              OcrScanButton(type: 'vet_prescription', onExtracted: _applyOcrFields),
+              const SizedBox(height: 16),
+              _buildTemplatesCard(),
               const SizedBox(height: 20),
               _buildTreatmentDetailsCard(),
               const SizedBox(height: 20),
@@ -782,8 +744,8 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                             backgroundColor: const Color(0xFF2563EB),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12))),
-                        child: const Text('SAVE TREATMENT RECORD',
-                            style: TextStyle(
+                        child: Text('health_save_btn'.tr(),
+                            style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white)),
@@ -801,9 +763,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
     final bool isCalfSelected = _selectedAnimalType == 'calf';
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
               color: Colors.black.withValues(alpha: 0.05),
@@ -818,14 +780,14 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
                 border:
-                    Border(bottom: BorderSide(color: const Color(0xFFF3F4F6)))),
+                    Border(bottom: BorderSide(color: context.dividerColor))),
             child: Row(
               children: [
                 Container(
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
+                        color: context.infoBgColor,
                         borderRadius: BorderRadius.circular(8)),
                     child: const Icon(Icons.pets,
                         size: 20, color: Color(0xFF2563EB))),
@@ -834,11 +796,11 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Select Animal',
+                      Text('health_select_animal_title'.tr(),
                           style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF111827))),
+                              color: context.textPrimary)),
                       const SizedBox(height: 2),
                       if (_selectedAnimal.isNotEmpty)
                         Column(
@@ -849,22 +811,22 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                                       (isCalfSelected ? ' (Calf)' : ''),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w600,
-                                      color: Color(0xFF374151))),
+                                      color: context.textPrimary)),
                               if (_selectedAnimalBreed.isNotEmpty)
                                 Text(
                                     '$_selectedAnimalBreed • $_selectedAnimalStatus',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 12,
-                                        color: Color(0xFF6B7280))),
+                                        color: context.textSecondary)),
                             ]),
                       if (_selectedAnimal.isEmpty)
-                        const Text('No animal selected',
-                            style: TextStyle(
+                        Text('health_select_animal_prompt'.tr(),
+                            style: const TextStyle(
                                 fontSize: 14, color: Color(0xFF9CA3AF))),
                     ],
                   ),
@@ -896,9 +858,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                   onTap: _openSearchBottomSheet,
                   child: Container(
                     decoration: BoxDecoration(
-                        color: const Color(0xFFF9FAFB),
+                        color: context.bgColor,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE5E7EB))),
+                        border: Border.all(color: context.borderColor)),
                     child: Row(
                       children: [
                         const Padding(
@@ -911,13 +873,13 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             child: Text(
                               _selectedAnimal.isEmpty
-                                  ? 'Tap to search and select an animal...'
+                                  ? 'health_select_animal_hint'.tr()
                                   : _selectedAnimal,
                               style: TextStyle(
                                   fontSize: 14,
                                   color: _selectedAnimal.isEmpty
                                       ? const Color(0xFF9CA3AF)
-                                      : const Color(0xFF111827),
+                                      : context.textPrimary,
                                   fontWeight: _selectedAnimal.isEmpty
                                       ? FontWeight.normal
                                       : FontWeight.w600),
@@ -947,7 +909,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                        color: const Color(0xFFF0FDF4),
+                        color: context.successBgColor,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: const Color(0xFFD1FAE5))),
                     child: Row(
@@ -971,10 +933,10 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                                     child: Text(_selectedAnimal,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontSize: 16,
                                             fontWeight: FontWeight.w700,
-                                            color: Color(0xFF111827))),
+                                            color: context.textPrimary)),
                                   ),
                                   const SizedBox(width: 8),
                                   if (isCalfSelected)
@@ -982,7 +944,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 8, vertical: 2),
                                         decoration: BoxDecoration(
-                                            color: const Color(0xFFFEF3C7),
+                                            color: context.warningBgColor,
                                             borderRadius:
                                                 BorderRadius.circular(4)),
                                         child: const Text('Calf',
@@ -1013,14 +975,14 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                               Text(_selectedAnimalBreed,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      fontSize: 14, color: Color(0xFF6B7280))),
+                                  style: TextStyle(
+                                      fontSize: 14, color: context.textSecondary)),
                               const SizedBox(height: 4),
                               Text('Block: $_selectedAnimalBlock',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      fontSize: 12, color: Color(0xFF6B7280))),
+                                  style: TextStyle(
+                                      fontSize: 12, color: context.textSecondary)),
                             ],
                           ),
                         ),
@@ -1046,31 +1008,31 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                 ],
                 if (_selectedAnimal.isEmpty &&
                     !_loadingAnimals &&
-                    _allAnimals.isNotEmpty) ...[
+                    _hasAnimals) ...[
                   const SizedBox(height: 16),
                   GestureDetector(
                     onTap: _openSearchBottomSheet,
                     child: Container(
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: context.bgColor,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0))),
-                      child: const Column(
+                          border: Border.all(color: context.borderColor)),
+                      child: Column(
                         children: [
                           Icon(Icons.pets_outlined,
-                              size: 40, color: Color(0xFF94A3B8)),
-                          SizedBox(height: 12),
-                          Text('Select an Animal',
+                              size: 40, color: context.textSecondary),
+                          const SizedBox(height: 12),
+                          Text('health_select_animal_title'.tr(),
                               style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w600,
-                                  color: Color(0xFF64748B))),
-                          SizedBox(height: 4),
+                                  color: context.textSecondary)),
+                          const SizedBox(height: 4),
                           Text(
-                              'Tap above to search and select a cow or calf for treatment',
+                              'health_select_animal_hint'.tr(),
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                   fontSize: 13, color: Color(0xFF94A3B8))),
                         ],
                       ),
@@ -1088,19 +1050,19 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
   Color _getStatusColor(String status) {
     switch (status.toLowerCase()) {
       case 'lactating':
-        return const Color(0xFFDCFCE7);
+        return context.successBorderColor;
       case 'pregnant':
-        return const Color(0xFFFEF3C7);
+        return context.warningBgColor;
       case 'dry':
-        return const Color(0xFFE5E7EB);
+        return context.borderColor;
       case 'calf':
-        return const Color(0xFFDBEAFE);
+        return context.infoBgColor;
       case 'sick':
-        return const Color(0xFFFEE2E2);
+        return context.errorBgColor;
       case 'healthy':
-        return const Color(0xFFDCFCE7);
+        return context.successBorderColor;
       default:
-        return const Color(0xFFF3F4F6);
+        return context.neutralBgColor;
     }
   }
 
@@ -1111,7 +1073,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
       case 'pregnant':
         return const Color(0xFF92400E);
       case 'dry':
-        return const Color(0xFF374151);
+        return context.textPrimary;
       case 'calf':
         return const Color(0xFF1E40AF);
       case 'sick':
@@ -1119,16 +1081,16 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
       case 'healthy':
         return const Color(0xFF166534);
       default:
-        return const Color(0xFF6B7280);
+        return context.textSecondary;
     }
   }
 
   Widget _buildTreatmentDetailsCard() {
     return Container(
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
+          border: Border.all(color: context.borderColor),
           boxShadow: [
             BoxShadow(
                 color: Colors.black.withValues(alpha: 0.05),
@@ -1142,26 +1104,26 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
                 border:
-                    Border(bottom: BorderSide(color: const Color(0xFFF3F4F6)))),
+                    Border(bottom: BorderSide(color: context.dividerColor))),
             child: Row(
               children: [
                 Container(
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
+                        color: context.infoBgColor,
                         borderRadius: BorderRadius.circular(8)),
                     child: const Icon(Icons.medical_services,
                         size: 20, color: Color(0xFF2563EB))),
                 const SizedBox(width: 12),
-                const Expanded(
-                  child: Text('Treatment Details',
+                Expanded(
+                  child: Text('health_treatment_details'.tr(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF111827))),
+                          color: context.textPrimary)),
                 ),
               ],
             ),
@@ -1171,21 +1133,21 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
             child: Column(
               children: [
                 _buildDropdownRow(
-                    'Treatment Type',
+                    'health_treatment_type'.tr(),
                     _selectedTreatmentType,
                     _treatmentTypes,
                     Icons.category,
                     (value) => setState(() => _selectedTreatmentType = value!)),
                 const SizedBox(height: 12),
                 _buildTextInputRow(
-                    'Medication Name',
-                    'e.g., Amoxicillin, Ivermectin',
+                    'health_medication_name'.tr(),
+                    'health_medication_hint'.tr(),
                     _medicationNameController,
                     Icons.medication,
                     isRequired: true),
                 const SizedBox(height: 12),
                 _buildDropdownRow(
-                    'Dosage',
+                    'health_dosage'.tr(),
                     _selectedDosage,
                     _dosages,
                     Icons.biotech,
@@ -1201,9 +1163,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
   Widget _buildComplianceCard() {
     return Container(
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
+          border: Border.all(color: context.borderColor),
           boxShadow: [
             BoxShadow(
                 color: Colors.black.withValues(alpha: 0.05),
@@ -1215,31 +1177,31 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
         children: [
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: Color(0xFFF3F4F6)))),
+            decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: context.dividerColor))),
             child: Row(
               children: [
                 Container(
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                        color: const Color(0xFFFEF3C7),
+                        color: context.warningBgColor,
                         borderRadius: BorderRadius.circular(8)),
                     child: const Icon(Icons.verified_user,
                         size: 20, color: Color(0xFFD97706))),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Compliance & Traceability',
+                      Text('health_compliance'.tr(),
                           style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF111827))),
-                      SizedBox(height: 2),
-                      Text('Batch, vet, cost & withdrawal period',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+                              color: context.textPrimary)),
+                      const SizedBox(height: 2),
+                      Text('health_compliance_subtitle'.tr(),
+                          style: TextStyle(fontSize: 12, color: context.textSecondary)),
                     ],
                   ),
                 ),
@@ -1254,15 +1216,15 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                   children: [
                     Expanded(
                         child: _buildTextInputRow(
-                            'Batch / Lot Number',
-                            'e.g., BN-20240501',
+                            'health_batch_number'.tr(),
+                            'health_batch_hint'.tr(),
                             _batchNumberController,
                             Icons.numbers)),
                     const SizedBox(width: 12),
                     Expanded(
                         child: _buildTextInputRow(
-                            'Vet / Administered By',
-                            'e.g., Dr. Sharma',
+                            'health_vet_by'.tr(),
+                            'health_vet_hint'.tr(),
                             _vetNameController,
                             Icons.person)),
                   ],
@@ -1272,7 +1234,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                   children: [
                     Expanded(
                         child: _buildTextInputRow(
-                            'Cost (₹)',
+                            'health_cost'.tr(),
                             '0.00',
                             _costController,
                             Icons.currency_rupee)),
@@ -1282,7 +1244,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _buildTextInputRow(
-                              'Withdrawal (days)',
+                              'health_withdrawal_days'.tr(),
                               '0',
                               _withdrawalDaysController,
                               Icons.timer_off),
@@ -1293,7 +1255,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: Text(
-                                'Milk withheld until: ${_withdrawalEndDate}',
+                                'health_withdrawal_note'.tr(args: [_withdrawalEndDate]),
                                 style: const TextStyle(
                                     fontSize: 11,
                                     color: Color(0xFFDC2626),
@@ -1312,9 +1274,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                     margin: const EdgeInsets.only(top: 12),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                        color: const Color(0xFFFEF2F2),
+                        color: context.errorBgColor,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFFECACA))),
+                        border: Border.all(color: context.errorBorderColor)),
                     child: Row(
                       children: [
                         const Icon(Icons.warning_amber,
@@ -1322,7 +1284,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Milk from this animal must NOT enter the bulk tank until ${_withdrawalEndDate}.',
+                            'health_withdrawal_note'.tr(args: [_withdrawalEndDate]),
                             style: const TextStyle(
                                 fontSize: 12,
                                 color: Color(0xFF991B1B),
@@ -1350,9 +1312,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
   Widget _buildDiagnosisCard() {
     return Container(
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
+          border: Border.all(color: context.borderColor),
           boxShadow: [
             BoxShadow(
                 color: Colors.black.withValues(alpha: 0.05),
@@ -1366,26 +1328,26 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
                 border:
-                    Border(bottom: BorderSide(color: const Color(0xFFF3F4F6)))),
+                    Border(bottom: BorderSide(color: context.dividerColor))),
             child: Row(
               children: [
                 Container(
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
+                        color: context.infoBgColor,
                         borderRadius: BorderRadius.circular(8)),
                     child: const Icon(Icons.health_and_safety,
                         size: 20, color: Color(0xFF2563EB))),
                 const SizedBox(width: 12),
-                const Expanded(
-                  child: Text('Diagnosis & Condition',
+                Expanded(
+                  child: Text('health_diagnosis'.tr(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF111827))),
+                          color: context.textPrimary)),
                 ),
               ],
             ),
@@ -1393,8 +1355,8 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: _buildTextInputRow(
-                'Diagnosis / Condition',
-                'e.g., Mastitis, Lameness, Respiratory Infection',
+                'health_diagnosis'.tr(),
+                'health_diagnosis_hint'.tr(),
                 _diagnosisController,
                 Icons.assignment,
                 maxLines: 2,
@@ -1408,9 +1370,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
   Widget _buildAdministrationCard() {
     return Container(
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
+          border: Border.all(color: context.borderColor),
           boxShadow: [
             BoxShadow(
                 color: Colors.black.withValues(alpha: 0.05),
@@ -1424,26 +1386,26 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
                 border:
-                    Border(bottom: BorderSide(color: const Color(0xFFF3F4F6)))),
+                    Border(bottom: BorderSide(color: context.dividerColor))),
             child: Row(
               children: [
                 Container(
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
+                        color: context.infoBgColor,
                         borderRadius: BorderRadius.circular(8)),
                     child: const Icon(Icons.schedule,
                         size: 20, color: Color(0xFF2563EB))),
                 const SizedBox(width: 12),
-                const Expanded(
-                  child: Text('Administration Details',
+                Expanded(
+                  child: Text('health_admin_details'.tr(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF111827))),
+                          color: context.textPrimary)),
                 ),
               ],
             ),
@@ -1456,9 +1418,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                   children: [
                     Expanded(
                         child: _buildDateTimeInput(
-                            'Date',
+                            'health_date'.tr(),
                             _treatmentDate == null
-                                ? 'Select date'
+                                ? 'health_select_date'.tr()
                                 : DateFormat('dd/MM/yyyy')
                                     .format(_treatmentDate!),
                             Icons.calendar_today,
@@ -1466,9 +1428,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                         child: _buildDateTimeInput(
-                            'Time',
+                            'health_time'.tr(),
                             _treatmentTime == null
-                                ? 'Select time'
+                                ? 'health_select_time'.tr()
                                 : '${_treatmentTime!.hour.toString().padLeft(2, '0')}:${_treatmentTime!.minute.toString().padLeft(2, '0')}',
                             Icons.access_time,
                             _selectTreatmentTime)),
@@ -1479,7 +1441,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                   children: [
                     Expanded(
                         child: _buildDropdownRow(
-                            'Route',
+                            'health_route'.tr(),
                             _selectedAdministrationRoute,
                             _administrationRoutes,
                             Icons.route,
@@ -1488,7 +1450,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                         child: _buildDropdownRow(
-                            'Frequency',
+                            'health_frequency'.tr(),
                             _selectedFrequency,
                             _frequencies,
                             Icons.repeat,
@@ -1498,7 +1460,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                 ),
                 const SizedBox(height: 12),
                 _buildDropdownRow(
-                    'Duration',
+                    'health_duration'.tr(),
                     _selectedDuration,
                     _durations,
                     Icons.timer,
@@ -1514,9 +1476,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
   Widget _buildFollowupCard() {
     return Container(
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
+          border: Border.all(color: context.borderColor),
           boxShadow: [
             BoxShadow(
                 color: Colors.black.withValues(alpha: 0.05),
@@ -1530,26 +1492,26 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
                 border:
-                    Border(bottom: BorderSide(color: const Color(0xFFF3F4F6)))),
+                    Border(bottom: BorderSide(color: context.dividerColor))),
             child: Row(
               children: [
                 Container(
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
+                        color: context.infoBgColor,
                         borderRadius: BorderRadius.circular(8)),
                     child: const Icon(Icons.follow_the_signs,
                         size: 20, color: Color(0xFF2563EB))),
                 const SizedBox(width: 12),
-                const Expanded(
-                  child: Text('Follow-up',
+                Expanded(
+                  child: Text('health_followup'.tr(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF111827))),
+                          color: context.textPrimary)),
                 ),
               ],
             ),
@@ -1564,18 +1526,18 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Requires Follow-up',
+                          Text('health_requires_followup'.tr(),
                               style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
-                                  color: Color(0xFF111827))),
+                                  color: context.textPrimary)),
                           const SizedBox(height: 4),
-                          Text(_requiresFollowup ? 'Yes' : 'No',
+                          Text(_requiresFollowup ? 'common_yes'.tr() : 'common_no'.tr(),
                               style: TextStyle(
                                   fontSize: 14,
                                   color: _requiresFollowup
                                       ? const Color(0xFF10B981)
-                                      : const Color(0xFF6B7280))),
+                                      : context.textSecondary)),
                         ],
                       ),
                     ),
@@ -1589,17 +1551,17 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                 if (_requiresFollowup) ...[
                   const SizedBox(height: 12),
                   _buildDateTimeInput(
-                      'Next Treatment Date',
+                      'health_next_treatment_date'.tr(),
                       _nextTreatmentDate == null
-                          ? 'Select date'
+                          ? 'health_select_date'.tr()
                           : DateFormat('dd/MM/yyyy')
                               .format(_nextTreatmentDate!),
                       Icons.calendar_today,
                       _selectNextTreatmentDate),
                   const SizedBox(height: 12),
                   _buildTextInputRow(
-                      'Follow-up Instructions',
-                      'e.g., Monitor temperature, Check wound daily',
+                      'health_followup_instructions'.tr(),
+                      'health_followup_hint'.tr(),
                       _nextTreatmentController,
                       Icons.description,
                       maxLines: 2),
@@ -1615,9 +1577,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
   Widget _buildNotesCard() {
     return Container(
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
+          border: Border.all(color: context.borderColor),
           boxShadow: [
             BoxShadow(
                 color: Colors.black.withValues(alpha: 0.05),
@@ -1631,26 +1593,26 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
                 border:
-                    Border(bottom: BorderSide(color: const Color(0xFFF3F4F6)))),
+                    Border(bottom: BorderSide(color: context.dividerColor))),
             child: Row(
               children: [
                 Container(
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
+                        color: context.infoBgColor,
                         borderRadius: BorderRadius.circular(8)),
                     child: const Icon(Icons.notes,
                         size: 20, color: Color(0xFF2563EB))),
                 const SizedBox(width: 12),
-                const Expanded(
-                  child: Text('Additional Notes',
+                Expanded(
+                  child: Text('health_notes'.tr(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF111827))),
+                          color: context.textPrimary)),
                 ),
               ],
             ),
@@ -1661,11 +1623,10 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
               controller: _notesController,
               maxLines: 4,
               decoration: InputDecoration(
-                hintText:
-                    'Enter any additional notes, observations, or special instructions...',
+                hintText: 'health_notes_hint'.tr(),
                 border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+                    borderSide: BorderSide(color: context.borderColor)),
                 focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
                     borderSide: const BorderSide(color: Color(0xFF2563EB))),
@@ -1685,9 +1646,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-                color: const Color(0xFFF3F4F6),
+                color: context.iconBoxColor,
                 borderRadius: BorderRadius.circular(8)),
-            child: Icon(icon, size: 18, color: const Color(0xFF6B7280))),
+            child: Icon(icon, size: 18, color: context.iconColor)),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -1696,10 +1657,10 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
               Text(label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF6B7280))),
+                      color: context.textSecondary)),
               DropdownButton<String>(
                 value: value,
                 isExpanded: true,
@@ -1728,9 +1689,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-                color: const Color(0xFFF3F4F6),
+                color: context.iconBoxColor,
                 borderRadius: BorderRadius.circular(8)),
-            child: Icon(icon, size: 18, color: const Color(0xFF6B7280))),
+            child: Icon(icon, size: 18, color: context.iconColor)),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -1741,10 +1702,10 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                   child: Text(label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF6B7280))),
+                          color: context.textSecondary)),
                 ),
                 if (isRequired)
                   const Text(' *',
@@ -1778,7 +1739,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
       borderRadius: BorderRadius.circular(8),
       child: Container(
         decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFFE5E7EB)),
+            border: Border.all(color: context.borderColor),
             borderRadius: BorderRadius.circular(8)),
         padding: const EdgeInsets.all(12),
         child: Row(
@@ -1787,9 +1748,9 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                    color: const Color(0xFFF3F4F6),
+                    color: context.iconBoxColor,
                     borderRadius: BorderRadius.circular(6)),
-                child: Icon(icon, size: 16, color: const Color(0xFF6B7280))),
+                child: Icon(icon, size: 16, color: context.iconColor)),
             const SizedBox(width: 12),
             Expanded(
                 child: Column(
@@ -1798,15 +1759,15 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                 Text(label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF6B7280))),
+                        color: context.textSecondary)),
                 Text(value,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 14, color: Color(0xFF111827))),
+                    style: TextStyle(
+                        fontSize: 14, color: context.textPrimary)),
               ],
             )),
             const Icon(Icons.arrow_drop_down,
@@ -1841,6 +1802,95 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
     if (picked != null) setState(() => _nextTreatmentDate = picked);
   }
 
+  // ── OCR fill from vet prescription ───────────────────────────────────────
+  void _applyOcrFields(Map<String, String> f) {
+    setState(() {
+      if (f['medication_name'] != null) _medicationNameController.text = f['medication_name']!;
+      if (f['diagnosis']       != null) _diagnosisController.text       = f['diagnosis']!;
+      if (f['batch_number']    != null) _batchNumberController.text     = f['batch_number']!;
+      if (f['vet_name']        != null) _vetNameController.text         = f['vet_name']!;
+      if (f['cost']            != null) _costController.text            = f['cost']!;
+      if (f['withdrawal_days'] != null) _withdrawalDaysController.text  = f['withdrawal_days']!;
+      if (f['dosage']          != null && _dosages.contains(f['dosage'])) _selectedDosage = f['dosage']!;
+      if (f['treatment_type']  != null && _treatmentTypes.contains(f['treatment_type'])) _selectedTreatmentType = f['treatment_type']!;
+    });
+  }
+
+  // ── Treatment templates ───────────────────────────────────────────────────
+  static const _kTemplates = [
+    {'label': 'Mastitis',           'icon': 0xE57B, 'color': 0xFFDC2626, 'treatment_type': 'Antibiotic',       'medication_name': 'Oxytetracycline',        'dosage': '10 ml', 'route': 'Intramuscular', 'frequency': 'Twice Daily', 'duration': '5 days', 'withdrawal': '7'},
+    {'label': 'Foot & Mouth',       'icon': 0xE57A, 'color': 0xFFF59E0B, 'treatment_type': 'Anti-inflammatory','medication_name': 'Ibuprofen/Flunixin',      'dosage': '20 ml', 'route': 'Intramuscular', 'frequency': 'Once Daily',  'duration': '5 days', 'withdrawal': '3'},
+    {'label': 'Bloat',              'icon': 0xE6A4, 'color': 0xFF7C3AED, 'treatment_type': 'Electrolytes',     'medication_name': 'Oral Drench',             'dosage': '50 ml', 'route': 'Oral',          'frequency': 'Once',        'duration': '1 day',  'withdrawal': '0'},
+    {'label': 'Worms/Deworming',    'icon': 0xE6B1, 'color': 0xFF16A34A, 'treatment_type': 'Dewormer',         'medication_name': 'Albendazole',             'dosage': '20 ml', 'route': 'Oral',          'frequency': 'Once',        'duration': '1 day',  'withdrawal': '14'},
+    {'label': 'Respiratory',        'icon': 0xE6D2, 'color': 0xFF0891B2, 'treatment_type': 'Antibiotic',       'medication_name': 'Penicillin',              'dosage': '10 ml', 'route': 'Intramuscular', 'frequency': 'Once Daily',  'duration': '5 days', 'withdrawal': '3'},
+    {'label': 'Milk Fever',         'icon': 0xE6CC, 'color': 0xFFDB2777, 'treatment_type': 'Minerals',         'medication_name': 'Calcium Borogluconate',   'dosage': '100 ml','route': 'Intravenous',   'frequency': 'Once',        'duration': '1 day',  'withdrawal': '0'},
+    {'label': 'Retained Placenta',  'icon': 0xE6D5, 'color': 0xFFD97706, 'treatment_type': 'Hormone Therapy',  'medication_name': 'Oxytocin',                'dosage': '10 ml', 'route': 'Intramuscular', 'frequency': 'Once',        'duration': '1 day',  'withdrawal': '0'},
+    {'label': 'Tick/Parasite',      'icon': 0xE6A6, 'color': 0xFF65A30D, 'treatment_type': 'Antiparasitic',    'medication_name': 'Ivermectin',              'dosage': '10 ml', 'route': 'Subcutaneous',  'frequency': 'Once',        'duration': '1 day',  'withdrawal': '28'},
+  ];
+
+  void _applyTemplate(Map<String, Object> t) {
+    setState(() {
+      _medicationNameController.text = t['medication_name'] as String;
+      _selectedTreatmentType         = t['treatment_type']  as String;
+      _selectedDosage                = t['dosage']          as String;
+      _selectedAdministrationRoute   = t['route']           as String;
+      _selectedFrequency             = t['frequency']       as String;
+      _selectedDuration              = t['duration']        as String;
+      _withdrawalDaysController.text = t['withdrawal']      as String;
+    });
+  }
+
+  Widget _buildTemplatesCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: context.cardColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.borderColor),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 4, offset: const Offset(0, 2))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.dividerColor))),
+          child: Row(children: [
+            Container(
+              width: 40, height: 40,
+              decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(8)),
+              child: const Icon(Icons.bolt, size: 20, color: Color(0xFFD97706)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Quick Templates', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: context.textPrimary)),
+              Text('Tap to auto-fill common treatments', style: TextStyle(fontSize: 12, color: context.textSecondary)),
+            ])),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Wrap(
+            spacing: 8, runSpacing: 8,
+            children: _kTemplates.map((t) {
+              final color = Color(t['color'] as int);
+              return GestureDetector(
+                onTap: () => _applyTemplate(t),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: color.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(t['label'] as String,
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ]),
+    );
+  }
+
   Future<void> _scanAnimalQR() async {
     final result = await Navigator.push<Map<String, dynamic>>(
       context,
@@ -1864,33 +1914,33 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
 
   Future<void> _submitTreatment() async {
     if (_selectedAnimal.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Please select an animal first'),
-          backgroundColor: Color(0xFFEF4444)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('health_please_select_animal'.tr()),
+          backgroundColor: const Color(0xFFEF4444)));
       return;
     }
     if (_medicationNameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Please enter medication name'),
-          backgroundColor: Color(0xFFEF4444)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('health_please_enter_medication'.tr()),
+          backgroundColor: const Color(0xFFEF4444)));
       return;
     }
     if (_diagnosisController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Please enter diagnosis/condition'),
-          backgroundColor: Color(0xFFEF4444)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('health_please_enter_diagnosis'.tr()),
+          backgroundColor: const Color(0xFFEF4444)));
       return;
     }
     if (_treatmentDate == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Please select treatment date'),
-          backgroundColor: Color(0xFFEF4444)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('health_please_select_date'.tr()),
+          backgroundColor: const Color(0xFFEF4444)));
       return;
     }
     if (_treatmentTime == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Please select treatment time'),
-          backgroundColor: Color(0xFFEF4444)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('health_please_select_time'.tr()),
+          backgroundColor: const Color(0xFFEF4444)));
       return;
     }
 
@@ -2008,8 +2058,8 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: context.cardColor,
+        surfaceTintColor: context.cardColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -2018,29 +2068,29 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                 width: 70,
                 height: 70,
                 decoration: BoxDecoration(
-                    color: const Color(0xFFDCFCE7),
+                    color: context.successBorderColor,
                     borderRadius: BorderRadius.circular(35)),
                 child: const Icon(Icons.check,
                     color: Color(0xFF16A34A), size: 36)),
             const SizedBox(height: 20),
-            const Text('Treatment Saved Successfully!',
+            Text('health_saved_success'.tr(),
                 style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E293B))),
+                    color: context.textPrimary)),
             const SizedBox(height: 8),
-            Text('Treatment record for $animal has been saved.',
+            Text('health_saved_success'.tr(args: [animal]),
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14, color: Color(0xFF6B7280))),
+                style: TextStyle(fontSize: 14, color: context.textSecondary)),
             const SizedBox(height: 8),
-            Text('Treatment Type: $type',
+            Text('health_treatment_type'.tr() + ': $type',
                 style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: Color(0xFF2563EB))),
             const SizedBox(height: 8),
-            Text('Medication: $medName',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+            Text('health_medication_name'.tr() + ': $medName',
+                style: TextStyle(fontSize: 12, color: context.textSecondary)),
             const SizedBox(height: 8),
             Text('Record ID: #$recordId',
                 style: const TextStyle(
@@ -2058,8 +2108,8 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
             style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF10B981),
                 minimumSize: const Size(double.infinity, 48)),
-            child: const Text('Return to Health',
-                style: TextStyle(color: Colors.white)),
+            child: Text('health_return_to_health'.tr(),
+                style: const TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -2070,8 +2120,8 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: context.cardColor,
+        surfaceTintColor: context.cardColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -2080,30 +2130,30 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
                 width: 70,
                 height: 70,
                 decoration: BoxDecoration(
-                    color: const Color(0xFFFEE2E2),
+                    color: context.errorBgColor,
                     borderRadius: BorderRadius.circular(35)),
                 child: const Icon(Icons.error,
                     color: Color(0xFFDC2626), size: 36)),
             const SizedBox(height: 20),
-            const Text('Save Failed',
+            Text('health_save_failed'.tr(),
                 style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E293B))),
+                    color: context.textPrimary)),
             const SizedBox(height: 12),
             Text(
                 errorMessage.length > 100
                     ? '${errorMessage.substring(0, 100)}...'
                     : errorMessage,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14, color: Color(0xFF6B7280))),
+                style: TextStyle(fontSize: 14, color: context.textSecondary)),
           ],
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel',
-                  style: TextStyle(color: Color(0xFF6B7280)))),
+              child: Text('common_cancel'.tr(),
+                  style: TextStyle(color: context.textSecondary))),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
@@ -2111,7 +2161,7 @@ class _AddTreatmentScreenState extends State<AddTreatmentScreen> {
             },
             style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF3B82F6)),
-            child: const Text('Retry', style: TextStyle(color: Colors.white)),
+            child: Text('common_retry'.tr(), style: const TextStyle(color: Colors.white)),
           ),
         ],
       ),

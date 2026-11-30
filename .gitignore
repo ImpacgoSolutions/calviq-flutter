@@ -43,3 +43,22 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Release signing — never commit these
+/android/key.properties
+*.jks
+*.keystore
+
+# Backend server secrets — never commit
+calviq_server-production-main/.env
+calviq_server-production-main/.env.*
+!calviq_server-production-main/.env.*.example
+calviq_server-production-main/firebase-service-account.json
+calviq_server-production-main/node_modules/
+
+# Java heap dumps from crashed Gradle builds (hundreds of MB)
+*.hprof
+# Obfuscation symbols of release builds: keep them safe, but outside git
+debug-info/
+# Compiled Flutter web build (regenerate with: flutter build web)
+dfms/

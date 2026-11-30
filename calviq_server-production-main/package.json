@@ -1,0 +1,52 @@
+{
+  "name": "cowfarming",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server.js",
+  "scripts": {
+    "test": "node --test test/pagination.unit.test.js test/exports.unit.test.js test/partitioning.unit.test.js test/tenantdb.unit.test.js test/metrics.unit.test.js",
+    "start": "node server.js",
+    "start:test": "node server.js --env=test",
+    "dev:test": "nodemon server.js --env=test",
+    "test:api": "node --test test/pagination.api.test.js",
+    "test:exports": "node --test test/exports.api.test.js",
+    "worker:test": "node export-worker.js --env=test",
+    "test:cache": "node --test test/cache.unit.test.js test/cache.api.test.js",
+    "bench:cache": "node test/cacheBenchmark.js",
+    "test:cache:local": "node test/cacheApiLocal.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/impacgodeveloper/cowFarming.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/impacgodeveloper/cowFarming/issues"
+  },
+  "homepage": "https://github.com/impacgodeveloper/cowFarming#readme",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "compression": "^1.8.1",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "exceljs": "^4.4.0",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.3.1",
+    "firebase-admin": "^13.8.0",
+    "geoip-lite": "^2.0.3",
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "^1.10.1",
+    "multer": "^2.2.0",
+    "node-cron": "^4.2.1",
+    "nodemailer": "^10.6.1",
+    "pdf-parse": "^1.1.1",
+    "pg": "^8.17.2",
+    "redis": "4.7.0",
+    "tesseract.js": "^4.1.4"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.11"
+  }
+}

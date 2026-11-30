@@ -226,8 +226,10 @@ class InventoryService {
   static Future<List<InventoryItem>> fetchInventory() async {
     try {
       final response = await ApiClient.get('/inventory');
-      if (response is! List) return [];
-      return response
+      final List raw = response is List
+          ? response
+          : (response is Map ? (response['data'] as List? ?? response['items'] as List? ?? []) : []);
+      return raw
           .whereType<Map<String, dynamic>>()
           .map((json) => InventoryItem.fromJson(json))
           .toList();
@@ -270,20 +272,35 @@ class InventoryService {
     }
   }
 
-  static Future<List<Transaction>> loadTransactions(String itemId) async {
+  /// Maps one row of GET /inventory/:id/transactions to a [Transaction].
+  static Transaction transactionFromJson(Map<String, dynamic> t) {
+    return Transaction(
+      t['transaction_date'] != null
+          ? DateTime.tryParse(t['transaction_date'].toString()) ?? DateTime.now()
+          : DateTime.now(),
+      t['transaction_type']?.toString() ?? 'In',
+      _toDouble(t['quantity']),
+      t['reason']?.toString() ?? '',
+    );
+  }
+
+  /// Newest-first transactions of one item. Pass [limit] to fetch only the
+  /// most recent rows (server paging: `?limit=N`, first page only); without
+  /// it the full history is downloaded. For a scrollable history use
+  /// PaginatedListController(endpoint: '/inventory/$itemId/transactions').
+  static Future<List<Transaction>> loadTransactions(String itemId, {int? limit}) async {
     try {
-      final response = await ApiClient.get('/inventory/$itemId/transactions');
-      if (response is! List) return [];
-      return response.whereType<Map<String, dynamic>>().map((t) {
-        return Transaction(
-          t['transaction_date'] != null
-              ? DateTime.tryParse(t['transaction_date'].toString()) ?? DateTime.now()
-              : DateTime.now(),
-          t['transaction_type']?.toString() ?? 'In',
-          _toDouble(t['quantity']),
-          t['reason']?.toString() ?? '',
-        );
-      }).toList();
+      final endpoint = limit != null
+          ? '/inventory/$itemId/transactions?limit=$limit'
+          : '/inventory/$itemId/transactions';
+      final response = await ApiClient.get(endpoint);
+      final List raw = response is List
+          ? response
+          : (response is Map && response['data'] is List ? response['data'] as List : const []);
+      return raw
+          .whereType<Map>()
+          .map((t) => transactionFromJson(Map<String, dynamic>.from(t)))
+          .toList();
     } catch (_) {
       return [];
     }

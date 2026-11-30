@@ -1,10 +1,12 @@
-// lib/screens/health/vaccination_schedule_screen.dart
-import 'package:dfms/screens/health/add_vaccination_screen.dart';
-import 'package:dfms/screens/more/vaccination_detail_screen.dart';
+﻿// lib/screens/health/vaccination_schedule_screen.dart
+import '../../services/paginated_list_controller.dart';
+import 'package:calviq/screens/health/add_vaccination_screen.dart';
+import 'package:calviq/screens/more/vaccination_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../../utils/constants.dart';
+import '../../utils/app_theme.dart';
 import '../../services/auth/api_client.dart';
+import '../../widgets/empty_state.dart';
 
 class VaccinationScheduleScreen extends StatefulWidget {
   const VaccinationScheduleScreen({super.key});
@@ -15,64 +17,127 @@ class VaccinationScheduleScreen extends StatefulWidget {
 }
 
 class _VaccinationScheduleScreenState extends State<VaccinationScheduleScreen> {
-  List<Map<String, dynamic>> _vaccinations = [];
-  bool _isLoading = true;
-  String? _errorMessage;
+  // Loaded 50 at a time from the server (newest scheduled first), instead of
+  // downloading every vaccination and building every card at once.
+  //  • All / Upcoming: all vaccinations (Upcoming = not administered or
+  //    cancelled, filtered on the loaded pages; more pages load automatically
+  //    until the screen is filled)
+  //  • Completed: status=Administered, filtered on the server
+  final _all = PaginatedListController(endpoint: '/vaccinations');
+  final _completed = PaginatedListController(
+      endpoint: '/vaccinations', filters: const {'status': 'Administered'});
   int _selectedFilterIndex = 0; // 0: Upcoming, 1: Completed, 2: All
+  List<Map<String, dynamic>> _filtered = const [];
+
+  PaginatedListController get _activeList => _selectedFilterIndex == 1 ? _completed : _all;
+
+  bool get _isLoading => _filtered.isEmpty && (!_activeList.hasStarted || _activeList.isLoading);
+  String? get _errorMessage =>
+      _activeList.hasError && _activeList.items.isEmpty ? _activeList.error.toString() : null;
 
   @override
   void initState() {
     super.initState();
-    _fetchVaccinations();
+    _all.addListener(_onListChanged);
+    _completed.addListener(_onListChanged);
+    _all.refresh();
   }
 
-  Future<void> _fetchVaccinations() async {
+  @override
+  void dispose() {
+    _all.removeListener(_onListChanged);
+    _completed.removeListener(_onListChanged);
+    _all.dispose();
+    _completed.dispose();
+    super.dispose();
+  }
+
+  // after add / mark-as-done both tabs must show the change
+  Future<void> _fetchVaccinations() =>
+      Future.wait([_all.refresh(), if (_completed.hasStarted) _completed.refresh()]);
+
+  // Filter once per data change (not in every build / itemBuilder call).
+  void _onListChanged() {
+    if (!mounted) return;
+    final items = _activeList.items;
     setState(() {
-      _isLoading = true;
-      _errorMessage = null;
+      _filtered = _selectedFilterIndex == 0
+          ? items.where((v) {
+              final status = v['status']?.toString().toLowerCase() ?? '';
+              return status != 'administered' && status != 'cancelled';
+            }).toList(growable: false)
+          : items;
     });
-
-    try {
-      print("🚀 FETCHING VACCINATIONS...");
-      // ApiClient.get() should return the 'data' array directly
-      final data = await ApiClient.get("/vaccinations");
-      print("📥 RESPONSE DATA: $data");
-
-      if (data is List) {
-        setState(() {
-          _vaccinations = List<Map<String, dynamic>>.from(data);
-          _isLoading = false;
-        });
-        print("✅ TOTAL VACCINATIONS: ${_vaccinations.length}");
-      } else {
-        throw Exception("Unexpected response format: $data");
-      }
-    } catch (e) {
-      print("❌ ERROR: $e");
-      setState(() {
-        _isLoading = false;
-        _errorMessage = e.toString();
-      });
+    // Upcoming is filtered on the device: keep loading until the screen has
+    // enough rows or the list ends (short lists cannot trigger scroll events).
+    if (_selectedFilterIndex == 0 && _filtered.length < 20 && _all.hasNext &&
+        !_all.isLoading && !_all.isLoadingMore && !_all.hasError) {
+      _all.loadMore();
     }
   }
 
-  List<Map<String, dynamic>> get _filteredVaccinations {
-    if (_selectedFilterIndex == 0) {
-      // Upcoming (Hold): not administered/cancelled, and scheduled date >= today (optional)
-      return _vaccinations.where((v) {
-        final status = v['status']?.toString().toLowerCase() ?? '';
-        return status != 'administered' && status != 'cancelled';
-      }).toList();
-    } else if (_selectedFilterIndex == 1) {
-      // Completed
-      return _vaccinations.where((v) {
-        final status = v['status']?.toString().toLowerCase() ?? '';
-        return status == 'administered';
-      }).toList();
+  bool _onScroll(ScrollNotification n) => _activeList.onScroll(n);
+
+  void _selectFilter(int index) {
+    setState(() => _selectedFilterIndex = index);
+    if (!_activeList.hasStarted) {
+      _activeList.refresh();
     } else {
-      // All
-      return _vaccinations;
+      _onListChanged();
     }
+  }
+
+  List<Map<String, dynamic>> get _filteredVaccinations => _filtered;
+
+  Widget _buildListHeader() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            color: context.cardColor,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: context.borderColor),
+          ),
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Expanded(child: _buildFilterChip('Upcoming', _selectedFilterIndex == 0)),
+              Expanded(child: _buildFilterChip('Completed', _selectedFilterIndex == 1)),
+              Expanded(child: _buildFilterChip('All', _selectedFilterIndex == 2)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          const ['UPCOMING VACCINATIONS', 'RECENTLY COMPLETED', 'ALL VACCINATIONS'][_selectedFilterIndex],
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: context.textSecondary,
+            letterSpacing: 0.5,
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+
+  // Same cards as before, per tab.
+  Widget _buildCardFor(Map<String, dynamic> v) {
+    final isCompleted = _selectedFilterIndex == 1 ||
+        (_selectedFilterIndex == 2 && v['status']?.toString().toLowerCase() == 'administered');
+    return _buildVaccinationCard(
+      v['vaccine_name'] ?? 'Unknown Vaccine',
+      _getLocationText(v),
+      isCompleted
+          ? 'Completed: ${_formatDate(v['administered_date'] ?? v['scheduled_date'])}'
+          : 'Due: ${_formatDate(v['scheduled_date'])}',
+      isCompleted ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
+      isCompleted ? Icons.medical_services : Icons.vaccines,
+      id: v['id'],
+      isCompleted: isCompleted,
+    );
   }
 
   Future<void> _markAsDone(String id) async {
@@ -148,20 +213,20 @@ class _VaccinationScheduleScreenState extends State<VaccinationScheduleScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           'Vaccination Schedule',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
         actions: [
@@ -187,11 +252,11 @@ class _VaccinationScheduleScreenState extends State<VaccinationScheduleScreen> {
                     color: Color(0xFF15803D),
                   ),
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'Loading vaccinations...',
                     style: TextStyle(
                       fontSize: 14,
-                      color: Color(0xFF6B7280),
+                      color: context.textSecondary,
                     ),
                   ),
                 ],
@@ -210,9 +275,9 @@ class _VaccinationScheduleScreenState extends State<VaccinationScheduleScreen> {
                       const SizedBox(height: 16),
                       Text(
                         _errorMessage!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
-                          color: Color(0xFF1E293B),
+                          color: context.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -226,129 +291,43 @@ class _VaccinationScheduleScreenState extends State<VaccinationScheduleScreen> {
                     ],
                   ),
                 )
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Filter Section
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE5E7EB)),
-                        ),
-                        padding: const EdgeInsets.all(16),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: _buildFilterChip(
-                                  'Upcoming', _selectedFilterIndex == 0),
-                            ),
-                            Expanded(
-                              child: _buildFilterChip(
-                                  'Completed', _selectedFilterIndex == 1),
-                            ),
-                            Expanded(
-                              child: _buildFilterChip(
-                                  'All', _selectedFilterIndex == 2),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Upcoming Vaccinations Section (Hold)
-                      if (_selectedFilterIndex == 0) ...[
-                        const Text(
-                          'UPCOMING VACCINATIONS',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF6B7280),
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        if (_filteredVaccinations.isEmpty)
-                          _buildEmptyState('No upcoming vaccinations')
-                        else
-                          ..._filteredVaccinations
-                              .map((v) => _buildVaccinationCard(
-                                    v['vaccine_name'] ?? 'Unknown Vaccine',
-                                    _getLocationText(v),
-                                    'Due: ${_formatDate(v['scheduled_date'])}',
-                                    const Color(0xFFF59E0B),
-                                    Icons.vaccines,
-                                    id: v['id'],
-                                    isCompleted: false,
-                                  )),
-                      ],
-
-                      // Completed Vaccinations Section
-                      if (_selectedFilterIndex == 1) ...[
-                        const Text(
-                          'RECENTLY COMPLETED',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF6B7280),
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        if (_filteredVaccinations.isEmpty)
-                          _buildEmptyState('No completed vaccinations')
-                        else
-                          ..._filteredVaccinations
-                              .map((v) => _buildVaccinationCard(
-                                    v['vaccine_name'] ?? 'Unknown Vaccine',
-                                    _getLocationText(v),
-                                    'Completed: ${_formatDate(v['administered_date'] ?? v['scheduled_date'])}',
-                                    const Color(0xFF10B981),
-                                    Icons.medical_services,
-                                    id: v['id'],
-                                    isCompleted: true,
-                                  )),
-                      ],
-
-                      // All Vaccinations Section
-                      if (_selectedFilterIndex == 2) ...[
-                        const Text(
-                          'ALL VACCINATIONS',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF6B7280),
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        if (_filteredVaccinations.isEmpty)
-                          _buildEmptyState('No vaccinations found')
-                        else
-                          ..._filteredVaccinations.map((v) {
-                            final isCompleted =
-                                v['status']?.toString().toLowerCase() ==
-                                    'administered';
-                            return _buildVaccinationCard(
-                              v['vaccine_name'] ?? 'Unknown Vaccine',
-                              _getLocationText(v),
-                              isCompleted
-                                  ? 'Completed: ${_formatDate(v['administered_date'] ?? v['scheduled_date'])}'
-                                  : 'Due: ${_formatDate(v['scheduled_date'])}',
-                              isCompleted
-                                  ? const Color(0xFF10B981)
-                                  : const Color(0xFFF59E0B),
-                              isCompleted
-                                  ? Icons.medical_services
-                                  : Icons.vaccines,
-                              id: v['id'],
-                              isCompleted: isCompleted,
-                            );
-                          }),
-                      ],
-                    ],
+              : RefreshIndicator(
+                  onRefresh: _fetchVaccinations,
+                  color: const Color(0xFF166634),
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      // header, then one card per record (or the empty state),
+                      // then a bottom loader / retry while more pages exist
+                      itemCount: 1 +
+                          (_filteredVaccinations.isEmpty ? 1 : _filteredVaccinations.length) +
+                          (_activeList.hasNext || _activeList.hasError ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index == 0) return _buildListHeader();
+                        final items = _filteredVaccinations;
+                        if (items.isEmpty && index == 1) {
+                          return _activeList.hasNext
+                              ? const SizedBox.shrink()
+                              : _buildEmptyState(const [
+                                  'No upcoming vaccinations',
+                                  'No completed vaccinations',
+                                  'No vaccinations found',
+                                ][_selectedFilterIndex]);
+                        }
+                        final i = index - 1;
+                        if (i >= items.length) {
+                          return _activeList.hasError
+                              ? Center(child: TextButton(onPressed: _activeList.retry, child: const Text('Retry')))
+                              : const Padding(
+                                  padding: EdgeInsets.all(16),
+                                  child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                                );
+                        }
+                        return _buildCardFor(items[i]);
+                      },
+                    ),
                   ),
                 ),
     );
@@ -360,18 +339,15 @@ class _VaccinationScheduleScreenState extends State<VaccinationScheduleScreen> {
       selected: isSelected,
       onSelected: (selected) {
         if (selected) {
-          setState(() {
-            if (label == 'Upcoming')
-              _selectedFilterIndex = 0;
-            else if (label == 'Completed')
-              _selectedFilterIndex = 1;
-            else
-              _selectedFilterIndex = 2;
-          });
+          _selectFilter(label == 'Upcoming'
+              ? 0
+              : label == 'Completed'
+                  ? 1
+                  : 2);
         }
       },
       selectedColor: const Color(0xFF15803D),
-      backgroundColor: const Color(0xFFF0FDF4),
+      backgroundColor: context.successBgColor,
       labelStyle: TextStyle(
         color: isSelected ? Colors.white : const Color(0xFF15803D),
         fontWeight: FontWeight.w600,
@@ -397,9 +373,9 @@ class _VaccinationScheduleScreenState extends State<VaccinationScheduleScreen> {
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFF3F4F6)),
+          border: Border.all(color: context.neutralBgColor),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(0.05),
@@ -428,18 +404,18 @@ class _VaccinationScheduleScreenState extends State<VaccinationScheduleScreen> {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF111827),
+                        color: context.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       location,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF6B7280),
+                        color: context.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -497,46 +473,10 @@ class _VaccinationScheduleScreenState extends State<VaccinationScheduleScreen> {
   }
 
   Widget _buildEmptyState(String message) {
-    return Container(
-      padding: const EdgeInsets.all(32),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFF3F4F6)),
-      ),
-      child: Column(
-        children: [
-          const Icon(
-            Icons.vaccines_outlined,
-            size: 48,
-            color: Color(0xFF9CA3AF),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            message,
-            style: const TextStyle(
-              fontSize: 14,
-              color: Color(0xFF6B7280),
-            ),
-          ),
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const AddVaccinationScreen(),
-                ),
-              ).then((_) => _fetchVaccinations());
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF15803D),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            ),
-            child: const Text('Add Vaccination'),
-          ),
-        ],
-      ),
+    return const EmptyStateWidget(
+      icon: Icons.vaccines_outlined,
+      title: 'No Vaccinations Scheduled',
+      subtitle: 'Add vaccination schedules to keep your herd protected and up to date.',
     );
   }
 }

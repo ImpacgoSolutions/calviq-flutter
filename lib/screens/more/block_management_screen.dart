@@ -1,9 +1,11 @@
-//screens/more/block_management_screen.dart
+﻿//screens/more/block_management_screen.dart
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../utils/constants.dart';
 import '../../services/block_api_service.dart';
 import '../health/reports/cow_block_detail_screen.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
 
 class BlockManagementMoreScreen extends StatefulWidget {
   const BlockManagementMoreScreen({super.key});
@@ -76,13 +78,9 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
       print('Error loading blocks: $e');
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Failed to load blocks';
+        _errorMessage = 'dashboard_failed_to_load'.tr();
       });
     }
-  }
-
-  Future<void> _refreshData() async {
-    await _loadBlocks();
   }
 
   Color _getStatusColor(BlockStatus status) {
@@ -99,11 +97,11 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
   String _getStatusText(BlockStatus status) {
     switch (status) {
       case BlockStatus.full:
-        return 'Full';
+        return 'dashboard_active'.tr();
       case BlockStatus.optimal:
-        return 'Optimal';
+        return 'dashboard_active'.tr();
       case BlockStatus.available:
-        return 'Available';
+        return 'dashboard_active'.tr();
     }
   }
 
@@ -137,14 +135,14 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Block ${newBlock.name} added successfully'),
+                    content: Text('block_add'.tr()),
                     backgroundColor: const Color(0xFF10B981),
                   ),
                 );
               } catch (e) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Failed to add block: $e'),
+                    content: Text('common_failed'.tr()),
                     backgroundColor: const Color(0xFFDC2626),
                   ),
                 );
@@ -160,34 +158,33 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Block Management',
+        title: Text(
+          'more_block_mgmt'.tr(),
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Color(0xFF1E293B)),
-            onPressed: _refreshData,
-          ),
-        ],
+        actions: const [],
       ),
       body: _isLoading
           ? _buildLoadingState()
           : _errorMessage != null
               ? _buildErrorState()
-              : SingleChildScrollView(
+              : RefreshIndicator(
+                  onRefresh: _loadBlocks,
+                  color: const Color(0xFF166634),
+                  child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -195,10 +192,10 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
                       // Overview Card
                       Container(
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
+                          color: context.infoBgColor,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                              color: const Color(0xFFDBEAFE), width: 1),
+                              color: context.infoBgColor, width: 1),
                         ),
                         padding: const EdgeInsets.all(16),
                         child: Row(
@@ -210,11 +207,11 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Manage cow distribution across different blocks',
+                                  Text(
+                                    'dashboard_block_overview'.tr(),
                                     style: TextStyle(
                                       fontSize: 14,
-                                      color: AppColors.textPrimary,
+                                      color: context.textPrimary,
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
@@ -222,10 +219,10 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
                                   Row(
                                     children: [
                                       _buildQuickStat(
-                                          'Total Blocks', '$_totalBlocks'),
+                                          'block_title'.tr(), '$_totalBlocks'),
                                       const SizedBox(width: 16),
                                       _buildQuickStat(
-                                          'Total Animals', '$_totalAnimals'),
+                                          'common_animals'.tr(), '$_totalAnimals'),
                                     ],
                                   ),
                                 ],
@@ -240,12 +237,12 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'ALL BLOCKS',
+                          Text(
+                            'block_title'.tr().toUpperCase(),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.textSecondary,
+                              color: context.textSecondary,
                               letterSpacing: 0.5,
                             ),
                           ),
@@ -266,14 +263,14 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.add, size: 20),
-                            SizedBox(width: 8),
+                            const Icon(Icons.add, size: 20),
+                            const SizedBox(width: 8),
                             Text(
-                              'Add New Block',
-                              style: TextStyle(
+                              'dashboard_add_block'.tr(),
+                              style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w600,
                                 color: Colors.white,
@@ -284,23 +281,24 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
                       ),
                     ],
                   ),
+                  ),
                 ),
     );
   }
 
   Widget _buildLoadingState() {
-    return const Center(
+    return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          CircularProgressIndicator(
+          const CircularProgressIndicator(
             color: Color(0xFF2563EB),
           ),
-          SizedBox(height: 16),
+          const SizedBox(height: 16),
           Text(
-            'Loading blocks...',
+            'common_loading'.tr(),
             style: TextStyle(
-              color: AppColors.textSecondary,
+              color: context.textSecondary,
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
@@ -322,9 +320,9 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            _errorMessage ?? 'Failed to load blocks',
-            style: const TextStyle(
-              color: Color(0xFF1E293B),
+            _errorMessage ?? 'dashboard_failed_to_load'.tr(),
+            style: TextStyle(
+              color: context.textPrimary,
               fontSize: 16,
               fontWeight: FontWeight.w500,
             ),
@@ -344,9 +342,9 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
                 vertical: 12,
               ),
             ),
-            child: const Text(
-              'Try Again',
-              style: TextStyle(
+            child: Text(
+              'common_try_again'.tr(),
+              style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
@@ -363,18 +361,18 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
-            color: Color(0xFF6B7280),
+            color: context.textSecondary,
           ),
         ),
         const SizedBox(height: 4),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF111827),
+            color: context.textPrimary,
           ),
         ),
       ],
@@ -384,35 +382,10 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
   List<Widget> _buildBlockList() {
     if (_allBlocks.isEmpty) {
       return [
-        Container(
-          padding: const EdgeInsets.all(40),
-          child: Column(
-            children: [
-              Icon(
-                Icons.grid_view,
-                size: 48,
-                color: AppColors.textSecondary.withOpacity(0.5),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'No blocks created yet',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Add your first block to get started',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: AppColors.textSecondary,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
+        const EmptyStateWidget(
+          icon: Icons.grid_view_rounded,
+          title: 'No Blocks Added',
+          subtitle: 'Add paddocks or housing blocks to organise your animals by location.',
         ),
       ];
     }
@@ -463,22 +436,22 @@ class _BlockManagementMoreScreenState extends State<BlockManagementMoreScreen> {
                   children: [
                     Text(
                       block.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF111827),
+                        color: context.textPrimary,
                       ),
                     ),
                     Text(
                       '${block.count} cows • ${block.milk}L milk • ${block.type}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF6B7280),
+                        color: context.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Capacity: ${block.count}/${block.capacity}',
+                      'dashboard_animals_in_block'.tr(args: ['${block.count}/${block.capacity}']),
                       style: const TextStyle(
                         fontSize: 12,
                         color: Color(0xFF9CA3AF),
@@ -550,7 +523,7 @@ class AddBlockDialog extends StatelessWidget {
       builder: (context, setState) {
         return Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardColor,
             borderRadius: BorderRadius.circular(20),
           ),
           child: SingleChildScrollView(
@@ -564,25 +537,25 @@ class AddBlockDialog extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Add New Block',
+                        'dashboard_add_block'.tr(),
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF1E293B),
+                          color: context.textPrimary,
                         ),
                       ),
                       IconButton(
-                        icon: Icon(Icons.close, color: Color(0xFF64748B)),
+                        icon: Icon(Icons.close, color: context.textSecondary),
                         onPressed: onCancel,
                       ),
                     ],
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Enter details for the new block',
-                    style: const TextStyle(
+                    'dashboard_no_blocks_subtitle'.tr(),
+                    style: TextStyle(
                       fontSize: 14,
-                      color: Color(0xFF64748B),
+                      color: context.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -593,11 +566,11 @@ class AddBlockDialog extends StatelessWidget {
                         TextFormField(
                           controller: _nameController,
                           decoration: InputDecoration(
-                            labelText: 'Block Name*',
+                            labelText: 'block_title'.tr(),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
                               borderSide:
-                                  const BorderSide(color: Color(0xFFE2E8F0)),
+                                  BorderSide(color: context.borderColor),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -607,7 +580,7 @@ class AddBlockDialog extends StatelessWidget {
                           ),
                           validator: (value) {
                             if (value == null || value.isEmpty) {
-                              return 'Please enter Block Name';
+                              return 'add_cow_enter_tag'.tr();
                             }
                             return null;
                           },
@@ -616,11 +589,11 @@ class AddBlockDialog extends StatelessWidget {
                         TextFormField(
                           controller: _descriptionController,
                           decoration: InputDecoration(
-                            labelText: 'Description',
+                            labelText: 'add_cow_notes'.tr(),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
                               borderSide:
-                                  const BorderSide(color: Color(0xFFE2E8F0)),
+                                  BorderSide(color: context.borderColor),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -634,11 +607,11 @@ class AddBlockDialog extends StatelessWidget {
                         DropdownButtonFormField<String>(
                           value: _selectedType,
                           decoration: InputDecoration(
-                            labelText: 'Block Type',
+                            labelText: 'add_cow_select_status'.tr(),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
                               borderSide:
-                                  const BorderSide(color: Color(0xFFE2E8F0)),
+                                  BorderSide(color: context.borderColor),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -663,25 +636,25 @@ class AddBlockDialog extends StatelessWidget {
                           controller: _capacityController,
                           keyboardType: TextInputType.number,
                           decoration: InputDecoration(
-                            labelText: 'Capacity*',
+                            labelText: 'common_animals'.tr(),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
                               borderSide:
-                                  const BorderSide(color: Color(0xFFE2E8F0)),
+                                  BorderSide(color: context.borderColor),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
                               borderSide:
                                   const BorderSide(color: Color(0xFF3B82F6)),
                             ),
-                            suffixText: 'animals',
+                            suffixText: 'common_animals'.tr(),
                           ),
                           validator: (value) {
                             if (value == null || value.isEmpty) {
-                              return 'Please enter capacity';
+                              return 'entry_please_select_cow'.tr();
                             }
                             if (int.tryParse(value) == null) {
-                              return 'Please enter a valid number';
+                              return 'common_error'.tr();
                             }
                             return null;
                           },
@@ -690,11 +663,11 @@ class AddBlockDialog extends StatelessWidget {
                         DropdownButtonFormField<String>(
                           value: _selectedStatus,
                           decoration: InputDecoration(
-                            labelText: 'Initial Status',
+                            labelText: 'add_cow_select_status'.tr(),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
                               borderSide:
-                                  const BorderSide(color: Color(0xFFE2E8F0)),
+                                  BorderSide(color: context.borderColor),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -723,16 +696,16 @@ class AddBlockDialog extends StatelessWidget {
                                 style: OutlinedButton.styleFrom(
                                   padding:
                                       const EdgeInsets.symmetric(vertical: 14),
-                                  side: const BorderSide(
-                                      color: Color(0xFFE2E8F0)),
+                                  side: BorderSide(
+                                      color: context.borderColor),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                 ),
-                                child: const Text(
-                                  'Cancel',
+                                child: Text(
+                                  'common_cancel'.tr(),
                                   style: TextStyle(
-                                    color: Color(0xFF64748B),
+                                    color: context.textSecondary,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -766,9 +739,9 @@ class AddBlockDialog extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                 ),
-                                child: const Text(
-                                  'Add Block',
-                                  style: TextStyle(
+                                child: Text(
+                                  'block_add'.tr(),
+                                  style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w600,
                                   ),

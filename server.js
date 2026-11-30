@@ -9,7 +9,6 @@ const admin = require('firebase-admin');
 require('dotenv').config();
 const morgan = require("morgan");
 const rateLimit = require("express-rate-limit");
-
 // Firebase Admin initialization
 let firebaseAdmin = null;
 try {
@@ -31,11 +30,11 @@ const app = express();
 // Port 5432 (session pooler) was causing 5-second connection timeouts.
 // Port 6543 is the reliable path; schema routing uses SET LOCAL inside a transaction.
 const pool = new pg.Pool({
-  user:     'postgres.psisthakqnlrmkhfehky',
-  host:     'aws-1-ap-northeast-1.pooler.supabase.com',
-  database: 'postgres',
-  password: 'Impacgo2020#',
-  port:     6543,
+  user:     process.env.DB_USER,
+  host:     process.env.DB_HOST,
+  database: process.env.DB_NAME     || 'postgres',
+  password: process.env.DB_PASSWORD,
+  port:     parseInt(process.env.DB_PORT || '6543'),
   ssl:      { rejectUnauthorized: false },
   max:      15,
   idleTimeoutMillis:    30000,
@@ -293,16 +292,8 @@ async function runMilkMigrations() {
       ADD COLUMN IF NOT EXISTS is_auto     BOOLEAN DEFAULT false
   `);
 
-  await step('staff monthly_salary', `
-    DO $$
-    BEGIN
-      IF EXISTS (
-        SELECT 1 FROM information_schema.tables
-        WHERE table_schema = current_schema() AND table_name = 'staff'
-      ) THEN
-        ALTER TABLE staff ADD COLUMN IF NOT EXISTS monthly_salary NUMERIC(10,2) DEFAULT 0;
-      END IF;
-    END$$
+  await step('staff_users monthly_salary', `
+    ALTER TABLE public.staff_users ADD COLUMN IF NOT EXISTS monthly_salary NUMERIC(10,2) DEFAULT 0
   `);
 
   await step('finance_transactions table', `
@@ -633,6 +624,10 @@ async function runMilkMigrations() {
     )
   `);
 
+  await step('insemination_log bull_ref column', `
+    ALTER TABLE insemination_log ADD COLUMN IF NOT EXISTS bull_ref TEXT
+  `);
+
   console.log('✅ All migrations completed including heat detection, calving, BCS, mastitis, SCC, equipment, water, payroll, notifications');
 }
 
@@ -665,58 +660,78 @@ async function provisionSchemaExtras(schemaName) {
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
         entry_date DATE NOT NULL DEFAULT CURRENT_DATE, volume_liters NUMERIC(10,2) DEFAULT 0,
         fat_pct NUMERIC(5,2), protein_pct NUMERIC(5,2), scc INTEGER, temperature_c NUMERIC(5,2),
-        notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
+        notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(admin_id, entry_date)
       )`,
       `CREATE TABLE IF NOT EXISTS ration_recipes (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
-        name VARCHAR(150) NOT NULL, target_group VARCHAR(50), dm_kg NUMERIC(8,2),
-        notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
+        name VARCHAR(200) NOT NULL, target_group VARCHAR(100) DEFAULT 'All',
+        total_dm_pct NUMERIC(5,2) DEFAULT 0, total_energy_mjme NUMERIC(8,3) DEFAULT 0,
+        total_protein_pct NUMERIC(5,2) DEFAULT 0, total_ndf_pct NUMERIC(5,2) DEFAULT 0,
+        total_cost_per_cow NUMERIC(10,2) DEFAULT 0,
+        notes TEXT, is_active BOOLEAN DEFAULT TRUE,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS ration_ingredients (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        recipe_id UUID, ingredient_name VARCHAR(150) NOT NULL,
-        quantity_kg NUMERIC(8,2) DEFAULT 0, dm_pct NUMERIC(5,2),
-        cost_per_kg NUMERIC(8,2) DEFAULT 0, created_at TIMESTAMPTZ DEFAULT NOW()
+        recipe_id UUID, admin_id UUID, ingredient_name VARCHAR(150) NOT NULL,
+        quantity_kg NUMERIC(10,3) DEFAULT 0, dm_pct NUMERIC(5,2) DEFAULT 0,
+        energy_mjme NUMERIC(8,3) DEFAULT 0, protein_pct NUMERIC(5,2) DEFAULT 0,
+        ndf_pct NUMERIC(5,2) DEFAULT 0, cost_per_kg NUMERIC(8,2) DEFAULT 0,
+        created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS pasture_covers (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
-        paddock_name VARCHAR(100) NOT NULL, cover_date DATE NOT NULL DEFAULT CURRENT_DATE,
-        kg_dm_ha NUMERIC(8,2), area_ha NUMERIC(8,2), notes TEXT,
+        paddock_name VARCHAR(200) NOT NULL, cover_date DATE NOT NULL DEFAULT CURRENT_DATE,
+        pre_grazing_kg_dm NUMERIC(10,2), post_grazing_kg_dm NUMERIC(10,2),
+        growth_rate_kg_dm_day NUMERIC(8,2), area_ha NUMERIC(8,2),
+        allocated_group VARCHAR(100), notes TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS supplement_logs (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
-        supplement_type VARCHAR(100) NOT NULL, log_date DATE NOT NULL DEFAULT CURRENT_DATE,
-        quantity_kg NUMERIC(8,2), cost NUMERIC(10,2), notes TEXT,
-        created_at TIMESTAMPTZ DEFAULT NOW()
+        block_name VARCHAR(200), log_date DATE NOT NULL DEFAULT CURRENT_DATE,
+        supplement_type VARCHAR(50) DEFAULT 'supplement', supplement_name VARCHAR(200),
+        quantity NUMERIC(10,3) DEFAULT 0, unit VARCHAR(50) DEFAULT 'kg',
+        notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS finance_transactions (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
         transaction_date DATE NOT NULL DEFAULT CURRENT_DATE,
         type VARCHAR(10) NOT NULL DEFAULT 'expense', category VARCHAR(50) NOT NULL,
-        amount NUMERIC(12,2) NOT NULL DEFAULT 0, description TEXT,
+        amount NUMERIC(12,2) NOT NULL DEFAULT 0, quantity NUMERIC(10,3),
+        unit VARCHAR(20), description TEXT, reference_id UUID,
         source_type VARCHAR(30), source_id UUID, is_auto BOOLEAN DEFAULT false,
         created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS milk_income_records (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
-        income_date DATE NOT NULL DEFAULT CURRENT_DATE, volume_liters NUMERIC(10,2) DEFAULT 0,
-        price_per_liter NUMERIC(8,2) DEFAULT 0, total_amount NUMERIC(12,2) DEFAULT 0,
-        buyer VARCHAR(100), notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
+        record_date DATE NOT NULL DEFAULT CURRENT_DATE,
+        litres NUMERIC(10,2) DEFAULT 0,
+        base_price_per_litre NUMERIC(8,3) DEFAULT 0,
+        quality_bonus NUMERIC(8,3) DEFAULT 0,
+        levies NUMERIC(8,3) DEFAULT 0,
+        net_price_per_litre NUMERIC(8,3) DEFAULT 0,
+        total_amount NUMERIC(12,2) DEFAULT 0,
+        fat_pct NUMERIC(5,2), protein_pct NUMERIC(5,2),
+        notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS farm_tasks (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
-        title VARCHAR(200) NOT NULL, description TEXT, due_date DATE,
+        title VARCHAR(200) NOT NULL, description TEXT, due_date DATE, due_time TIME,
         priority VARCHAR(20) DEFAULT 'medium', status VARCHAR(20) DEFAULT 'pending',
-        assigned_to VARCHAR(100), category VARCHAR(50), is_overdue BOOLEAN DEFAULT false,
+        assigned_to_name VARCHAR(100), category VARCHAR(50) DEFAULT 'general',
+        notes TEXT, is_recurring BOOLEAN DEFAULT false, recurrence_type VARCHAR(20),
+        completed_at TIMESTAMPTZ, completed_by_name VARCHAR(100),
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS movement_register (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
         movement_date DATE NOT NULL DEFAULT CURRENT_DATE, animal_tag VARCHAR(50) NOT NULL,
-        animal_type VARCHAR(20) DEFAULT 'cow', from_location VARCHAR(100),
-        to_location VARCHAR(100), reason TEXT, transport_details TEXT, notes TEXT,
-        created_at TIMESTAMPTZ DEFAULT NOW()
+        animal_type VARCHAR(20) DEFAULT 'cow', movement_type VARCHAR(30) NOT NULL DEFAULT 'transfer',
+        from_location VARCHAR(200), to_location VARCHAR(200),
+        reference_number VARCHAR(100), counterparty_name VARCHAR(200),
+        transport_details TEXT, notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS bulls (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
@@ -737,13 +752,13 @@ async function provisionSchemaExtras(schemaName) {
         insemination_date DATE NOT NULL DEFAULT CURRENT_DATE,
         method VARCHAR(20) DEFAULT 'ai', technician_name VARCHAR(100),
         outcome VARCHAR(30) DEFAULT 'pending', pregnancy_check_date DATE,
-        notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW()
+        notes TEXT, bull_ref TEXT, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS dry_cow_log (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
         cow_tag VARCHAR(50) NOT NULL, dry_off_date DATE NOT NULL,
         expected_calving_date DATE NOT NULL, actual_calving_date DATE,
-        notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
+        recorded_by VARCHAR(100), notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS staff_attendance (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
@@ -767,65 +782,69 @@ async function provisionSchemaExtras(schemaName) {
         calf_tag VARCHAR(50), calf_sex VARCHAR(10) DEFAULT 'unknown',
         birth_weight_kg NUMERIC(6,2), calving_ease VARCHAR(20) DEFAULT 'normal',
         calf_alive BOOLEAN DEFAULT true, colostrum_given BOOLEAN DEFAULT true,
-        complications TEXT, notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
+        complications TEXT, recorded_by VARCHAR(100), notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS bcs_records (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
         cow_tag VARCHAR(50) NOT NULL, assessment_date DATE NOT NULL DEFAULT CURRENT_DATE,
-        bcs_score NUMERIC(3,2) NOT NULL, assessed_by VARCHAR(100),
+        bcs_score NUMERIC(3,2) NOT NULL, assessed_by VARCHAR(100), assign_to VARCHAR(100),
         stage VARCHAR(50) DEFAULT 'general', notes TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS mastitis_records (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
         cow_tag VARCHAR(50) NOT NULL, detection_date DATE NOT NULL DEFAULT CURRENT_DATE,
-        affected_quarters TEXT DEFAULT '', detection_method VARCHAR(30) DEFAULT 'visual',
-        severity VARCHAR(20) DEFAULT 'mild', treatment TEXT,
+        quarters_affected TEXT DEFAULT '', detection_method VARCHAR(50) DEFAULT 'visual',
+        severity VARCHAR(20) DEFAULT 'mild', treatment_started BOOLEAN DEFAULT false,
         resolved_date DATE, status VARCHAR(20) DEFAULT 'active',
         notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS pregnancy_scans (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
         cow_tag VARCHAR(50) NOT NULL, scan_date DATE NOT NULL DEFAULT CURRENT_DATE,
-        result VARCHAR(20) DEFAULT 'pending', days_pregnant INTEGER,
-        expected_calving DATE, scanned_by VARCHAR(100),
-        method VARCHAR(30) DEFAULT 'ultrasound', notes TEXT,
+        scan_method VARCHAR(30) DEFAULT 'ultrasound', result VARCHAR(20) DEFAULT 'pending',
+        gestation_weeks INTEGER, scanned_by VARCHAR(100), notes TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS cow_scc_records (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
         cow_tag VARCHAR(50) NOT NULL, test_date DATE NOT NULL DEFAULT CURRENT_DATE,
-        scc_value INTEGER NOT NULL, quarter VARCHAR(20),
+        scc_value INTEGER NOT NULL, recorded_by VARCHAR(100), quarter VARCHAR(20),
         test_method VARCHAR(30) DEFAULT 'lab', notes TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS equipment_items (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
-        name VARCHAR(150) NOT NULL, category VARCHAR(50), purchase_date DATE,
+        name VARCHAR(150) NOT NULL, type VARCHAR(50) DEFAULT 'other',
+        status VARCHAR(30) DEFAULT 'operational', purchase_date DATE,
         last_service_date DATE, next_service_date DATE,
-        status VARCHAR(30) DEFAULT 'operational', notes TEXT,
-        created_at TIMESTAMPTZ DEFAULT NOW()
+        notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS maintenance_log (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
-        equipment_id UUID, maintenance_date DATE NOT NULL DEFAULT CURRENT_DATE,
-        type VARCHAR(50) DEFAULT 'routine', description TEXT,
-        cost NUMERIC(10,2) DEFAULT 0, performed_by VARCHAR(100),
-        next_due_date DATE, notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
+        equipment_id UUID REFERENCES equipment_items(id) ON DELETE CASCADE,
+        maintenance_type VARCHAR(30) DEFAULT 'routine',
+        maintenance_date DATE NOT NULL DEFAULT CURRENT_DATE,
+        cost NUMERIC(10,2), technician VARCHAR(100),
+        description TEXT, parts_replaced TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS water_readings (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
-        reading_date DATE NOT NULL DEFAULT CURRENT_DATE, source_name VARCHAR(100) NOT NULL,
-        volume_liters NUMERIC(10,2), ph_level NUMERIC(4,2), temperature_c NUMERIC(5,2),
-        quality_status VARCHAR(30) DEFAULT 'good', notes TEXT,
+        source VARCHAR(50) NOT NULL DEFAULT 'borehole',
+        reading_date DATE NOT NULL DEFAULT CURRENT_DATE,
+        usage_liters INTEGER, quality VARCHAR(20) DEFAULT 'untested',
+        ph_value NUMERIC(4,2), notes TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW()
       )`,
       `CREATE TABLE IF NOT EXISTS payroll_records (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(), admin_id UUID NOT NULL,
         staff_id UUID NOT NULL, staff_name VARCHAR(200) NOT NULL,
-        pay_month VARCHAR(7) NOT NULL, monthly_salary NUMERIC(10,2) DEFAULT 0,
-        days_present INTEGER DEFAULT 0, days_absent INTEGER DEFAULT 0,
-        overtime_hours NUMERIC(5,2) DEFAULT 0, overtime_rate NUMERIC(8,2) DEFAULT 0,
+        pay_month VARCHAR(7) NOT NULL, base_salary NUMERIC(10,2) DEFAULT 0,
+        days_worked INTEGER DEFAULT 0, days_absent INTEGER DEFAULT 0,
+        overtime_hours NUMERIC(5,2) DEFAULT 0, overtime_pay NUMERIC(10,2) DEFAULT 0,
         deductions NUMERIC(10,2) DEFAULT 0, net_pay NUMERIC(10,2) DEFAULT 0,
         paid_date DATE, notes TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
@@ -844,22 +863,152 @@ async function provisionSchemaExtras(schemaName) {
       try { await client.query(sql); }
       catch (e) { console.error(`⚠️  [${schemaName}] ${e.message.substring(0,80)}`); }
     }
+    // Column migrations for existing tables
+    try { await client.query(`ALTER TABLE insemination_log ADD COLUMN IF NOT EXISTS bull_ref TEXT`); } catch (_) {}
+    // Fix payroll_records column names if created with old schema
+    try { await client.query(`ALTER TABLE payroll_records RENAME COLUMN monthly_salary TO base_salary`); } catch (_) {}
+    try { await client.query(`ALTER TABLE payroll_records RENAME COLUMN days_present TO days_worked`); } catch (_) {}
+    try { await client.query(`ALTER TABLE payroll_records RENAME COLUMN overtime_rate TO overtime_pay`); } catch (_) {}
+    // Fix pregnancy_scans column names for existing schemas
+    try { await client.query(`ALTER TABLE pregnancy_scans RENAME COLUMN method TO scan_method`); } catch (_) {}
+    try { await client.query(`ALTER TABLE pregnancy_scans RENAME COLUMN days_pregnant TO gestation_weeks`); } catch (_) {}
+    try { await client.query(`ALTER TABLE pregnancy_scans DROP COLUMN IF EXISTS expected_calving`); } catch (_) {}
+    // Add new staff tracking columns
+    try { await client.query(`ALTER TABLE calving_records ADD COLUMN IF NOT EXISTS recorded_by VARCHAR(100)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE dry_cow_log ADD COLUMN IF NOT EXISTS recorded_by VARCHAR(100)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE bcs_records ADD COLUMN IF NOT EXISTS assign_to VARCHAR(100)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE cow_scc_records ADD COLUMN IF NOT EXISTS recorded_by VARCHAR(100)`); } catch (_) {}
+    // Fix mastitis column name (affected_quarters → quarters_affected)
+    try { await client.query(`ALTER TABLE mastitis_records RENAME COLUMN affected_quarters TO quarters_affected`); } catch (_) {}
+    // Fix equipment_items column name (category → type) and add missing columns
+    try { await client.query(`ALTER TABLE equipment_items RENAME COLUMN category TO type`); } catch (_) {}
+    try { await client.query(`ALTER TABLE equipment_items ADD COLUMN IF NOT EXISTS type VARCHAR(50) DEFAULT 'other'`); } catch (_) {}
+    try { await client.query(`ALTER TABLE equipment_items ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'operational'`); } catch (_) {}
+    try { await client.query(`ALTER TABLE equipment_items ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()`); } catch (_) {}
+    // Fix maintenance_log column names (type → maintenance_type, performed_by → technician)
+    try { await client.query(`ALTER TABLE maintenance_log RENAME COLUMN type TO maintenance_type`); } catch (_) {}
+    try { await client.query(`ALTER TABLE maintenance_log RENAME COLUMN performed_by TO technician`); } catch (_) {}
+    try { await client.query(`ALTER TABLE maintenance_log ADD COLUMN IF NOT EXISTS parts_replaced TEXT`); } catch (_) {}
+    // Fix water_readings column names (source_name → source, volume_liters → usage_liters, ph_level → ph_value, quality_status → quality)
+    try { await client.query(`ALTER TABLE water_readings RENAME COLUMN source_name TO source`); } catch (_) {}
+    try { await client.query(`ALTER TABLE water_readings RENAME COLUMN volume_liters TO usage_liters`); } catch (_) {}
+    try { await client.query(`ALTER TABLE water_readings RENAME COLUMN ph_level TO ph_value`); } catch (_) {}
+    try { await client.query(`ALTER TABLE water_readings RENAME COLUMN quality_status TO quality`); } catch (_) {}
+    try { await client.query(`ALTER TABLE water_readings ADD COLUMN IF NOT EXISTS source VARCHAR(50) NOT NULL DEFAULT 'borehole'`); } catch (_) {}
+    // Fix milk_income_records column names (income_date → record_date, volume_liters → litres)
+    try { await client.query(`ALTER TABLE milk_income_records RENAME COLUMN income_date TO record_date`); } catch (_) {}
+    try { await client.query(`ALTER TABLE milk_income_records RENAME COLUMN volume_liters TO litres`); } catch (_) {}
+    try { await client.query(`ALTER TABLE milk_income_records RENAME COLUMN price_per_liter TO base_price_per_litre`); } catch (_) {}
+    try { await client.query(`ALTER TABLE milk_income_records ADD COLUMN IF NOT EXISTS quality_bonus NUMERIC(8,3) DEFAULT 0`); } catch (_) {}
+    try { await client.query(`ALTER TABLE milk_income_records ADD COLUMN IF NOT EXISTS levies NUMERIC(8,3) DEFAULT 0`); } catch (_) {}
+    try { await client.query(`ALTER TABLE milk_income_records ADD COLUMN IF NOT EXISTS net_price_per_litre NUMERIC(8,3) DEFAULT 0`); } catch (_) {}
+    try { await client.query(`ALTER TABLE milk_income_records ADD COLUMN IF NOT EXISTS fat_pct NUMERIC(5,2)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE milk_income_records ADD COLUMN IF NOT EXISTS protein_pct NUMERIC(5,2)`); } catch (_) {}
+    // Fix farm_tasks column name (assigned_to → assigned_to_name) and add missing columns
+    try { await client.query(`ALTER TABLE farm_tasks RENAME COLUMN assigned_to TO assigned_to_name`); } catch (_) {}
+    try { await client.query(`ALTER TABLE farm_tasks ADD COLUMN IF NOT EXISTS due_time TIME`); } catch (_) {}
+    try { await client.query(`ALTER TABLE farm_tasks ADD COLUMN IF NOT EXISTS notes TEXT`); } catch (_) {}
+    try { await client.query(`ALTER TABLE farm_tasks ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ`); } catch (_) {}
+    try { await client.query(`ALTER TABLE farm_tasks ADD COLUMN IF NOT EXISTS completed_by_name VARCHAR(100)`); } catch (_) {}
+    // Fix movement_register column names (reason → movement_type) and add missing columns
+    try { await client.query(`ALTER TABLE movement_register RENAME COLUMN reason TO movement_type`); } catch (_) {}
+    try { await client.query(`ALTER TABLE movement_register ADD COLUMN IF NOT EXISTS movement_type VARCHAR(30) NOT NULL DEFAULT 'transfer'`); } catch (_) {}
+    try { await client.query(`ALTER TABLE movement_register ADD COLUMN IF NOT EXISTS reference_number VARCHAR(100)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE movement_register ADD COLUMN IF NOT EXISTS counterparty_name VARCHAR(200)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE movement_register ALTER COLUMN from_location TYPE VARCHAR(200)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE movement_register ALTER COLUMN to_location TYPE VARCHAR(200)`); } catch (_) {}
+    // Fix ration_recipes — add missing columns for totals computation
+    try { await client.query(`ALTER TABLE ration_recipes ADD COLUMN IF NOT EXISTS total_dm_pct NUMERIC(5,2) DEFAULT 0`); } catch (_) {}
+    try { await client.query(`ALTER TABLE ration_recipes ADD COLUMN IF NOT EXISTS total_energy_mjme NUMERIC(8,3) DEFAULT 0`); } catch (_) {}
+    try { await client.query(`ALTER TABLE ration_recipes ADD COLUMN IF NOT EXISTS total_protein_pct NUMERIC(5,2) DEFAULT 0`); } catch (_) {}
+    try { await client.query(`ALTER TABLE ration_recipes ADD COLUMN IF NOT EXISTS total_ndf_pct NUMERIC(5,2) DEFAULT 0`); } catch (_) {}
+    try { await client.query(`ALTER TABLE ration_recipes ADD COLUMN IF NOT EXISTS total_cost_per_cow NUMERIC(10,2) DEFAULT 0`); } catch (_) {}
+    try { await client.query(`ALTER TABLE ration_recipes ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE`); } catch (_) {}
+    try { await client.query(`ALTER TABLE ration_recipes ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()`); } catch (_) {}
+    // Fix ration_ingredients — add missing columns
+    try { await client.query(`ALTER TABLE ration_ingredients ADD COLUMN IF NOT EXISTS admin_id UUID`); } catch (_) {}
+    try { await client.query(`ALTER TABLE ration_ingredients ADD COLUMN IF NOT EXISTS energy_mjme NUMERIC(8,3) DEFAULT 0`); } catch (_) {}
+    try { await client.query(`ALTER TABLE ration_ingredients ADD COLUMN IF NOT EXISTS protein_pct NUMERIC(5,2) DEFAULT 0`); } catch (_) {}
+    try { await client.query(`ALTER TABLE ration_ingredients ADD COLUMN IF NOT EXISTS ndf_pct NUMERIC(5,2) DEFAULT 0`); } catch (_) {}
+    // Fix pasture_covers — add missing columns (old kg_dm_ha kept for backwards compat)
+    try { await client.query(`ALTER TABLE pasture_covers ADD COLUMN IF NOT EXISTS pre_grazing_kg_dm NUMERIC(10,2)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE pasture_covers ADD COLUMN IF NOT EXISTS post_grazing_kg_dm NUMERIC(10,2)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE pasture_covers ADD COLUMN IF NOT EXISTS growth_rate_kg_dm_day NUMERIC(8,2)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE pasture_covers ADD COLUMN IF NOT EXISTS allocated_group VARCHAR(100)`); } catch (_) {}
+    // Fix supplement_logs — rename quantity_kg → quantity, add missing columns
+    try { await client.query(`ALTER TABLE supplement_logs RENAME COLUMN quantity_kg TO quantity`); } catch (_) {}
+    try { await client.query(`ALTER TABLE supplement_logs ADD COLUMN IF NOT EXISTS block_name VARCHAR(200)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE supplement_logs ADD COLUMN IF NOT EXISTS supplement_name VARCHAR(200)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE supplement_logs ADD COLUMN IF NOT EXISTS quantity NUMERIC(10,3) DEFAULT 0`); } catch (_) {}
+    try { await client.query(`ALTER TABLE supplement_logs ADD COLUMN IF NOT EXISTS unit VARCHAR(50) DEFAULT 'kg'`); } catch (_) {}
+    // Fix finance_transactions — add missing columns
+    try { await client.query(`ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS quantity NUMERIC(10,3)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS unit VARCHAR(20)`); } catch (_) {}
+    try { await client.query(`ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS reference_id UUID`); } catch (_) {}
+    // Fix mastitis_records — rename treatment to treatment_started (bool) if needed
+    try { await client.query(`ALTER TABLE mastitis_records RENAME COLUMN treatment TO treatment_started`); } catch (_) {}
+    try { await client.query(`ALTER TABLE mastitis_records ADD COLUMN IF NOT EXISTS treatment_started BOOLEAN DEFAULT false`); } catch (_) {}
+    // Fix bulk_tank_entries — add unique constraint for ON CONFLICT
+    try { await client.query(`ALTER TABLE bulk_tank_entries ADD CONSTRAINT bulk_tank_unique_date UNIQUE (admin_id, entry_date)`); } catch (_) {}
     console.log(`✅ Schema provisioned: ${schemaName}`);
   } catch (e) {
     console.error(`❌ provisionSchemaExtras [${schemaName}]:`, e.message);
   } finally {
+    // CRITICAL: Reset search_path before returning connection to pool.
+    // Without this, the next pooled query that reuses this connection resolves
+    // unqualified table names against the tenant schema instead of public.
+    try { await client.query('RESET search_path'); } catch (_) {}
     client.release();
   }
 }
 
+async function ensurePublicAdminColumns() {
+  const step = async (label, sql) => {
+    try { await pool.query(sql); }
+    catch (e) { console.error(`❌ ensurePublicAdminColumns [${label}]:`, e.message); }
+  };
+  await step('username column',
+    `ALTER TABLE public.admins ADD COLUMN IF NOT EXISTS username VARCHAR(100)`);
+  await step('plan_type column',
+    `ALTER TABLE public.admins ADD COLUMN IF NOT EXISTS plan_type VARCHAR(50) DEFAULT 'trial'`);
+  await step('trial_expiry column',
+    `ALTER TABLE public.admins ADD COLUMN IF NOT EXISTS trial_expiry TIMESTAMP`);
+  await step('created_by column',
+    `ALTER TABLE public.admins ADD COLUMN IF NOT EXISTS created_by UUID`);
+  await step('schema_name column',
+    `ALTER TABLE public.admins ADD COLUMN IF NOT EXISTS schema_name VARCHAR(100)`);
+  await step('backfill plan_type',
+    `UPDATE public.admins SET plan_type = 'trial' WHERE plan_type IS NULL`);
+  await step('backfill trial_expiry',
+    `UPDATE public.admins SET trial_expiry = created_at + INTERVAL '15 days'
+     WHERE trial_expiry IS NULL`);
+  await step('backfill username from email',
+    `UPDATE public.admins SET username = LOWER(SPLIT_PART(email, '@', 1))
+     WHERE username IS NULL OR username = ''`);
+  await step('updated_at column on admins',
+    `ALTER TABLE public.admins ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW()`);
+  await step('super_admin_notifications table',
+    `CREATE TABLE IF NOT EXISTS public.super_admin_notifications (
+       id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+       type        VARCHAR(50)  NOT NULL DEFAULT 'info',
+       title       TEXT         NOT NULL,
+       body        TEXT         NOT NULL,
+       is_read     BOOLEAN      NOT NULL DEFAULT FALSE,
+       admin_id    UUID,
+       created_at  TIMESTAMP    NOT NULL DEFAULT NOW()
+     )`);
+  console.log('✅ public.admins columns ensured');
+}
+
 runMilkMigrations();
 ensureTablesInAllFarmSchemas();
+ensurePublicAdminColumns();
 
 // One-time repair: copy staff_users that landed in client schemas back to public.staff_users
 async function repairMisplacedStaffUsers() {
   try {
     const admins = await pool.query(
-      `SELECT id, schema_name FROM admins WHERE schema_name IS NOT NULL`
+      `SELECT id, schema_name FROM public.admins WHERE schema_name IS NOT NULL`
     );
     let moved = 0;
     for (const admin of admins.rows) {
@@ -925,7 +1074,7 @@ const verifyToken = (req, res, next) => {
         message: "No token provided. Please login first."
       });
     }
-    jwt.verify(token, JWT_SECRET, (err, decoded) => {
+    jwt.verify(token, JWT_SECRET, async (err, decoded) => {
       if (err) {
         console.error("❌ Token verification error:", err.message);
         if (err.name === 'TokenExpiredError') {
@@ -939,6 +1088,29 @@ const verifyToken = (req, res, next) => {
           message: "Invalid token. Please login again."
         });
       }
+
+      // 🔒 Tenant block check — if the Super Admin has blocked this admin,
+      // reject every subsequent request for the tenant (admin + their staff)
+      // even though their JWT is still otherwise valid.
+      if (decoded.admin_id) {
+        try {
+          const activeCheck = await pool.query(
+            `SELECT is_active FROM public.admins WHERE id = $1`,
+            [decoded.admin_id]
+          );
+          if (activeCheck.rows.length > 0 && activeCheck.rows[0].is_active === false) {
+            return res.status(403).json({
+              success: false,
+              code: 'ACCOUNT_BLOCKED',
+              message: "Your trial or plan has expired. Your data is safe and will remain available when your access is restored."
+            });
+          }
+        } catch (dbErr) {
+          console.error('❌ Block-status check failed:', dbErr.message);
+          // Fail open — don't deny access because of a transient DB error here.
+        }
+      }
+
       // ✅ Existing fields (keep)
  req.userId      = decoded.userId;
 req.userEmail   = decoded.email;
@@ -1035,7 +1207,17 @@ const isValidUUID = (uuid) => {
 //     return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(uuid);
 //   };
 // const app=express();
-app.use(cors());
+// Manual CORS — handles preflight for every route including PATCH
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With');
+  res.header('Access-Control-Max-Age', '86400');
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+  next();
+});
 app.use(compression());
 app.use(express.json());
 app.use(express.urlencoded({extended:true}));
@@ -1055,7 +1237,8 @@ app.use(rateLimit({
     // Normalize IPv6-mapped IPv4 addresses (e.g. ::ffff:1.2.3.4 → 1.2.3.4)
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     return ip.replace(/^::ffff:/, '');
-  }
+  },
+  validate: { keyGeneratorIpFallback: false },
 }));
 
 // Test route
@@ -1102,7 +1285,7 @@ cron.schedule('0 6 1 * *', async () => {
   try {
     adminClient = await directPool.connect();
     const admins = await adminClient.query(
-      `SELECT id, schema_name FROM admins WHERE schema_name IS NOT NULL AND is_active = true`
+      `SELECT id, schema_name FROM public.admins WHERE schema_name IS NOT NULL AND is_active = true`
     );
     adminClient.release();
     adminClient = null;
@@ -1117,14 +1300,13 @@ cron.schedule('0 6 1 * *', async () => {
 
         const colCheck = await farmClient.query(
           `SELECT column_name FROM information_schema.columns
-           WHERE table_schema = $1 AND table_name = 'staff' AND column_name = 'monthly_salary'`,
-          [admin.schema_name]
+           WHERE table_schema = 'public' AND table_name = 'staff_users' AND column_name = 'monthly_salary'`
         );
         if (colCheck.rows.length === 0) continue;
 
         const salaryRes = await farmClient.query(
           `SELECT COALESCE(SUM(monthly_salary), 0) AS total
-           FROM staff WHERE admin_id = $1 AND is_active = true AND monthly_salary > 0`,
+           FROM public.staff_users WHERE admin_id = $1 AND is_active = true AND COALESCE(monthly_salary, 0) > 0`,
           [admin.id]
         );
         const totalSalary = parseFloat(salaryRes.rows[0].total) || 0;
@@ -1618,7 +1800,7 @@ app.get("/api/dashboard/summary", verifyToken, async (req, res) => {
       [admin_id]
     );
     const milkResult = await client.query(
-      `SELECT COALESCE(SUM(morning_milk), 0) + COALESCE(SUM(evening_milk), 0) AS total_milk
+      `SELECT COALESCE(SUM(morning_milk), 0) + COALESCE(SUM(midday_milk), 0) + COALESCE(SUM(evening_milk), 0) AS total_milk
        FROM milk_production_entries
        WHERE admin_id = $1 AND entry_date = CURRENT_DATE`,
       [admin_id]
@@ -1673,7 +1855,8 @@ app.post("/api/milk", verifyToken, async (req, res) => {
         morning_milk = $1, midday_milk = $2, evening_milk = $3,
         morning_zero_reason = $4, midday_zero_reason = $5, evening_zero_reason = $6,
         scc = $7, fat_pct = $8, protein_pct = $9, lactose_pct = $10,
-        parlour_lane = $11, milking_duration_min = $12
+        parlour_lane = $11, milking_duration_min = $12,
+        updated_at = NOW()
       WHERE admin_id = $13 AND cow_id = $14 AND entry_date = $15
       RETURNING id
     `, [morn, midd, eve, mornR, middR, eveR,
@@ -1754,7 +1937,7 @@ app.get("/api/milk/:id", verifyToken, async (req, res, next) => {
   try {
     client = await getClientDb(req.schema_name);
     const result = await client.query(
-      `SELECT id, cow_id, entry_date, morning_milk, evening_milk, created_at, updated_at
+      `SELECT id, cow_id, entry_date, morning_milk, midday_milk, evening_milk, created_at, updated_at
        FROM milk_production_entries
        WHERE id = $1 AND admin_id = $2`,
       [id, admin_id]
@@ -1922,9 +2105,9 @@ app.patch("/api/healthissue/:id", verifyToken, async (req, res) => {
         resolved_by_id = COALESCE($6, resolved_by_id),
         resolved_by_role = COALESCE($7, resolved_by_role),
         resolved_date = CASE WHEN $4 = true THEN NOW() ELSE resolved_date END
-      WHERE id = $8
+      WHERE id = $8 AND admin_id = $9
       RETURNING *
-    `, [treatment_given, notes, status, resolved, resolution, resolvedById, resolvedByRole, id]);
+    `, [treatment_given, notes, status, resolved, resolution, resolvedById, resolvedByRole, id, req.admin_id]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ success: false, message: "Issue not found" });
@@ -2012,6 +2195,7 @@ app.post("/api/vaccinations", verifyToken, async (req, res) => {
     ];
 
     const insertedRows = [];
+    await client.query("BEGIN");
 
     // Insert one row per cow
     if (cows && cows.length > 0) {
@@ -2047,7 +2231,7 @@ app.post("/api/vaccinations", verifyToken, async (req, res) => {
             admin_id, block_id, calf_id
           ) VALUES (
             $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,
-            $14,$15,$16,$17,$18,$19,$21
+            $14,$15,$16,$17,$18,$19,$20
           ) RETURNING *;`,
           [...baseValues, calf.calf_id]
         );
@@ -2056,12 +2240,14 @@ app.post("/api/vaccinations", verifyToken, async (req, res) => {
     }
 
     if (insertedRows.length === 0) {
+      await client.query("ROLLBACK");
       return res.status(400).json({
         success: false,
         message: "No valid cows or calves selected"
       });
     }
 
+    await client.query("COMMIT");
     res.status(201).json({
       success: true,
       message: `Vaccination added for ${insertedRows.length} animal(s)`,
@@ -2069,6 +2255,7 @@ app.post("/api/vaccinations", verifyToken, async (req, res) => {
     });
 
   } catch (error) {
+    if (client) { try { await client.query("ROLLBACK"); } catch (_) {} }
     console.error("Vaccination insert error:", error);
     res.status(500).json({
       success: false,
@@ -2498,9 +2685,6 @@ app.post("/api/blocks", verifyToken, async (req, res) => {
       return res.status(400).json({ message: "Capacity must be a positive number" });
     }
 
-    // ← getClientDb routes this to client's private schema
-    client = await getClientDb(req.schema_name);
-
     // Check duplicate block name within this admin's blocks
     const duplicate = await client.query(
       `SELECT 1 FROM blocks WHERE LOWER(block_name) = LOWER($1) AND admin_id = $2 AND is_active = true`,
@@ -2737,7 +2921,8 @@ app.put("/api/blocks/:id", verifyToken, async (req, res) => {
          block_type = COALESCE($3, block_type),
          capacity = COALESCE($4, capacity),
          initial_status = COALESCE($5, initial_status),
-         is_active = COALESCE($6, is_active)
+         is_active = COALESCE($6, is_active),
+         updated_at = NOW()
        WHERE id = $7
        RETURNING id::text, block_name, description, block_type,
                  capacity, initial_status, is_active, created_at`,
@@ -2782,8 +2967,8 @@ app.delete("/api/blocks/:id", verifyToken, async (req, res) => {
     }
 
     const result = await client.query(
-      `UPDATE blocks SET is_active = false WHERE id = $1 RETURNING id`,
-      [id]
+      `UPDATE blocks SET is_active = false, updated_at = NOW() WHERE id = $1 AND admin_id = $2 RETURNING id`,
+      [id, req.admin_id]
     );
 
     res.json({ message: "Block deleted successfully" });
@@ -2863,6 +3048,7 @@ app.post("/api/treatments", verifyToken, async (req, res) => {
     }
     const cowId = cowResult.rows[0].id;
 
+    await client.query("BEGIN");
     // ===============================
     // INSERT into treatments (unchanged)
     // ===============================
@@ -2958,6 +3144,8 @@ app.post("/api/treatments", verifyToken, async (req, res) => {
         treatmentDate || new Date());
     }
 
+    await client.query("COMMIT");
+
     // ===============================
     // RESPONSE (unchanged format)
     // ===============================
@@ -2968,6 +3156,7 @@ app.post("/api/treatments", verifyToken, async (req, res) => {
     });
 
   } catch (err) {
+    if (client) { try { await client.query("ROLLBACK"); } catch (_) {} }
     console.error("❌ Treatment creation error:", err);
     res.status(500).json({
       success: false,
@@ -3286,10 +3475,13 @@ app.delete("/api/vet-visits/:id", verifyToken, async (req, res) => {
   let client;
   try {
     client = await getClientDb(req.schema_name);
+    await client.query("BEGIN");
     await client.query(`UPDATE vet_visits SET is_active = false WHERE id = $1 AND admin_id = $2`, [id, adminId]);
     await client.query(`DELETE FROM finance_transactions WHERE source_type='vet_visit' AND source_id=$1 AND admin_id=$2`, [id, adminId]);
+    await client.query("COMMIT");
     res.json({ success: true, message: "Vet visit deleted" });
   } catch (err) {
+    if (client) await client.query("ROLLBACK");
     res.status(500).json({ success: false, error: err.message });
   }
   finally {
@@ -3313,6 +3505,14 @@ app.post("/api/treatments/:id/administer", verifyToken, async (req, res) => {
   let client;
   try {
     client = await getClientDb(req.schema_name);
+
+    const check = await client.query(
+      `SELECT id FROM treatments WHERE id = $1 AND admin_id = $2`,
+      [id, adminId]
+    );
+    if (check.rowCount === 0) {
+      return res.status(403).json({ error: 'Treatment not found or access denied' });
+    }
 
     const result = await client.query(
       `
@@ -3666,11 +3866,12 @@ app.post("/api/inventory/:id/transaction", verifyToken, async (req, res) => {
     client = await getClientDb(req.schema_name);
     const adminId = req.admin_id;
     const { id } = req.params;
-    const { transaction_type, quantity, reason, cow_id } = req.body;
+    const { transaction_type, reason, cow_id } = req.body;
+    const quantity = parseFloat(req.body.quantity);
 
     // Validate required fields
-    if (!transaction_type || !quantity || !reason) {
-      return res.status(400).json({ error: "Missing required fields" });
+    if (!transaction_type || isNaN(quantity) || quantity <= 0 || !reason) {
+      return res.status(400).json({ error: "Missing or invalid required fields: transaction_type, quantity (>0), reason" });
     }
 
     await client.query("BEGIN");
@@ -3686,12 +3887,14 @@ app.post("/api/inventory/:id/transaction", verifyToken, async (req, res) => {
     }
 
     let currentStock = parseFloat(itemRes.rows[0].current_stock);
-    let newStock =
-      transaction_type === "In"
+    const isReorder = transaction_type === 'Reorder';
+    let newStock = currentStock;
+    if (!isReorder) {
+      newStock = transaction_type === "In"
         ? currentStock + quantity
         : currentStock - quantity;
-
-    if (newStock < 0) throw new Error("Insufficient stock");
+      if (newStock < 0) throw new Error("Insufficient stock");
+    }
 
     // Insert transaction
     await client.query(
@@ -3703,15 +3906,17 @@ app.post("/api/inventory/:id/transaction", verifyToken, async (req, res) => {
       [id, transaction_type, quantity, reason, adminId, cow_id || null]
     );
 
-    // Update stock
-    await client.query(
-      `
-      UPDATE inventory_items
-      SET current_stock = $1, last_updated = CURRENT_TIMESTAMP
-      WHERE id = $2 AND admin_id = $3
-      `,
-      [newStock, id, adminId]
-    );
+    // Update stock only for In/Out — Reorder is a pending order, no stock change
+    if (!isReorder) {
+      await client.query(
+        `
+        UPDATE inventory_items
+        SET current_stock = $1, last_updated = CURRENT_TIMESTAMP
+        WHERE id = $2 AND admin_id = $3
+        `,
+        [newStock, id, adminId]
+      );
+    }
 
     // ── Auto-finance: inventory purchase expense ──
     if (transaction_type === 'In') {
@@ -3795,10 +4000,11 @@ app.get("/api/reports/health/details", verifyToken, async (req, res) => {
   let client;
   try {
     client = await getClientDb(req.schema_name);
+    const adminId = req.admin_id;
     const offset = (page - 1) * limit;
-    let conditions = [];
-    let params = [];
-    let paramIndex = 1;
+    let conditions = ['admin_id = $1'];
+    let params = [adminId];
+    let paramIndex = 2;
 
     if (priority && priority !== 'All') {
       conditions.push(`priority = $${paramIndex}`);
@@ -3888,6 +4094,7 @@ app.get("/api/reports/health/statistics", verifyToken, async (req, res) => {
   let client;
   try {
     client = await getClientDb(req.schema_name);
+    const adminId = req.admin_id;
     const result = await client.query(`
       WITH current_month AS (
         SELECT
@@ -3895,12 +4102,13 @@ app.get("/api/reports/health/statistics", verifyToken, async (req, res) => {
           COUNT(CASE WHEN priority = 'High' THEN 1 END) as monthly_high,
           COUNT(CASE WHEN immediate_action_required = true THEN 1 END) as monthly_urgent
         FROM issues_reports
-        WHERE created_at >= DATE_TRUNC('month', CURRENT_DATE)
+        WHERE admin_id = $1 AND created_at >= DATE_TRUNC('month', CURRENT_DATE)
       ),
       previous_month AS (
         SELECT COUNT(*) as prev_month_total
         FROM issues_reports
-        WHERE created_at >= DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')
+        WHERE admin_id = $1
+          AND created_at >= DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')
           AND created_at < DATE_TRUNC('month', CURRENT_DATE)
       ),
       issue_stats AS (
@@ -3912,6 +4120,7 @@ app.get("/api/reports/health/statistics", verifyToken, async (req, res) => {
           MAX(created_at) as latest_issue,
           MIN(created_at) as earliest_issue
         FROM issues_reports
+        WHERE admin_id = $1
       ),
       priority_stats AS (
         SELECT
@@ -3919,7 +4128,7 @@ app.get("/api/reports/health/statistics", verifyToken, async (req, res) => {
           COUNT(*) as count,
           ROUND(AVG(EXTRACT(EPOCH FROM (NOW() - created_at))/3600)::numeric, 1) as avg_resolution_hours
         FROM issues_reports
-        WHERE created_at >= CURRENT_DATE - INTERVAL '30 days'
+        WHERE admin_id = $1 AND created_at >= CURRENT_DATE - INTERVAL '30 days'
         GROUP BY priority
       )
       SELECT
@@ -3934,7 +4143,7 @@ app.get("/api/reports/health/statistics", verifyToken, async (req, res) => {
           )) FROM priority_stats
         ) as priority_breakdown
       FROM current_month cm, previous_month pm, issue_stats iss
-    `);
+    `, [adminId]);
 
     const stats = result.rows[0];
     const monthlyChange = stats.prev_month_total > 0
@@ -3987,9 +4196,9 @@ app.get("/api/reports/health/cow/:cowTag", verifyToken, async (req, res) => {
           ELSE 'Older'
         END as period
       FROM issues_reports
-      WHERE cow_tag = $1
+      WHERE cow_tag = $1 AND admin_id = $2
       ORDER BY created_at DESC
-    `, [cowTag]);
+    `, [cowTag, req.admin_id]);
 
     // Group by period
     const grouped = {
@@ -4023,6 +4232,7 @@ app.get("/api/reports/health/summary", verifyToken, async (req, res) => {
   let client;
   try {
     client = await getClientDb(req.schema_name);
+    const adminId = req.admin_id;
     const result = await client.query(`
       WITH recent_issues AS (
         SELECT
@@ -4030,14 +4240,14 @@ app.get("/api/reports/health/summary", verifyToken, async (req, res) => {
           COUNT(CASE WHEN priority = 'High' THEN 1 END) as recent_high,
           COUNT(CASE WHEN immediate_action_required = true THEN 1 END) as recent_urgent
         FROM issues_reports
-        WHERE created_at >= CURRENT_DATE - INTERVAL '7 days'
+        WHERE admin_id = $1 AND created_at >= CURRENT_DATE - INTERVAL '7 days'
       ),
       priority_counts AS (
         SELECT
           priority,
           COUNT(*) as count
         FROM issues_reports
-        WHERE created_at >= CURRENT_DATE - INTERVAL '30 days'
+        WHERE admin_id = $1 AND created_at >= CURRENT_DATE - INTERVAL '30 days'
         GROUP BY priority
       ),
       top_issues AS (
@@ -4045,7 +4255,7 @@ app.get("/api/reports/health/summary", verifyToken, async (req, res) => {
           issue_name,
           COUNT(*) as occurrence
         FROM issues_reports
-        WHERE created_at >= CURRENT_DATE - INTERVAL '30 days'
+        WHERE admin_id = $1 AND created_at >= CURRENT_DATE - INTERVAL '30 days'
         GROUP BY issue_name
         ORDER BY occurrence DESC
         LIMIT 5
@@ -4055,7 +4265,7 @@ app.get("/api/reports/health/summary", verifyToken, async (req, res) => {
           DATE(created_at) as date,
           COUNT(*) as count
         FROM issues_reports
-        WHERE created_at >= CURRENT_DATE - INTERVAL '7 days'
+        WHERE admin_id = $1 AND created_at >= CURRENT_DATE - INTERVAL '7 days'
         GROUP BY DATE(created_at)
         ORDER BY date DESC
       )
@@ -4064,7 +4274,7 @@ app.get("/api/reports/health/summary", verifyToken, async (req, res) => {
         (SELECT json_agg(priority_counts) FROM priority_counts) as priority_breakdown,
         (SELECT json_agg(top_issues) FROM top_issues) as top_issues,
         (SELECT json_agg(daily_trend) FROM daily_trend) as daily_trend
-    `);
+    `, [adminId]);
 
     res.json({
       success: true,
@@ -4226,7 +4436,7 @@ app.put("/api/treatments/:id", verifyToken, async (req, res) => {
         followup_instructions = COALESCE($12, followup_instructions),
         notes = COALESCE($13, notes),
         updated_at = CURRENT_TIMESTAMP
-      WHERE id = $14
+      WHERE id = $14 AND admin_id = $15
       RETURNING *
       `,
       [
@@ -4243,7 +4453,8 @@ app.put("/api/treatments/:id", verifyToken, async (req, res) => {
         nextTreatmentDate,
         followupInstructions,
         notes,
-        id
+        id,
+        req.admin_id
       ]
     );
 
@@ -4919,7 +5130,7 @@ app.post("/api/staff", verifyToken, async (req, res) => {
 // ============================================================================
 // LICENSE ACCEPTANCE API
 // ============================================================================
-app.post('/api/license/accept', async (req, res) => {
+app.post('/api/license/accept', verifyToken, async (req, res) => {
   const { userId, acceptedAt } = req.body;
 
   try {
@@ -4933,8 +5144,7 @@ app.post('/api/license/accept', async (req, res) => {
     res.status(200).json({ success: true, message: "License accepted successfully" });
   } catch (err) {
     console.error("License accept error:", err.message);
-    // Return 200 so the app continues even if the table isn't created yet
-    res.status(200).json({ success: true, message: "License noted" });
+    res.status(500).json({ success: false, message: "Failed to record license acceptance" });
   }
 });
 
@@ -5030,9 +5240,9 @@ app.patch("/api/issues/:id/resolve", verifyToken, async (req, res) => {
            resolved_date = CURRENT_TIMESTAMP,
            resolution = COALESCE($1, resolution),
            resolved_by = COALESCE($2, resolved_by)
-       WHERE id = $3
+       WHERE id = $3 AND admin_id = $4
        RETURNING *`,
-      [resolution || null, resolvedBy || null, id]
+      [resolution || null, resolvedBy || null, id, req.admin_id]
     );
 
     if (result.rows.length === 0) {
@@ -5071,15 +5281,16 @@ app.delete("/api/issues/:id", verifyToken, async (req, res) => {
     client = await getClientDb(req.schema_name);
     const { id } = req.params;
 
+    const adminId = req.admin_id;
     const result = await client.query(
-      "DELETE FROM issues_reports WHERE id = $1 RETURNING id",
-      [id]
+      "DELETE FROM issues_reports WHERE id = $1 AND admin_id = $2 RETURNING id",
+      [id, adminId]
     );
 
     if (result.rows.length === 0) {
       return res.status(404).json({
         success: false,
-        message: "Issue not found"
+        message: "Issue not found or access denied"
       });
     }
 
@@ -5279,22 +5490,28 @@ app.get("/api/milk/all", verifyToken, async (req, res) => {
 });
 
 app.get("/api/reports/inventory", verifyToken, async (req, res) => {
-  const { filter = "month" } = req.query;
+  const { filter = "month", startDate, endDate } = req.query;
   const adminId = req.admin_id;
 
   let client;
   try {
     client = await getClientDb(req.schema_name);
-    let dateCondition = "";
+    // admin_id is always $1 — date params are $2/$3 only for custom
+    let extraCondition = "";
+    const params = [adminId];
 
     if (filter === "day") {
-      dateCondition = "DATE(t.transaction_date) = CURRENT_DATE";
+      extraCondition = "AND DATE(t.transaction_date) = CURRENT_DATE";
     } else if (filter === "week") {
-      dateCondition =
-        "t.transaction_date >= CURRENT_DATE - INTERVAL '7 days'";
-    } else if (filter === "month") {
-      dateCondition =
-        "t.transaction_date >= DATE_TRUNC('month', CURRENT_DATE)";
+      extraCondition = "AND t.transaction_date >= CURRENT_DATE - INTERVAL '7 days'";
+    } else if (filter === "year") {
+      extraCondition = "AND t.transaction_date >= DATE_TRUNC('year', CURRENT_DATE)";
+    } else if (filter === "custom" && startDate && endDate) {
+      extraCondition = "AND DATE(t.transaction_date) BETWEEN $2::date AND $3::date";
+      params.push(startDate, endDate);
+    } else {
+      // default: current month (covers "month" and any unexpected value)
+      extraCondition = "AND t.transaction_date >= DATE_TRUNC('month', CURRENT_DATE)";
     }
 
     const query = `
@@ -5308,13 +5525,13 @@ app.get("/api/reports/inventory", verifyToken, async (req, res) => {
         i.current_stock
       FROM inventory_transactions t
       JOIN inventory_items i ON t.inventory_item_id = i.id
-      WHERE ${dateCondition}
-      AND t.admin_id = $1
+      WHERE t.admin_id = $1
+      ${extraCondition}
       GROUP BY DATE(t.transaction_date), i.name, i.category, i.unit, i.current_stock
       ORDER BY DATE(t.transaction_date) ASC
     `;
 
-    const result = await client.query(query, [adminId]);
+    const result = await client.query(query, params);
 
     // ===== TOTALS =====
     let totalIn = 0;
@@ -5905,7 +6122,7 @@ app.post('/save-token', async (req, res) => {
 // ----------------------------------------------
 // 2. Alternative Register Token (upsert by user_id)
 // ----------------------------------------------
-app.post("/api/fcm/register-token", async (req, res) => {
+app.post("/api/fcm/register-token", verifyToken, async (req, res) => {
   try {
     const { user_id, fcm_token, admin_id, device_type } = req.body;
 
@@ -5980,7 +6197,7 @@ app.post('/send', async (req, res) => {
 // ----------------------------------------------
 // 4. Get Notification History for a User
 // ----------------------------------------------
-app.get("/api/notifications/:userId", async (req, res) => {
+app.get("/api/notifications/:userId", verifyToken, async (req, res) => {
   try {
     const { userId } = req.params;
 
@@ -6005,7 +6222,7 @@ app.get("/api/notifications/:userId", async (req, res) => {
 // ----------------------------------------------
 // 5. Mark a Single Notification as Read
 // ----------------------------------------------
-app.put("/api/notifications/read/:id", async (req, res) => {
+app.put("/api/notifications/read/:id", verifyToken, async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -6028,7 +6245,7 @@ app.put("/api/notifications/read/:id", async (req, res) => {
 // ----------------------------------------------
 // 6. Clear All Notifications for a User
 // ----------------------------------------------
-app.delete("/api/notifications/clear/:userId", async (req, res) => {
+app.delete("/api/notifications/clear/:userId", verifyToken, async (req, res) => {
   try {
     const { userId } = req.params;
 
@@ -6050,7 +6267,7 @@ app.delete("/api/notifications/clear/:userId", async (req, res) => {
 // ----------------------------------------------
 // 7. Send Notification + Save to History (by user_id)
 // ----------------------------------------------
-app.post("/api/notifications/send", async (req, res) => {
+app.post("/api/notifications/send", verifyToken, async (req, res) => {
   try {
     const { user_id, title, body, notification_type, data } = req.body;
 
@@ -6094,7 +6311,7 @@ app.post("/api/notifications/send", async (req, res) => {
 // 8. (Optional) Send Notification to All Users under an Admin
 //    Useful for broadcast messages within a farm
 // ----------------------------------------------
-app.post("/api/notifications/send-to-admin-users", async (req, res) => {
+app.post("/api/notifications/send-to-admin-users", verifyToken, async (req, res) => {
   try {
     const { admin_id, title, body, notification_type, data } = req.body;
 
@@ -6297,7 +6514,7 @@ app.post("/api/admins", verifySuperAdminToken, async (req, res) => {
     console.log("🔍 Checking email existence...");
 
     const emailCheck = await pool.query(
-      `SELECT id FROM admins WHERE LOWER(email) = $1`,
+      `SELECT id FROM public.admins WHERE LOWER(email) = $1`,
       [email.toLowerCase()]
     );
 
@@ -6318,7 +6535,7 @@ app.post("/api/admins", verifySuperAdminToken, async (req, res) => {
     console.log("🔍 Checking username existence...");
 
     const usernameCheck = await pool.query(
-      `SELECT id FROM admins WHERE LOWER(username) = $1`,
+      `SELECT id FROM public.admins WHERE LOWER(username) = $1`,
       [username.toLowerCase()]
     );
 
@@ -6352,7 +6569,7 @@ app.post("/api/admins", verifySuperAdminToken, async (req, res) => {
     console.log("📝 Inserting admin into database...");
 
     const result = await pool.query(`
-      INSERT INTO admins
+      INSERT INTO public.admins
       (
         first_name,
         last_name,
@@ -6365,7 +6582,7 @@ app.post("/api/admins", verifySuperAdminToken, async (req, res) => {
         plan_type,
         trial_expiry
       )
-      VALUES ($1,$2,$3,$4,$5,$6,$7,NULL,$8,$9)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
       RETURNING
         id,
         username,
@@ -6383,18 +6600,24 @@ app.post("/api/admins", verifySuperAdminToken, async (req, res) => {
       phone,
       organization_name,
       passwordHash,
+      req.superAdminId || null,
       'trial',
       trialExpiry
     ]);
 
     console.log("✅ Admin inserted successfully");
 
-    console.log("📦 Insert Result:");
-    console.log(result.rows[0]);
+    const newAdmin = result.rows[0];
+    createNotification(
+      'signup',
+      'New admin registered',
+      `${first_name} ${last_name || ''} (${organization_name}) signed up with a trial account.`,
+      newAdmin.id
+    );
 
     res.status(201).json({
       message: "Admin created successfully",
-      data: result.rows[0]
+      data: newAdmin
     });
 
   } catch (err) {
@@ -6430,23 +6653,26 @@ app.post("/api/admins", verifySuperAdminToken, async (req, res) => {
 // ===============================
 app.get("/api/admins", verifySuperAdminToken, async (req, res) => {
   try {
-    const result = await pool.query(`
-      SELECT
-        id,
-        first_name,
-        last_name,
-        email,
-        phone,
-        organization_name,
-        is_active,
-        plan_type,
-        trial_expiry,
-        created_at
-      FROM admins
-      ORDER BY created_at DESC
-    `);
+    const result = await pool.query(
+      `SELECT * FROM public.admins ORDER BY created_at DESC`
+    );
 
-    res.json(result.rows);
+    // Normalize rows so missing optional columns return safe defaults
+    const rows = result.rows.map(r => ({
+      id:                r.id,
+      first_name:        r.first_name        ?? '',
+      last_name:         r.last_name         ?? '',
+      username:          r.username          ?? '',
+      email:             r.email             ?? '',
+      phone:             r.phone             ?? '',
+      organization_name: r.organization_name ?? '',
+      is_active:         r.is_active         ?? true,
+      plan_type:         r.plan_type         ?? 'trial',
+      trial_expiry:      r.trial_expiry      ?? null,
+      created_at:        r.created_at        ?? null,
+    }));
+
+    res.json(rows);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Server error" });
@@ -6469,13 +6695,14 @@ app.put("/api/admins/:id", verifySuperAdminToken, async (req, res) => {
     } = req.body;
 
     const result = await pool.query(
-      `UPDATE admins
+      `UPDATE public.admins
        SET first_name=$1,
            last_name=$2,
            username=$3,
            email=$4,
            phone=$5,
-           organization_name=$6
+           organization_name=$6,
+           updated_at=NOW()
        WHERE id=$7
        RETURNING *`,
       [
@@ -6580,7 +6807,7 @@ app.post("/api/login", async (req, res) => {
       if (!isMatch) return res.status(401).json({ message: "Invalid credentials" });
 
      const adminData = await pool.query(
-  `SELECT plan_type, trial_expiry, schema_name FROM admins WHERE id = $1`,
+  `SELECT plan_type, trial_expiry, schema_name FROM public.admins WHERE id = $1`,
   [user.admin_id]
 );
 const admin = adminData.rows[0];
@@ -6630,7 +6857,7 @@ app.delete("/api/admins/:id", verifySuperAdminToken, async (req, res) => {
     const { id } = req.params;
 
     await pool.query(
-      `DELETE FROM admins WHERE id = $1`,
+      `DELETE FROM public.admins WHERE id = $1`,
       [id]
     );
 
@@ -6649,18 +6876,92 @@ app.patch("/api/admins/:id/toggle-status", verifySuperAdminToken, async (req, re
   try {
     const { id } = req.params;
     const result = await pool.query(
-      `UPDATE admins SET is_active = NOT is_active WHERE id = $1 RETURNING id, is_active`,
+      `UPDATE public.admins SET is_active = NOT is_active, updated_at = NOW() WHERE id = $1 RETURNING id, is_active`,
       [id]
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ message: "Admin not found" });
     }
-    res.json({ message: "Status updated", data: result.rows[0] });
+    const toggled = result.rows[0];
+    const adminInfo = await pool.query(
+      `SELECT first_name, last_name FROM public.admins WHERE id = $1`, [id]
+    );
+    const name = adminInfo.rows.length > 0
+      ? `${adminInfo.rows[0].first_name} ${adminInfo.rows[0].last_name || ''}`.trim()
+      : id;
+    createNotification(
+      toggled.is_active ? 'info' : 'warning',
+      toggled.is_active ? 'Admin unblocked' : 'Admin blocked',
+      `${name} has been ${toggled.is_active ? 'unblocked' : 'blocked'}.`,
+      id
+    );
+    res.json({ message: "Status updated", data: toggled });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Server error" });
   }
 });
+
+// ===============================
+// EXTEND ADMIN TRIAL
+// ===============================
+app.post("/api/admins/:id/extend-trial", verifySuperAdminToken, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { days } = req.body;
+
+    if (!days || typeof days !== 'number' || days < 1 || days > 365) {
+      return res.status(400).json({ message: "Invalid days value. Must be 1–365." });
+    }
+
+    // Get current trial_expiry
+    const current = await pool.query(
+      `SELECT trial_expiry, plan_type FROM public.admins WHERE id = $1`,
+      [id]
+    );
+
+    if (current.rows.length === 0) {
+      return res.status(404).json({ message: "Admin not found" });
+    }
+
+    // Extend from current expiry if still in future, otherwise from today
+    const currentExpiry = current.rows[0].trial_expiry;
+    const baseDate = currentExpiry && new Date(currentExpiry) > new Date()
+      ? new Date(currentExpiry)
+      : new Date();
+
+    baseDate.setDate(baseDate.getDate() + days);
+
+    const result = await pool.query(
+      `UPDATE public.admins
+       SET trial_expiry = $1,
+           plan_type    = 'trial',
+           is_active    = true,
+           updated_at   = NOW()
+       WHERE id = $2
+       RETURNING id, first_name, last_name, email, plan_type, trial_expiry`,
+      [baseDate, id]
+    );
+
+    console.log(`✅ Trial extended: admin ${id} → ${baseDate.toISOString()} (+${days} days)`);
+    const extAdmin = result.rows[0];
+    createNotification(
+      'info',
+      'Trial extended',
+      `Trial for ${extAdmin.first_name} ${extAdmin.last_name || ''} extended by ${days} days (new expiry: ${baseDate.toDateString()}).`,
+      id
+    );
+
+    res.json({
+      message: `Trial extended by ${days} days`,
+      data: extAdmin
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
 // ===============================
 // GET SUPER ADMIN PROFILE
 // ===============================
@@ -6732,6 +7033,265 @@ app.post("/api/super-admin/change-password", verifySuperAdminToken, async (req, 
     res.status(500).json({ message: "Server error" });
   }
 });
+
+// ===============================
+// SUPER-ADMIN NOTIFICATIONS
+// ===============================
+async function createNotification(type, title, body, adminId = null) {
+  try {
+    await pool.query(
+      `INSERT INTO public.super_admin_notifications (type, title, body, admin_id)
+       VALUES ($1, $2, $3, $4)`,
+      [type, title, body, adminId]
+    );
+  } catch (e) {
+    console.error('❌ createNotification:', e.message);
+  }
+}
+
+app.get("/api/super-admin/notifications", verifySuperAdminToken, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT * FROM public.super_admin_notifications
+       ORDER BY created_at DESC LIMIT 50`
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+app.patch("/api/super-admin/notifications/read-all", verifySuperAdminToken, async (req, res) => {
+  try {
+    await pool.query(
+      `UPDATE public.super_admin_notifications SET is_read = TRUE WHERE is_read = FALSE`
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+app.patch("/api/super-admin/notifications/:id/read", verifySuperAdminToken, async (req, res) => {
+  try {
+    await pool.query(
+      `UPDATE public.super_admin_notifications SET is_read = TRUE WHERE id = $1`,
+      [req.params.id]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+app.delete("/api/super-admin/notifications/:id", verifySuperAdminToken, async (req, res) => {
+  try {
+    await pool.query(
+      `DELETE FROM public.super_admin_notifications WHERE id = $1`, [req.params.id]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+// ===============================
+// BROADCAST NOTIFICATION
+// ===============================
+app.post("/api/super-admin/broadcast", verifySuperAdminToken, async (req, res) => {
+  try {
+    const { title, body, target } = req.body;
+    if (!title || !body || !target) {
+      return res.status(400).json({ message: "title, body, and target are required" });
+    }
+
+    let whereClause = "";
+    const now = new Date();
+    const sevenDaysFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+    if (target === "all") {
+      whereClause = `WHERE is_active = TRUE`;
+    } else if (target === "trial") {
+      whereClause = `WHERE plan_type = 'trial' AND is_active = TRUE AND (trial_expiry IS NULL OR trial_expiry > NOW())`;
+    } else if (target === "expiring") {
+      whereClause = `WHERE plan_type = 'trial' AND is_active = TRUE AND trial_expiry IS NOT NULL AND trial_expiry > NOW() AND trial_expiry <= $1`;
+    } else if (target === "active") {
+      whereClause = `WHERE plan_type IN ('monthly', 'yearly') AND is_active = TRUE`;
+    } else {
+      return res.status(400).json({ message: "Invalid target segment" });
+    }
+
+    let adminResult;
+    if (target === "expiring") {
+      adminResult = await pool.query(
+        `SELECT id, email, first_name, last_name FROM public.admins ${whereClause}`,
+        [sevenDaysFromNow]
+      );
+    } else {
+      adminResult = await pool.query(
+        `SELECT id, email, first_name, last_name FROM public.admins ${whereClause}`
+      );
+    }
+
+    const targetAdmins = adminResult.rows;
+    if (targetAdmins.length === 0) {
+      return res.json({ success: true, count: 0, message: "No admins matched the target segment" });
+    }
+
+    // Insert a notification record for each target admin in super_admin_notifications
+    const insertPromises = targetAdmins.map(admin =>
+      pool.query(
+        `INSERT INTO public.super_admin_notifications (type, title, body, admin_id) VALUES ($1, $2, $3, $4)`,
+        ["broadcast", title, body, admin.id]
+      )
+    );
+    await Promise.all(insertPromises);
+
+    res.json({
+      success: true,
+      count: targetAdmins.length,
+      message: `Broadcast sent to ${targetAdmins.length} admin(s)`,
+    });
+  } catch (err) {
+    console.error("Broadcast error:", err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+// ===============================
+// PLATFORM ANALYTICS
+// ===============================
+app.get("/api/super-admin/analytics", verifySuperAdminToken, async (req, res) => {
+  try {
+    const result = await pool.query(`SELECT * FROM public.admins ORDER BY created_at`);
+    const admins = result.rows;
+    const now = new Date();
+    const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+    let activePaid = 0, trialActive = 0, trialExpired = 0, mrr = 0;
+    admins.forEach(a => {
+      if (a.plan_type === 'monthly' && a.is_active) { activePaid++; mrr += 99; }
+      else if (a.plan_type === 'yearly' && a.is_active) { activePaid++; mrr += 999 / 12; }
+      else {
+        const expiry = a.trial_expiry ? new Date(a.trial_expiry) : null;
+        if (expiry && expiry < now) trialExpired++;
+        else trialActive++;
+      }
+    });
+
+    const total = admins.length;
+    const conversionRate = total > 0 ? parseFloat(((activePaid / total) * 100).toFixed(1)) : 0;
+    const churnRate = total > 0 ? parseFloat(((trialExpired / total) * 100).toFixed(1)) : 0;
+
+    const monthly_growth = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const start = new Date(d.getFullYear(), d.getMonth(), 1);
+      const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
+      const monthAdmins = admins.filter(a => {
+        const c = new Date(a.created_at);
+        return c >= start && c <= end;
+      });
+      const paid = monthAdmins.filter(a => a.plan_type === 'monthly' || a.plan_type === 'yearly').length;
+      monthly_growth.push({
+        month: monthNames[d.getMonth()],
+        signups: monthAdmins.length,
+        paid,
+        trial: monthAdmins.length - paid
+      });
+    }
+
+    const plan_breakdown = {
+      trial:   admins.filter(a => (a.plan_type === 'trial' || !a.plan_type) && (!a.trial_expiry || new Date(a.trial_expiry) >= now)).length,
+      monthly: admins.filter(a => a.plan_type === 'monthly').length,
+      yearly:  admins.filter(a => a.plan_type === 'yearly').length,
+      expired: admins.filter(a => (a.plan_type === 'trial' || !a.plan_type) && a.trial_expiry && new Date(a.trial_expiry) < now).length
+    };
+
+    res.json({
+      summary: {
+        total_admins:    total,
+        active_paid:     activePaid,
+        trial_active:    trialActive,
+        trial_expired:   trialExpired,
+        mrr:             parseFloat(mrr.toFixed(2)),
+        arr:             parseFloat((mrr * 12).toFixed(2)),
+        conversion_rate: conversionRate,
+        churn_rate:      churnRate
+      },
+      monthly_growth,
+      plan_breakdown
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+// ===============================
+// PLAN UPGRADE / DOWNGRADE
+// ===============================
+app.put("/api/admins/:id/plan", verifySuperAdminToken, async (req, res) => {
+  const { id } = req.params;
+  const { plan_type } = req.body;
+  const validPlans = ['trial', 'monthly', 'yearly'];
+  if (!validPlans.includes(plan_type)) {
+    return res.status(400).json({ message: "plan_type must be trial, monthly, or yearly" });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE public.admins
+       SET plan_type = $1,
+           trial_expiry = CASE WHEN $1 = 'trial' THEN NOW() + INTERVAL '15 days' ELSE trial_expiry END,
+           updated_at = NOW()
+       WHERE id = $2
+       RETURNING id, first_name, last_name, email, plan_type, trial_expiry, is_active`,
+      [plan_type, id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: "Admin not found" });
+    }
+    const planAdmin = result.rows[0];
+    createNotification(
+      'success',
+      'Plan changed',
+      `${planAdmin.first_name} ${planAdmin.last_name || ''} plan updated to ${plan_type}.`,
+      id
+    );
+    res.json({ message: "Plan updated", data: planAdmin });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+// ===============================
+// RESET ADMIN PASSWORD (super-admin action)
+// ===============================
+app.post("/api/admins/:id/reset-password", verifySuperAdminToken, async (req, res) => {
+  const { id } = req.params;
+  const { new_password } = req.body;
+  if (!new_password || new_password.length < 6) {
+    return res.status(400).json({ message: "new_password must be at least 6 characters" });
+  }
+  try {
+    const hashed = await bcrypt.hash(new_password, 10);
+    const result = await pool.query(
+      `UPDATE public.admins SET password = $1, updated_at = NOW() WHERE id = $2 RETURNING id, email`,
+      [hashed, id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ message: "Admin not found" });
+    res.json({ message: "Password reset successfully" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
 // ============================================================================
 // GET USER PROFILE (self or admin)
 // ============================================================================
@@ -6818,7 +7378,7 @@ app.put("/api/users/:id", verifyToken, async (req, res) => {
     if (isAdmin.rows.length > 0) {
       // Update admin (first_name = username, keep last_name)
       const result = await client.query(
-        `UPDATE public.admins SET first_name = $1, email = $2 WHERE id = $3 RETURNING id, first_name, last_name, email`,
+        `UPDATE public.admins SET first_name = $1, email = $2, updated_at = NOW() WHERE id = $3 RETURNING id, first_name, last_name, email`,
         [username, email, id]
       );
       const updated = result.rows[0];
@@ -6939,7 +7499,7 @@ app.put("/api/users/:id/change-password", verifyToken, async (req, res) => {
     // 5️⃣ Update password in correct table(s)
     if (tableName === 'admins') {
       await client.query(
-        `UPDATE public.admins SET password_hash = $1 WHERE id = $2`,
+        `UPDATE public.admins SET password_hash = $1, updated_at = NOW() WHERE id = $2`,
         [newHashed, userId]
       );
     } else {
@@ -7109,7 +7669,8 @@ app.put('/api/milk/milking-sessions', verifyToken, async (req, res) => {
     const upd = await client.query(`
       UPDATE farm_settings
          SET milking_sessions  = $1::jsonb,
-             milking_frequency = $2
+             milking_frequency = $2,
+             updated_at        = NOW()
        WHERE admin_id = $3
     `, [JSON.stringify(ordered), ordered.length, req.admin_id]);
 
@@ -7192,13 +7753,39 @@ app.get('/api/milk/missing-sessions', verifyToken, async (req, res) => {
 });
 
 // ===== Platform Settings (Super Admin only) =====
+
+// Ensure extra columns exist on first request
+async function ensurePlatformSettingsColumns() {
+  const step = async (sql) => {
+    try { await pool.query(sql); } catch (e) {}
+  };
+  await step(`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS monthly_price NUMERIC(10,2) DEFAULT 99`);
+  await step(`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS yearly_price  NUMERIC(10,2) DEFAULT 999`);
+  await step(`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS discount_pct  NUMERIC(5,2)  DEFAULT 15`);
+  await step(`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS stripe_public_key TEXT DEFAULT ''`);
+  await step(`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS stripe_secret_key TEXT DEFAULT ''`);
+  await step(`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS auto_renew     BOOLEAN DEFAULT TRUE`);
+  await step(`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS email_alerts   BOOLEAN DEFAULT TRUE`);
+  await step(`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS payment_alerts BOOLEAN DEFAULT TRUE`);
+}
+ensurePlatformSettingsColumns();
+
 app.get("/api/settings/platform", verifySuperAdminToken, async (req, res) => {
   try {
     const result = await pool.query(
-      "SELECT trial_days, currency, timezone FROM platform_settings LIMIT 1"
+      `SELECT trial_days, currency, timezone,
+              monthly_price, yearly_price, discount_pct,
+              stripe_public_key, stripe_secret_key,
+              auto_renew, email_alerts, payment_alerts
+       FROM platform_settings LIMIT 1`
     );
     if (result.rows.length === 0) {
-      return res.json({ trial_days: 15, currency: "INR", timezone: "IST" });
+      return res.json({
+        trial_days: 15, currency: "INR", timezone: "IST",
+        monthly_price: 99, yearly_price: 999, discount_pct: 15,
+        stripe_public_key: '', stripe_secret_key: '',
+        auto_renew: true, email_alerts: true, payment_alerts: true
+      });
     }
     res.json(result.rows[0]);
   } catch (err) {
@@ -7208,32 +7795,44 @@ app.get("/api/settings/platform", verifySuperAdminToken, async (req, res) => {
 });
 
 app.put("/api/settings/platform", verifySuperAdminToken, async (req, res) => {
-  const { trial_days, currency, timezone } = req.body;
+  const {
+    trial_days, currency, timezone,
+    monthly_price, yearly_price, discount_pct,
+    stripe_public_key, stripe_secret_key,
+    auto_renew, email_alerts, payment_alerts
+  } = req.body;
 
-  // Validate inputs
-  if (
-    trial_days === undefined ||
-    !currency ||
-    !timezone ||
-    typeof trial_days !== "number" ||
-    trial_days < 1
-  ) {
-    return res.status(400).json({ error: "Invalid settings data" });
+  if (!trial_days || typeof trial_days !== "number" || trial_days < 1) {
+    return res.status(400).json({ error: "trial_days must be a positive number" });
   }
-
-  // Ensure currency is exactly 3 characters
-  if (currency.length !== 3) {
-    return res.status(400).json({ error: "Currency must be a 3-letter code" });
+  if (!currency || currency.length !== 3) {
+    return res.status(400).json({ error: "currency must be a 3-letter code" });
   }
 
   try {
     await pool.query(
       `UPDATE platform_settings
-       SET trial_days = $1, currency = $2, timezone = $3, updated_at = CURRENT_TIMESTAMP
+       SET trial_days        = $1,
+           currency          = $2,
+           timezone          = $3,
+           monthly_price     = $4,
+           yearly_price      = $5,
+           discount_pct      = $6,
+           stripe_public_key = $7,
+           stripe_secret_key = $8,
+           auto_renew        = $9,
+           email_alerts      = $10,
+           payment_alerts    = $11,
+           updated_at        = CURRENT_TIMESTAMP
        WHERE id = (SELECT id FROM platform_settings LIMIT 1)`,
-      [trial_days, currency, timezone]
+      [
+        trial_days, currency, timezone ?? 'IST',
+        monthly_price ?? 99, yearly_price ?? 999, discount_pct ?? 15,
+        stripe_public_key ?? '', stripe_secret_key ?? '',
+        auto_renew ?? true, email_alerts ?? true, payment_alerts ?? true
+      ]
     );
-    res.json({ success: true, message: "Settings updated" });
+    res.json({ success: true, message: "Settings saved" });
   } catch (err) {
     console.error("Error updating platform settings:", err);
     res.status(500).json({ error: "Failed to update settings" });
@@ -7515,108 +8114,137 @@ app.get("/api/reports/animals", verifyToken, async (req, res) => {
 ===================================== */
 app.get("/api/reports/feed", verifyToken, async (req, res) => {
   const adminId = req.admin_id || req.user?.admin_id;
-  const { filter = "month" } = req.query;
+  const { filter = "month", startDate, endDate } = req.query;
 
   let client;
   try {
     client = await getClientDb(req.schema_name);
-    let dateCondition = "";
+    let dc = "";     // direct condition (feed_consumption_entries)
+    let fdc = "";    // join condition (fce alias)
+    const params = [adminId];
+
     if (filter === "day") {
-      dateCondition = "entry_date = CURRENT_DATE";
+      dc = "entry_date = CURRENT_DATE"; fdc = "fce.entry_date = CURRENT_DATE";
     } else if (filter === "week") {
-      dateCondition = "entry_date >= CURRENT_DATE - INTERVAL '7 days'";
-    } else if (filter === "month") {
-      dateCondition = "entry_date >= DATE_TRUNC('month', CURRENT_DATE)";
+      dc = "entry_date >= CURRENT_DATE - INTERVAL '7 days'"; fdc = "fce.entry_date >= CURRENT_DATE - INTERVAL '7 days'";
+    } else if (filter === "custom" && startDate && endDate) {
+      dc = "entry_date BETWEEN $2::date AND $3::date"; fdc = "fce.entry_date BETWEEN $2::date AND $3::date";
+      params.push(startDate, endDate);
     } else {
-      dateCondition = "entry_date >= DATE_TRUNC('month', CURRENT_DATE)";
+      dc = "entry_date >= DATE_TRUNC('month', CURRENT_DATE)"; fdc = "fce.entry_date >= DATE_TRUNC('month', CURRENT_DATE)";
     }
 
-    // 1. Summary: Total static feed
-    const summaryQuery = `
-      SELECT
-        COALESCE(SUM(
-          morning_dry_grass + evening_dry_grass +
-          morning_green_grass + evening_green_grass +
-          morning_maize + evening_maize +
-          morning_mineral + evening_mineral +
-          morning_protein + evening_protein
-        ), 0) as total_static_feed
-      FROM feed_consumption_entries
-      WHERE admin_id = $1 AND ${dateCondition}
+    const ALL_STATIC = `
+      morning_dry_grass + evening_dry_grass +
+      morning_green_grass + evening_green_grass +
+      morning_maize + evening_maize +
+      morning_mineral + evening_mineral +
+      morning_protein + evening_protein +
+      morning_rm + evening_rm +
+      morning_oil_cakes + evening_oil_cakes +
+      morning_salts + evening_salts +
+      COALESCE(calcium,0) + COALESCE(magnesium,0) + COALESCE(jaggery,0) + COALESCE(mustard_oil,0)
     `;
-    const summaryResult = await client.query(summaryQuery, [adminId]);
-    const summary = summaryResult.rows[0];
 
-    // Dynamic feed total
-    const dynamicQuery = `
-      SELECT COALESCE(SUM(fie.morning_quantity + fie.evening_quantity), 0) as total_dynamic_feed
-      FROM feed_item_entries fie
-      JOIN feed_consumption_entries fce ON fce.id = fie.feed_entry_id
-      WHERE fce.admin_id = $1 AND fce.${dateCondition.replace("entry_date", "entry_date")}
-    `;
-    const dynamicResult = await client.query(dynamicQuery, [adminId]);
-    summary.total_dynamic_feed = dynamicResult.rows[0].total_dynamic_feed;
-    // Calculate total feed
-    summary.total_feed = parseFloat(summary.total_static_feed) + parseFloat(summary.total_dynamic_feed);
-
-    // 2. Trend data (by day)
-    const trendQuery = `
-      SELECT
-        entry_date as date,
-        COALESCE(SUM(
-          morning_dry_grass + evening_dry_grass +
-          morning_green_grass + evening_green_grass +
-          morning_maize + evening_maize +
-          morning_mineral + evening_mineral +
-          morning_protein + evening_protein
-        ), 0) as static_qty
-      FROM feed_consumption_entries
-      WHERE admin_id = $1 AND ${dateCondition}
-      GROUP BY entry_date
-      ORDER BY entry_date ASC
-    `;
-    const trendResult = await client.query(trendQuery, [adminId]);
-    const dailyData = trendResult.rows;
-
-    // Add dynamic feed to trend
-    for (let day of dailyData) {
-      const dynDayQuery = `
-        SELECT COALESCE(SUM(fie.morning_quantity + fie.evening_quantity), 0) as dyn_qty
+    const [summaryRes, dynamicTotalRes, trendRes, dynamicTrendRes, itemBreakdownRes] = await Promise.all([
+      client.query(`
+        SELECT
+          COUNT(DISTINCT entry_date)                                      AS total_entries,
+          COUNT(DISTINCT cow_id)                                          AS total_cows_fed,
+          COALESCE(SUM(morning_dry_grass   + evening_dry_grass),   0)    AS dry_grass,
+          COALESCE(SUM(morning_green_grass + evening_green_grass), 0)    AS green_grass,
+          COALESCE(SUM(morning_maize       + evening_maize),       0)    AS maize,
+          COALESCE(SUM(morning_protein     + evening_protein),     0)    AS protein,
+          COALESCE(SUM(morning_mineral     + evening_mineral),     0)    AS mineral,
+          COALESCE(SUM(morning_rm          + evening_rm),          0)    AS rm,
+          COALESCE(SUM(morning_oil_cakes   + evening_oil_cakes),   0)    AS oil_cakes,
+          COALESCE(SUM(morning_salts       + evening_salts),       0)    AS salts,
+          COALESCE(SUM(COALESCE(calcium,0)+COALESCE(magnesium,0)+COALESCE(jaggery,0)+COALESCE(mustard_oil,0)),0) AS supplements,
+          COALESCE(SUM(${ALL_STATIC}), 0)                                AS total_static_feed
+        FROM feed_consumption_entries
+        WHERE admin_id = $1 AND ${dc}
+      `, params),
+      client.query(`
+        SELECT COALESCE(SUM(fie.morning_quantity + fie.evening_quantity), 0) AS total_dynamic_feed
         FROM feed_item_entries fie
         JOIN feed_consumption_entries fce ON fce.id = fie.feed_entry_id
-        WHERE fce.admin_id = $1 AND fce.entry_date = $2
-      `;
-      const dynDayResult = await client.query(dynDayQuery, [adminId, day.date]);
-      day.dynamic_qty = dynDayResult.rows[0].dyn_qty;
-      day.total_qty = parseFloat(day.static_qty) + parseFloat(day.dynamic_qty);
-    }
+        WHERE fce.admin_id = $1 AND ${fdc}
+      `, params),
+      client.query(`
+        SELECT entry_date AS date, COALESCE(SUM(${ALL_STATIC}), 0) AS static_qty
+        FROM feed_consumption_entries
+        WHERE admin_id = $1 AND ${dc}
+        GROUP BY entry_date ORDER BY entry_date ASC
+      `, params),
+      client.query(`
+        SELECT fce.entry_date AS date,
+          COALESCE(SUM(fie.morning_quantity + fie.evening_quantity), 0) AS dynamic_qty
+        FROM feed_item_entries fie
+        JOIN feed_consumption_entries fce ON fce.id = fie.feed_entry_id
+        WHERE fce.admin_id = $1 AND ${fdc}
+        GROUP BY fce.entry_date ORDER BY fce.entry_date ASC
+      `, params),
+      client.query(`
+        SELECT ii.name AS item_name,
+          COALESCE(SUM(fie.morning_quantity + fie.evening_quantity), 0) AS quantity,
+          ii.unit
+        FROM feed_item_entries fie
+        JOIN feed_consumption_entries fce ON fce.id = fie.feed_entry_id
+        JOIN inventory_items ii ON ii.id = fie.inventory_item_id
+        WHERE fce.admin_id = $1 AND ${fdc}
+        GROUP BY ii.id, ii.name, ii.unit
+        ORDER BY quantity DESC
+      `, params),
+    ]);
 
-    // 3. Item breakdown (Top feed items consumed)
-    const breakdownQuery = `
-      SELECT
-        ii.name as item_name,
-        COALESCE(SUM(fie.morning_quantity + fie.evening_quantity), 0) as quantity,
-        ii.unit
-      FROM feed_item_entries fie
-      JOIN feed_consumption_entries fce ON fce.id = fie.feed_entry_id
-      JOIN inventory_items ii ON ii.id = fie.inventory_item_id
-      WHERE fce.admin_id = $1 AND fce.${dateCondition.replace("entry_date", "entry_date")}
-      GROUP BY ii.id, ii.name, ii.unit
-      ORDER BY quantity DESC
-    `;
-    const breakdownResult = await client.query(breakdownQuery, [adminId]);
+    const s     = summaryRes.rows[0];
+    const dynTotal = parseFloat(dynamicTotalRes.rows[0].total_dynamic_feed) || 0;
+    const staticTotal = parseFloat(s.total_static_feed) || 0;
+    const totalFeed   = staticTotal + dynTotal;
+    const totalEntries = parseInt(s.total_entries) || 0;
+    const avgDaily = totalEntries > 0 ? totalFeed / totalEntries : 0;
+
+    // Merge dynamic qty into daily trend
+    const dynByDate = {};
+    dynamicTrendRes.rows.forEach(r => { dynByDate[r.date] = parseFloat(r.dynamic_qty) || 0; });
+    const dailyData = trendRes.rows.map(r => ({
+      date:       r.date,
+      static_qty: parseFloat(r.static_qty) || 0,
+      dynamic_qty: dynByDate[r.date] || 0,
+      total_qty:  (parseFloat(r.static_qty) || 0) + (dynByDate[r.date] || 0),
+    }));
+
+    // Build type breakdown from summary (filter out zeros)
+    const typeBreakdown = [
+      { type: 'Dry Grass',   qty: parseFloat(s.dry_grass)   || 0 },
+      { type: 'Green Grass', qty: parseFloat(s.green_grass) || 0 },
+      { type: 'Maize',       qty: parseFloat(s.maize)       || 0 },
+      { type: 'Protein',     qty: parseFloat(s.protein)     || 0 },
+      { type: 'Mineral',     qty: parseFloat(s.mineral)     || 0 },
+      { type: 'Rice Meal',   qty: parseFloat(s.rm)          || 0 },
+      { type: 'Oil Cakes',   qty: parseFloat(s.oil_cakes)   || 0 },
+      { type: 'Salts',       qty: parseFloat(s.salts)       || 0 },
+      { type: 'Supplements', qty: parseFloat(s.supplements) || 0 },
+    ].filter(t => t.qty > 0).sort((a, b) => b.qty - a.qty);
 
     res.json({
-      summary,
-      daily_data: dailyData,
-      breakdown: breakdownResult.rows
+      summary: {
+        total_feed:        totalFeed,
+        total_static_feed: staticTotal,
+        total_dynamic_feed: dynTotal,
+        total_entries:     totalEntries,
+        total_cows_fed:    parseInt(s.total_cows_fed) || 0,
+        avg_daily_kg:      parseFloat(avgDaily.toFixed(2)),
+      },
+      daily_data:     dailyData,
+      type_breakdown: typeBreakdown,
+      item_breakdown: itemBreakdownRes.rows,
     });
 
   } catch (err) {
     console.error("Feed Report API Error:", err);
     res.status(500).json({ error: "Failed to generate feed report" });
-  }
-  finally {
+  } finally {
     if (client) client.release();
   }
 });
@@ -9524,7 +10152,7 @@ app.delete("/api/calves/:id", verifyToken, async (req, res) => {
       );
       // ── Auto-finance: animal sale income ──
       if (price && parseFloat(price) > 0) {
-        const cowInfo = await client.query(`SELECT tag_number FROM cows WHERE id=$1`, [cow_id]);
+        const cowInfo = await client.query(`SELECT tag_number FROM cows WHERE id=$1 AND admin_id=$2`, [cow_id, adminId]);
         const tag = cowInfo.rows[0]?.tag_number || cow_id;
         await autoFinance(client, adminId, 'income', 'cull_cow', price,
           'herd_sell', evR.rows[0].id,
@@ -9551,25 +10179,31 @@ app.delete("/api/calves/:id", verifyToken, async (req, res) => {
       const { cow_id, bcs_score, lameness_score, hygiene_score, score_date, scorer_name, notes } = req.body;
       if (!cow_id || bcs_score == null) return res.status(400).json({ success: false, message: 'cow_id and bcs_score required' });
 
+      // Look up cow tag_number from cow UUID
+      const cowRow = await client.query(`SELECT tag_number FROM cows WHERE id = $1 AND admin_id = $2`, [cow_id, adminId]);
+      const cow_tag = cowRow.rows[0]?.tag_number || cow_id;
+
       await client.query('BEGIN');
       const r = await client.query(
-        `INSERT INTO bcs_records (admin_id, cow_id, score_date, bcs_score, lameness_score, hygiene_score, scorer_name, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-        [adminId, cow_id, score_date || new Date(), bcs_score, lameness_score||null, hygiene_score||null, scorer_name||null, notes||null]
+        `INSERT INTO bcs_records (admin_id, cow_tag, assessment_date, bcs_score, assessed_by, stage, notes)
+         VALUES ($1,$2,$3,$4,$5,'general',$6) RETURNING *`,
+        [adminId, cow_tag, score_date || new Date(), bcs_score, scorer_name||null, notes||null]
       );
       await client.query(
         `UPDATE cows SET current_bcs = $1, last_bcs_date = $2, updated_at = NOW() WHERE id = $3 AND admin_id = $4`,
         [bcs_score, score_date || new Date(), cow_id, adminId]
-      );
-      await client.query(
-        `INSERT INTO herd_events (admin_id, cow_id, event_type, event_date, payload)
-         VALUES ($1,$2,'bcs_scored',$3,$4)`,
-        [adminId, cow_id, score_date || new Date(), JSON.stringify({ bcs_score, lameness_score, hygiene_score })]
-      );
+      ).catch(() => {});
+      try {
+        await client.query(
+          `INSERT INTO herd_events (admin_id, cow_id, event_type, event_date, payload)
+           VALUES ($1,$2,'bcs_scored',$3,$4)`,
+          [adminId, cow_id, score_date || new Date(), JSON.stringify({ bcs_score, lameness_score, hygiene_score })]
+        );
+      } catch (_) {}
       await client.query('COMMIT');
       res.status(201).json({ success: true, data: r.rows[0] });
     } catch (err) {
-      await client.query('ROLLBACK');
+      try { await client.query('ROLLBACK'); } catch (_) {}
       res.status(500).json({ success: false, message: err.message });
     } finally {
       if (client) client.release();
@@ -9580,9 +10214,11 @@ app.delete("/api/calves/:id", verifyToken, async (req, res) => {
     let client;
     try {
       client = await getClientDb(req.schema_name);
+      const cowRow = await client.query(`SELECT tag_number FROM cows WHERE id = $1 AND admin_id = $2`, [req.params.cowId, req.admin_id]);
+      const cow_tag = cowRow.rows[0]?.tag_number || req.params.cowId;
       const r = await client.query(
-        `SELECT * FROM bcs_records WHERE cow_id = $1 AND admin_id = $2 ORDER BY score_date DESC`,
-        [req.params.cowId, req.admin_id]
+        `SELECT * FROM bcs_records WHERE cow_tag = $1 AND admin_id = $2 ORDER BY assessment_date DESC`,
+        [cow_tag, req.admin_id]
       );
       res.json({ success: true, data: r.rows });
     } catch (err) {
@@ -9709,7 +10345,7 @@ app.delete("/api/calves/:id", verifyToken, async (req, res) => {
       // Get current location for "from" fields
       let fromPaddock = null, fromShed = null, fromBlockId = null;
       if (cow_id) {
-        const c = await client.query(`SELECT current_paddock, current_shed, block_id FROM cows WHERE id = $1`, [cow_id]);
+        const c = await client.query(`SELECT current_paddock, current_shed, block_id FROM cows WHERE id = $1 AND admin_id = $2`, [cow_id, adminId]);
         if (c.rows.length > 0) { fromPaddock = c.rows[0].current_paddock; fromShed = c.rows[0].current_shed; fromBlockId = c.rows[0].block_id; }
       }
 
@@ -10584,7 +11220,7 @@ app.delete('/api/rations/:id', verifyToken, async (req, res) => {
   try {
     client = await getClientDb(req.schema_name);
     await client.query(
-      `UPDATE ration_recipes SET is_active=false WHERE id=$1 AND admin_id=$2`,
+      `UPDATE ration_recipes SET is_active=false, updated_at=NOW() WHERE id=$1 AND admin_id=$2`,
       [req.params.id, req.admin_id]
     );
     res.json({ success: true });
@@ -10787,6 +11423,44 @@ app.delete('/api/pasture-covers/:id', verifyToken, async (req, res) => {
 
 // ── 3. FEED INVENTORY (enhanced view of inventory_items typed as feed) ──
 
+// GET /api/feed/last?cowId=xxx — most recent full feed entry for a cow (for copy-yesterday)
+app.get('/api/feed/last', verifyToken, async (req, res) => {
+  const adminId = req.admin_id;
+  const { cowId } = req.query;
+  if (!cowId) return res.status(400).json({ error: 'cowId required' });
+  let client;
+  try {
+    client = await getClientDb(req.schema_name);
+    const r = await client.query(
+      `SELECT fce.*,
+        COALESCE(
+          json_agg(json_build_object(
+            'inventoryItemId', fie.inventory_item_id::text,
+            'morning', COALESCE(fie.morning_quantity,0),
+            'evening', COALESCE(fie.evening_quantity,0)
+          )) FILTER (WHERE fie.id IS NOT NULL),
+          '[]'::json
+        ) AS dynamic_feeds
+       FROM feed_consumption_entries fce
+       LEFT JOIN feed_item_entries fie ON fie.feed_entry_id = fce.id
+       WHERE (fce.cow_id = $1 OR (fce.same_feed_for_all = true AND fce.block_id IN (
+           SELECT block_id FROM cows WHERE id = $1 AND admin_id = $2)))
+         AND fce.admin_id = $2
+       GROUP BY fce.id
+       ORDER BY fce.entry_date DESC
+       LIMIT 1`,
+      [cowId, adminId]
+    );
+    if (r.rows.length === 0) return res.json(null);
+    res.json(r.rows[0]);
+  } catch (err) {
+    console.error('[feed/last]', err);
+    res.status(500).json({ error: 'Failed to fetch last feed entry' });
+  } finally {
+    if (client) client.release();
+  }
+});
+
 // GET /api/feed/inventory — inventory items with feed-relevant fields + stock status
 app.get('/api/feed/inventory', verifyToken, async (req, res) => {
   let client;
@@ -10807,8 +11481,8 @@ app.get('/api/feed/inventory', verifyToken, async (req, res) => {
             AND it.transaction_date >= CURRENT_DATE - INTERVAL '7 days'
         ), 0) AS used_last_7d
       FROM inventory_items ii
-      WHERE ii.admin_id = $1 AND ii.is_active = true
-      ORDER BY ii.item_name ASC`, [adminId]);
+      WHERE ii.admin_id = $1
+      ORDER BY ii.name ASC`, [adminId]);
     res.json({ success: true, data: r.rows });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -11616,7 +12290,7 @@ app.get('/api/compliance/audit-export', verifyToken, async (req, res) => {
 
     const [cows, treatments, vaccinations, movements, milkSummary, finance] = await Promise.all([
       client.query(
-        `SELECT tag_number, name, breed, block_name, status, created_at FROM cows
+        `SELECT tag_number, '' AS name, breed, '' AS block_name, status, created_at FROM cows
          WHERE admin_id = $1 ORDER BY tag_number`, [req.admin_id]
       ),
       client.query(
@@ -11869,11 +12543,11 @@ app.get('/api/calving-records', verifyToken, async (req, res) => {
 app.post('/api/calving-records', verifyToken, async (req, res) => {
   try {
     const db = await getClientDb(req.schema_name);
-    const { cow_tag, calving_date, calf_tag, calf_sex, birth_weight_kg, calving_ease, calf_alive, colostrum_given, complications, notes } = req.body;
+    const { cow_tag, calving_date, calf_tag, calf_sex, birth_weight_kg, calving_ease, calf_alive, colostrum_given, complications, recorded_by, notes } = req.body;
     const { rows } = await db.query(
-      `INSERT INTO calving_records (admin_id, cow_tag, calving_date, calf_tag, calf_sex, birth_weight_kg, calving_ease, calf_alive, colostrum_given, complications, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
-      [req.admin_id, cow_tag, calving_date, calf_tag||null, calf_sex||'unknown', birth_weight_kg||null, calving_ease||'normal', calf_alive !== false, colostrum_given !== false, complications||null, notes||null]
+      `INSERT INTO calving_records (admin_id, cow_tag, calving_date, calf_tag, calf_sex, birth_weight_kg, calving_ease, calf_alive, colostrum_given, complications, recorded_by, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      [req.admin_id, cow_tag, calving_date, calf_tag||null, calf_sex||'unknown', birth_weight_kg||null, calving_ease||'normal', calf_alive !== false, colostrum_given !== false, complications||null, recorded_by||null, notes||null]
     );
     // 1. Auto-remove cow from dry_cow_log
     try {
@@ -11921,37 +12595,269 @@ app.delete('/api/calving-records/:id', verifyToken, async (req, res) => {
 
 // ─── BODY CONDITION SCORING ───────────────────────────────────────────────────
 app.get('/api/bcs-records', verifyToken, async (req, res) => {
+  let client;
   try {
-    const db = await getClientDb(req.schema_name);
+    client = await getClientDb(req.schema_name);
     const { cow_tag } = req.query;
     let q = 'SELECT * FROM bcs_records WHERE admin_id=$1';
     const params = [req.admin_id];
     if (cow_tag) { params.push(`%${cow_tag}%`); q += ` AND LOWER(cow_tag) LIKE LOWER($${params.length})`; }
     q += ' ORDER BY assessment_date DESC, created_at DESC';
-    const { rows } = await db.query(q, params);
+    const { rows } = await client.query(q, params);
     res.json({ success: true, data: rows });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) {
+    console.error('[bcs-records GET]', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  } finally { if (client) client.release(); }
 });
 
 app.post('/api/bcs-records', verifyToken, async (req, res) => {
+  let client;
   try {
-    const db = await getClientDb(req.schema_name);
-    const { cow_tag, assessment_date, bcs_score, assessed_by, stage, notes } = req.body;
-    const { rows } = await db.query(
-      `INSERT INTO bcs_records (admin_id, cow_tag, assessment_date, bcs_score, assessed_by, stage, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [req.admin_id, cow_tag, assessment_date, parseFloat(bcs_score), assessed_by||null, stage||'general', notes||null]
+    client = await getClientDb(req.schema_name);
+    const { cow_tag, assessment_date, bcs_score, assessed_by, assign_to, stage, notes } = req.body;
+    const { rows } = await client.query(
+      `INSERT INTO bcs_records (admin_id, cow_tag, assessment_date, bcs_score, assessed_by, assign_to, stage, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [req.admin_id, cow_tag, assessment_date, parseFloat(bcs_score), assessed_by||null, assign_to||null, stage||'general', notes||null]
     );
+    // Update cow's current_bcs if the column exists
+    await client.query(
+      `UPDATE cows SET current_bcs=$1, last_bcs_date=$2, updated_at=NOW() WHERE tag_number=$3 AND admin_id=$4`,
+      [parseFloat(bcs_score), assessment_date, cow_tag, req.admin_id]
+    ).catch(() => {});
     res.json({ success: true, data: rows[0] });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) {
+    console.error('[bcs-records POST]', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  } finally { if (client) client.release(); }
 });
 
 app.delete('/api/bcs-records/:id', verifyToken, async (req, res) => {
+  let client;
   try {
-    const db = await getClientDb(req.schema_name);
-    await db.query(`DELETE FROM bcs_records WHERE id=$1 AND admin_id=$2`, [req.params.id, req.admin_id]);
+    client = await getClientDb(req.schema_name);
+    await client.query(`DELETE FROM bcs_records WHERE id=$1 AND admin_id=$2`, [req.params.id, req.admin_id]);
     res.json({ success: true });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) {
+    console.error('[bcs-records DELETE]', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  } finally { if (client) client.release(); }
+});
+
+// ─── BCS ALL-COWS STATUS (recorded + auto-estimated) ─────────────────────────
+app.get('/api/bcs/herd-bcs', verifyToken, async (req, res) => {
+  let client;
+  try {
+    client = await getClientDb(req.schema_name);
+    const adminId = req.admin_id;
+
+    // Step 1: all active cows + their latest BCS record (if any) in one query
+    const { rows: cowRows } = await client.query(`
+      SELECT c.tag_number AS cow_tag, c.breed, c.status,
+             b.id          AS record_id,
+             b.bcs_score::float AS bcs_score,
+             b.assessment_date, b.stage,
+             b.assessed_by, b.assign_to, b.notes AS record_notes
+      FROM cows c
+      LEFT JOIN LATERAL (
+        SELECT id, bcs_score, assessment_date, stage, assessed_by, assign_to, notes
+        FROM bcs_records
+        WHERE cow_tag = c.tag_number AND admin_id = $1
+        ORDER BY assessment_date DESC, created_at DESC
+        LIMIT 1
+      ) b ON true
+      WHERE c.admin_id = $1
+        AND LOWER(COALESCE(c.status,'active')) NOT IN ('sold','deceased','culled')
+      ORDER BY (b.bcs_score IS NOT NULL) DESC, c.tag_number ASC
+    `, [adminId]);
+
+    if (cowRows.length === 0) return res.json({ success: true, data: [] });
+
+    // Step 2: batch-fetch calving + milk for cows that need estimates
+    const unrecorded = cowRows.filter(r => r.bcs_score == null).map(r => r.cow_tag);
+    let calvingMap = {}, milkMap = {};
+
+    if (unrecorded.length > 0) {
+      const { rows: calvRows } = await client.query(`
+        SELECT DISTINCT ON (cow_tag) cow_tag,
+               EXTRACT(EPOCH FROM (NOW() - calving_date::timestamptz))/86400 AS dim
+        FROM calving_records
+        WHERE cow_tag = ANY($1) AND admin_id = $2
+        ORDER BY cow_tag, calving_date DESC
+      `, [unrecorded, adminId]);
+      calvRows.forEach(r => { calvingMap[r.cow_tag] = r.dim != null ? Math.floor(parseFloat(r.dim)) : null; });
+
+      const { rows: milkRows } = await client.query(`
+        SELECT cow_tag,
+               ROUND(AVG(morning_milk + COALESCE(midday_milk,0) + evening_milk)::numeric,1) AS avg_yield
+        FROM milk_production_entries
+        WHERE cow_tag = ANY($1) AND admin_id = $2
+          AND entry_date >= CURRENT_DATE - INTERVAL '7 days'
+        GROUP BY cow_tag
+      `, [unrecorded, adminId]);
+      milkRows.forEach(r => { milkMap[r.cow_tag] = r.avg_yield != null ? parseFloat(r.avg_yield) : null; });
+    }
+
+    // Step 3: build final result
+    const result = cowRows.map(row => {
+      if (row.bcs_score != null) {
+        return {
+          cow_tag: row.cow_tag, breed: row.breed, status: row.status,
+          record_id: row.record_id, bcs_score: parseFloat(row.bcs_score),
+          assessment_date: row.assessment_date, stage: row.stage,
+          assessed_by: row.assessed_by, assign_to: row.assign_to,
+          notes: row.record_notes, is_estimated: false, confidence: 'actual',
+        };
+      }
+      const dim = calvingMap[row.cow_tag] ?? null;
+      const avgYield = milkMap[row.cow_tag] ?? null;
+      const est = _computeBcsEstimate(dim, avgYield, row.breed);
+      return {
+        cow_tag: row.cow_tag, breed: row.breed, status: row.status,
+        record_id: null, bcs_score: est.bcs, assessment_date: null,
+        stage: null, assessed_by: null, assign_to: null,
+        notes: est.reason, is_estimated: true,
+        confidence: est.confidence, reason: est.reason, dim, avg_yield_7d: avgYield,
+      };
+    });
+
+    res.json({ success: true, data: result });
+  } catch (err) {
+    console.error('[bcs/herd-bcs]', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  } finally { if (client) client.release(); }
+});
+
+// ─── BCS AUTO-ESTIMATE ────────────────────────────────────────────────────────
+function _bcsExpectedYield(dim, breed) {
+  const b = (breed || '').toLowerCase();
+  const peak = /jersey/.test(b) ? 18 : /hf|holstein|friesian/.test(b) ? 30 : 22;
+  if (dim <= 0)   return peak * 0.5;
+  if (dim <= 60)  return peak * (0.5 + dim * (0.5 / 60));
+  if (dim <= 150) return peak * (1.0 - (dim - 60) * (0.15 / 90));
+  if (dim <= 305) return peak * (0.85 - (dim - 150) * (0.25 / 155));
+  return peak * 0.5;
+}
+
+function _computeBcsEstimate(dim, avgYield, breed) {
+  let base, stage;
+  if (dim === null || dim === undefined)  { base = 3.0; stage = 'no calving record'; }
+  else if (dim <= 0)   { base = 3.25; stage = 'pre-fresh'; }
+  else if (dim <= 14)  { base = 3.0;  stage = 'fresh cow (0–14 DIM)'; }
+  else if (dim <= 45)  { base = 3.0 - (dim - 14) * (0.5 / 31); stage = 'early lactation'; }
+  else if (dim <= 100) { base = 2.5;  stage = 'peak milk (45–100 DIM)'; }
+  else if (dim <= 200) { base = 2.5 + (dim - 100) * (0.5 / 100); stage = 'mid lactation'; }
+  else if (dim <= 305) { base = 3.0 + (dim - 200) * (0.5 / 105); stage = 'late lactation'; }
+  else                 { base = 3.5;  stage = 'dry / late'; }
+
+  let adj = 0, yieldNote = '', confidence = 'low';
+  if (avgYield != null && dim != null) {
+    const expected = _bcsExpectedYield(dim, breed);
+    const ratio = avgYield / expected;
+    if      (ratio < 0.70) { adj = -0.50; yieldNote = `, low yield (${avgYield.toFixed(1)}L, expected ~${expected.toFixed(1)}L)`; }
+    else if (ratio < 0.85) { adj = -0.25; yieldNote = `, below-avg yield (${avgYield.toFixed(1)}L)`; }
+    else if (ratio > 1.30) { adj =  0.25; yieldNote = `, above-avg yield (${avgYield.toFixed(1)}L)`; }
+    else                   {              yieldNote = ` (${avgYield.toFixed(1)}L/day avg)`; }
+    confidence = 'high';
+  } else if (dim != null) {
+    confidence = 'medium';
+  }
+
+  const bcs = Math.max(1.0, Math.min(5.0, Math.round((base + adj) * 4) / 4));
+  return { bcs, confidence, reason: `${dim != null ? dim + ' DIM — ' + stage : stage}${yieldNote}` };
+}
+
+app.get('/api/bcs/estimate', verifyToken, async (req, res) => {
+  let client;
+  try {
+    client = await getClientDb(req.schema_name);
+    const { cow_tag } = req.query;
+    if (!cow_tag) return res.status(400).json({ success: false, error: 'cow_tag required' });
+
+    const { rows: cowRows } = await client.query(
+      `SELECT breed FROM cows WHERE tag_number=$1 AND admin_id=$2 LIMIT 1`,
+      [cow_tag, req.admin_id]
+    );
+    const breed = cowRows[0]?.breed || '';
+
+    const { rows: calvRows } = await client.query(
+      `SELECT calving_date FROM calving_records WHERE cow_tag=$1 AND admin_id=$2 ORDER BY calving_date DESC LIMIT 1`,
+      [cow_tag, req.admin_id]
+    );
+    let dim = null;
+    if (calvRows.length > 0) {
+      dim = Math.floor((Date.now() - new Date(calvRows[0].calving_date).getTime()) / 86400000);
+    }
+
+    const { rows: milkRows } = await client.query(
+      `SELECT ROUND(AVG(morning_milk + COALESCE(midday_milk,0) + evening_milk)::numeric, 1) AS avg_yield,
+              COUNT(*) AS day_count
+       FROM milk_production_entries
+       WHERE cow_tag=$1 AND admin_id=$2 AND entry_date >= CURRENT_DATE - INTERVAL '7 days'`,
+      [cow_tag, req.admin_id]
+    );
+    const avgYield = milkRows[0]?.avg_yield != null ? parseFloat(milkRows[0].avg_yield) : null;
+    const dayCount = parseInt(milkRows[0]?.day_count) || 0;
+
+    const result = _computeBcsEstimate(dim, avgYield, breed);
+    res.json({ success: true, data: { ...result, dim, avg_yield: avgYield, milk_days_used: dayCount, breed } });
+  } catch (err) {
+    console.error('[bcs/estimate]', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  } finally { if (client) client.release(); }
+});
+
+// ─── BCS BULK ESTIMATE (batch queries — no per-cow loop) ─────────────────────
+app.get('/api/bcs/estimate-all', verifyToken, async (req, res) => {
+  let client;
+  try {
+    client = await getClientDb(req.schema_name);
+    const adminId = req.admin_id;
+
+    const { rows: cowRows } = await client.query(
+      `SELECT tag_number, breed FROM cows WHERE admin_id=$1 ORDER BY tag_number`,
+      [adminId]
+    );
+    if (cowRows.length === 0) return res.json({ success: true, data: [], total: 0 });
+
+    const tags = cowRows.map(r => r.tag_number);
+
+    const { rows: calvRows } = await client.query(`
+      SELECT DISTINCT ON (cow_tag) cow_tag,
+             EXTRACT(EPOCH FROM (NOW() - calving_date::timestamptz))/86400 AS dim
+      FROM calving_records
+      WHERE cow_tag = ANY($1) AND admin_id = $2
+      ORDER BY cow_tag, calving_date DESC
+    `, [tags, adminId]);
+    const calvMap = {};
+    calvRows.forEach(r => { calvMap[r.cow_tag] = r.dim != null ? Math.floor(parseFloat(r.dim)) : null; });
+
+    const { rows: milkRows } = await client.query(`
+      SELECT cow_tag,
+             ROUND(AVG(morning_milk + COALESCE(midday_milk,0) + evening_milk)::numeric, 1) AS avg_yield,
+             COUNT(*) AS day_count
+      FROM milk_production_entries
+      WHERE cow_tag = ANY($1) AND admin_id = $2
+        AND entry_date >= CURRENT_DATE - INTERVAL '7 days'
+      GROUP BY cow_tag
+    `, [tags, adminId]);
+    const milkMap = {};
+    milkRows.forEach(r => { milkMap[r.cow_tag] = { avg: r.avg_yield != null ? parseFloat(r.avg_yield) : null, days: parseInt(r.day_count) || 0 }; });
+
+    const estimates = cowRows.map(cow => {
+      const dim = calvMap[cow.tag_number] ?? null;
+      const mData = milkMap[cow.tag_number];
+      const avgYield = mData?.avg ?? null;
+      const result = _computeBcsEstimate(dim, avgYield, cow.breed || '');
+      return { cow_tag: cow.tag_number, ...result, dim, avg_yield: avgYield, milk_days_used: mData?.days ?? 0, breed: cow.breed || '' };
+    });
+
+    res.json({ success: true, data: estimates, total: cowRows.length });
+  } catch (err) {
+    console.error('[bcs/estimate-all]', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  } finally { if (client) client.release(); }
 });
 
 // ─── MASTITIS RECORDS ─────────────────────────────────────────────────────────
@@ -12004,6 +12910,99 @@ app.delete('/api/mastitis/:id', verifyToken, async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, error: err.message }); }
 });
 
+// ─── MASTITIS AUTO-ESTIMATE ───────────────────────────────────────────────────
+app.get('/api/mastitis/estimate', verifyToken, async (req, res) => {
+  try {
+    const db = await getClientDb(req.schema_name);
+    const { cow_tag } = req.query;
+    if (!cow_tag) return res.status(400).json({ success: false, error: 'cow_tag required' });
+
+    // Latest SCC record
+    const { rows: sccRows } = await db.query(
+      `SELECT scc_value FROM cow_scc_records WHERE cow_tag=$1 AND admin_id=$2 ORDER BY test_date DESC LIMIT 1`,
+      [cow_tag, req.admin_id]
+    );
+    const lastScc = sccRows.length > 0 ? parseInt(sccRows[0].scc_value) : null;
+
+    // 7-day vs prior 7-day milk yield drop
+    const { rows: milkRows } = await db.query(
+      `SELECT
+         ROUND(AVG(morning_milk + COALESCE(midday_milk,0) + evening_milk) FILTER (WHERE entry_date >= CURRENT_DATE - INTERVAL '7 days')::numeric,1) AS recent_avg,
+         ROUND(AVG(morning_milk + COALESCE(midday_milk,0) + evening_milk) FILTER (WHERE entry_date BETWEEN CURRENT_DATE - INTERVAL '14 days' AND CURRENT_DATE - INTERVAL '8 days')::numeric,1) AS prior_avg
+       FROM milk_production_entries WHERE cow_tag=$1 AND admin_id=$2
+       AND entry_date >= CURRENT_DATE - INTERVAL '14 days'`,
+      [cow_tag, req.admin_id]
+    );
+    const recentAvg = milkRows[0]?.recent_avg != null ? parseFloat(milkRows[0].recent_avg) : null;
+    const priorAvg  = milkRows[0]?.prior_avg  != null ? parseFloat(milkRows[0].prior_avg)  : null;
+    const yieldDropPct = (recentAvg != null && priorAvg != null && priorAvg > 0)
+      ? Math.round(((priorAvg - recentAvg) / priorAvg) * 100) : null;
+
+    // DIM from latest calving
+    const { rows: calvRows } = await db.query(
+      `SELECT calving_date FROM calving_records WHERE cow_tag=$1 AND admin_id=$2 ORDER BY calving_date DESC LIMIT 1`,
+      [cow_tag, req.admin_id]
+    );
+    const dim = calvRows.length > 0
+      ? Math.floor((Date.now() - new Date(calvRows[0].calving_date).getTime()) / 86400000)
+      : null;
+
+    // Previous mastitis within 90 days
+    const { rows: prevRows } = await db.query(
+      `SELECT severity FROM mastitis_records WHERE cow_tag=$1 AND admin_id=$2
+       AND detection_date >= CURRENT_DATE - INTERVAL '90 days' ORDER BY detection_date DESC LIMIT 1`,
+      [cow_tag, req.admin_id]
+    );
+    const priorMastitis = prevRows.length > 0 ? prevRows[0].severity : null;
+
+    // ── Compute estimate ─────────────────────────────────────────────────────
+    let severity = 'mild', detection_method = 'visual', treatment_started = false;
+    const factors = [], warnings = [];
+
+    if (lastScc !== null) {
+      if      (lastScc >= 1000000) { severity = 'severe';      detection_method = 'SCC'; factors.push(`SCC ${(lastScc/1000).toFixed(0)}k — critical`); treatment_started = true; }
+      else if (lastScc >= 800000)  { severity = 'moderate';    detection_method = 'SCC'; factors.push(`SCC ${(lastScc/1000).toFixed(0)}k — high`); treatment_started = true; }
+      else if (lastScc >= 400000)  { severity = 'subclinical'; detection_method = 'SCC'; factors.push(`SCC ${(lastScc/1000).toFixed(0)}k — elevated`); }
+      else if (lastScc >= 200000)  { severity = 'mild';        detection_method = 'SCC'; factors.push(`SCC ${(lastScc/1000).toFixed(0)}k — borderline`); }
+    }
+
+    if (yieldDropPct !== null && yieldDropPct > 0) {
+      if (yieldDropPct >= 30) {
+        if (['mild','subclinical'].includes(severity)) severity = 'moderate';
+        if (detection_method === 'visual') detection_method = 'clinical_signs';
+        factors.push(`${yieldDropPct}% milk drop`); treatment_started = true;
+      } else if (yieldDropPct >= 15) {
+        factors.push(`${yieldDropPct}% milk drop`);
+        if (detection_method === 'visual') detection_method = 'clinical_signs';
+      }
+    }
+
+    if (dim !== null && dim <= 30) {
+      factors.push(`fresh cow (${dim} DIM)`);
+      warnings.push('Fresh cows are at highest mastitis risk — check all quarters');
+    }
+
+    if (priorMastitis) {
+      factors.push(`recurrence (prior ${priorMastitis})`);
+      warnings.push('Recurrent mastitis — consider culture & sensitivity test');
+      if (['mild','subclinical'].includes(severity)) severity = 'moderate';
+      treatment_started = true;
+    }
+
+    const confidence = lastScc !== null
+      ? (yieldDropPct !== null ? 'high' : 'medium')
+      : yieldDropPct !== null ? 'medium' : 'low';
+
+    const reason = factors.length > 0 ? factors.join(' · ') : 'No SCC or milk data — clinical observation needed';
+
+    res.json({ success: true, data: {
+      severity, detection_method, treatment_started,
+      confidence, reason, warnings,
+      last_scc: lastScc, yield_drop_pct: yieldDropPct, dim, prior_mastitis: priorMastitis,
+    }});
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
 // ─── INSEMINATION LOG ───────────────────────────────────────────────────────
 app.get('/api/insemination', verifyToken, async (req, res) => {
   try {
@@ -12022,11 +13021,11 @@ app.get('/api/insemination', verifyToken, async (req, res) => {
 app.post('/api/insemination', verifyToken, async (req, res) => {
   try {
     const db = await getClientDb(req.schema_name);
-    const { cow_tag, bull_id, semen_batch_id, insemination_date, method, technician_name, outcome, pregnancy_check_date, notes } = req.body;
+    const { cow_tag, bull_id, semen_batch_id, insemination_date, method, technician_name, outcome, pregnancy_check_date, notes, bull_ref } = req.body;
     const { rows } = await db.query(
-      `INSERT INTO insemination_log (admin_id, cow_tag, bull_id, semen_batch_id, insemination_date, method, technician_name, outcome, pregnancy_check_date, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-      [req.admin_id, cow_tag, bull_id||null, semen_batch_id||null, insemination_date, method||'ai', technician_name||null, outcome||'pending', pregnancy_check_date||null, notes||null]
+      `INSERT INTO insemination_log (admin_id, cow_tag, bull_id, semen_batch_id, insemination_date, method, technician_name, outcome, pregnancy_check_date, notes, bull_ref)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      [req.admin_id, cow_tag, bull_id||null, semen_batch_id||null, insemination_date, method||'ai', technician_name||null, outcome||'pending', pregnancy_check_date||null, notes||null, bull_ref||null]
     );
     if (semen_batch_id) {
       await db.query(`UPDATE semen_inventory SET straw_count = GREATEST(0, straw_count - 1) WHERE id=$1 AND admin_id=$2`, [semen_batch_id, req.admin_id]).catch(() => {});
@@ -12053,11 +13052,11 @@ app.post('/api/insemination', verifyToken, async (req, res) => {
 app.put('/api/insemination/:id', verifyToken, async (req, res) => {
   try {
     const db = await getClientDb(req.schema_name);
-    const { outcome, pregnancy_check_date, notes, technician_name } = req.body;
+    const { outcome, pregnancy_check_date, notes, technician_name, bull_ref } = req.body;
     const { rows } = await db.query(
-      `UPDATE insemination_log SET outcome=$1, pregnancy_check_date=$2, notes=$3, technician_name=$4, updated_at=NOW()
-       WHERE id=$5 AND admin_id=$6 RETURNING *`,
-      [outcome, pregnancy_check_date||null, notes||null, technician_name||null, req.params.id, req.admin_id]
+      `UPDATE insemination_log SET outcome=$1, pregnancy_check_date=$2, notes=$3, technician_name=$4, bull_ref=$5, updated_at=NOW()
+       WHERE id=$6 AND admin_id=$7 RETURNING *`,
+      [outcome, pregnancy_check_date||null, notes||null, technician_name||null, bull_ref||null, req.params.id, req.admin_id]
     );
     if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
     res.json({ success: true, data: rows[0] });
@@ -12090,11 +13089,11 @@ app.get('/api/herd/dry-cows', verifyToken, async (req, res) => {
 app.post('/api/herd/dry-cows', verifyToken, async (req, res) => {
   try {
     const db = await getClientDb(req.schema_name);
-    const { cow_tag, dry_off_date, expected_calving_date, notes } = req.body;
+    const { cow_tag, dry_off_date, expected_calving_date, recorded_by, notes } = req.body;
     const { rows } = await db.query(
-      `INSERT INTO dry_cow_log (admin_id, cow_tag, dry_off_date, expected_calving_date, notes)
-       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-      [req.admin_id, cow_tag, dry_off_date, expected_calving_date, notes||null]
+      `INSERT INTO dry_cow_log (admin_id, cow_tag, dry_off_date, expected_calving_date, recorded_by, notes)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [req.admin_id, cow_tag, dry_off_date, expected_calving_date, recorded_by||null, notes||null]
     );
     res.json({ success: true, data: rows[0] });
   } catch (err) { res.status(500).json({ success: false, error: err.message }); }
@@ -12123,19 +13122,109 @@ app.delete('/api/herd/dry-cows/:id', verifyToken, async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, error: err.message }); }
 });
 
+app.get('/api/herd/dry-cows/estimate', verifyToken, async (req, res) => {
+  try {
+    const db = await getClientDb(req.schema_name);
+    const cow_tag = req.query.cow_tag;
+    if (!cow_tag) return res.status(400).json({ error: 'cow_tag required' });
+
+    const today = new Date();
+    let expectedCalvingDate = null;
+    let dryOffDate = null;
+    let confidence = 'low';
+    let source = null;
+    let reason = null;
+
+    // 1. Try confirmed pregnancy scan first (most accurate)
+    const scanRows = await db.query(
+      `SELECT scan_date,
+              scan_date + MAKE_INTERVAL(days => GREATEST(0, 280 - gestation_weeks * 7)) AS expected_calving_date
+       FROM pregnancy_scans
+       WHERE admin_id=$1 AND cow_tag=$2 AND LOWER(result)='pregnant' AND gestation_weeks IS NOT NULL
+       ORDER BY scan_date DESC LIMIT 1`,
+      [req.admin_id, cow_tag]
+    );
+    if (scanRows.rows.length > 0) {
+      const scan = scanRows.rows[0];
+      if (scan.expected_calving_date) {
+        expectedCalvingDate = new Date(scan.expected_calving_date);
+        confidence = 'high';
+        source = 'pregnancy_scan';
+        reason = `From confirmed pregnancy scan on ${new Date(scan.scan_date).toLocaleDateString('en-GB', {day:'2-digit',month:'short',year:'numeric'})}`;
+      }
+    }
+
+    // 2. Fall back to last insemination + 280 days
+    if (!expectedCalvingDate) {
+      const insemRows = await db.query(
+        `SELECT insemination_date FROM insemination_log
+         WHERE admin_id=$1 AND cow_tag=$2
+         ORDER BY insemination_date DESC LIMIT 1`,
+        [req.admin_id, cow_tag]
+      );
+      if (insemRows.rows.length > 0) {
+        const insemDate = new Date(insemRows.rows[0].insemination_date);
+        expectedCalvingDate = new Date(insemDate.getTime() + 280 * 86400000);
+        confidence = 'medium';
+        source = 'insemination';
+        reason = `Estimated 280 days from last AI on ${insemDate.toLocaleDateString('en-GB', {day:'2-digit',month:'short',year:'numeric'})}`;
+      }
+    }
+
+    // 3. Fall back to calving history: last calving + ~365 days
+    if (!expectedCalvingDate) {
+      const calvRows = await db.query(
+        `SELECT calving_date FROM calving_records
+         WHERE admin_id=$1 AND cow_tag=$2
+         ORDER BY calving_date DESC LIMIT 1`,
+        [req.admin_id, cow_tag]
+      );
+      if (calvRows.rows.length > 0) {
+        const lastCalving = new Date(calvRows.rows[0].calving_date);
+        expectedCalvingDate = new Date(lastCalving.getTime() + 365 * 86400000);
+        confidence = 'low';
+        source = 'calving_history';
+        reason = `Estimated 365 days from last calving on ${lastCalving.toLocaleDateString('en-GB', {day:'2-digit',month:'short',year:'numeric'})}`;
+      }
+    }
+
+    if (!expectedCalvingDate) {
+      return res.json({
+        dry_off_date: null, expected_calving_date: null,
+        confidence: 'none', reason: 'No insemination, pregnancy scan, or calving data found for this cow.'
+      });
+    }
+
+    // Dry-off = expected calving - 60 days (standard dry period)
+    dryOffDate = new Date(expectedCalvingDate.getTime() - 60 * 86400000);
+
+    // If estimated dry-off is in the past, set to today
+    if (dryOffDate < today) {
+      dryOffDate = today;
+      reason = (reason || '') + ' (dry-off adjusted to today as estimated date has passed)';
+    }
+
+    const fmt = d => d.toISOString().split('T')[0];
+    res.json({
+      dry_off_date: fmt(dryOffDate),
+      expected_calving_date: fmt(expectedCalvingDate),
+      confidence,
+      source,
+      reason
+    });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // ─── STAFF ATTENDANCE ────────────────────────────────────────────────────────
 app.get('/api/staff/attendance', verifyToken, async (req, res) => {
   try {
     const db = await getClientDb(req.schema_name);
     const targetDate = req.query.date || new Date().toISOString().split('T')[0];
-    const [staffRes, attRes] = await Promise.all([
-      db.query(`SELECT id, username AS name, role FROM staff_users WHERE admin_id=$1 AND is_active=true ORDER BY username`, [req.admin_id]),
-      db.query(`SELECT * FROM staff_attendance WHERE admin_id=$1 AND attendance_date=$2`, [req.admin_id, targetDate]),
-    ]);
-    const attMap = {};
-    attRes.rows.forEach(a => { attMap[a.staff_id] = a; });
-    const result = staffRes.rows.map(s => ({ ...s, attendance: attMap[s.id] || null }));
-    res.json({ success: true, data: result, date: targetDate });
+    const { rows } = await db.query(
+      `SELECT * FROM staff_attendance WHERE admin_id=$1 AND attendance_date=$2`,
+      [req.admin_id, targetDate]
+    );
+    res.json({ success: true, data: rows, date: targetDate });
   } catch (err) { res.status(500).json({ success: false, error: err.message }); }
 });
 
@@ -12222,11 +13311,11 @@ app.get('/api/cow-scc', verifyToken, async (req, res) => {
 app.post('/api/cow-scc', verifyToken, async (req, res) => {
   try {
     const db = await getClientDb(req.schema_name);
-    const { cow_tag, test_date, scc_value, notes } = req.body;
+    const { cow_tag, test_date, scc_value, recorded_by, notes } = req.body;
     const { rows } = await db.query(
-      `INSERT INTO cow_scc_records (admin_id, cow_tag, test_date, scc_value, notes)
-       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-      [req.admin_id, cow_tag, test_date, scc_value, notes||null]
+      `INSERT INTO cow_scc_records (admin_id, cow_tag, test_date, scc_value, recorded_by, notes)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [req.admin_id, cow_tag, test_date, scc_value, recorded_by||null, notes||null]
     );
     const sccAlert = parseInt(scc_value) >= 400000;
     // Return flag in response — Flutter will use it to suggest mastitis creation
@@ -12242,7 +13331,130 @@ app.delete('/api/cow-scc/:id', verifyToken, async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, error: err.message }); }
 });
 
+// ─── SCC AUTO-ESTIMATE ────────────────────────────────────────────────────────
+app.get('/api/scc/estimate', verifyToken, async (req, res) => {
+  try {
+    const db = await getClientDb(req.schema_name);
+    const { cow_tag } = req.query;
+    if (!cow_tag) return res.status(400).json({ success: false, error: 'cow_tag required' });
+
+    // 1. DIM from latest calving
+    const { rows: calvRows } = await db.query(
+      `SELECT calving_date FROM calving_records WHERE cow_tag=$1 AND admin_id=$2 ORDER BY calving_date DESC LIMIT 1`,
+      [cow_tag, req.admin_id]
+    );
+    let dim = null;
+    if (calvRows.length > 0) {
+      dim = Math.floor((Date.now() - new Date(calvRows[0].calving_date).getTime()) / 86400000);
+    }
+
+    // 2. Parity (number of calvings)
+    const { rows: parityRows } = await db.query(
+      `SELECT COUNT(*) AS parity FROM calving_records WHERE cow_tag=$1 AND admin_id=$2`,
+      [cow_tag, req.admin_id]
+    );
+    const parity = parseInt(parityRows[0]?.parity) || 0;
+
+    // 3. Active mastitis (within last 30 days)
+    const { rows: mastRows } = await db.query(
+      `SELECT severity FROM mastitis_records WHERE cow_tag=$1 AND admin_id=$2
+       AND detection_date >= CURRENT_DATE - INTERVAL '30 days'
+       AND (resolved_date IS NULL OR resolved_date >= CURRENT_DATE)
+       ORDER BY detection_date DESC LIMIT 1`,
+      [cow_tag, req.admin_id]
+    );
+    const activeMastitis = mastRows.length > 0 ? mastRows[0].severity : null;
+
+    // 4. Last known SCC
+    const { rows: lastSccRows } = await db.query(
+      `SELECT scc_value FROM cow_scc_records WHERE cow_tag=$1 AND admin_id=$2
+       ORDER BY test_date DESC LIMIT 1`,
+      [cow_tag, req.admin_id]
+    );
+    const lastScc = lastSccRows.length > 0 ? parseInt(lastSccRows[0].scc_value) : null;
+
+    // 5. Milk yield drop: compare 7-day avg vs prior 7-day avg
+    const { rows: milkRows } = await db.query(
+      `SELECT
+         ROUND(AVG(morning_milk + COALESCE(midday_milk,0) + evening_milk) FILTER (WHERE entry_date >= CURRENT_DATE - INTERVAL '7 days')::numeric, 1) AS recent_avg,
+         ROUND(AVG(morning_milk + COALESCE(midday_milk,0) + evening_milk) FILTER (WHERE entry_date BETWEEN CURRENT_DATE - INTERVAL '14 days' AND CURRENT_DATE - INTERVAL '8 days')::numeric, 1) AS prior_avg
+       FROM milk_production_entries WHERE cow_tag=$1 AND admin_id=$2
+         AND entry_date >= CURRENT_DATE - INTERVAL '14 days'`,
+      [cow_tag, req.admin_id]
+    );
+    const recentAvg = milkRows[0]?.recent_avg != null ? parseFloat(milkRows[0].recent_avg) : null;
+    const priorAvg  = milkRows[0]?.prior_avg  != null ? parseFloat(milkRows[0].prior_avg)  : null;
+    const yieldDropPct = (recentAvg != null && priorAvg != null && priorAvg > 0)
+      ? ((priorAvg - recentAvg) / priorAvg) * 100 : null;
+
+    // ── Compute estimate ─────────────────────────────────────────────────────
+    let base, stage;
+    if (dim === null)    { base = 200000; stage = 'no calving record'; }
+    else if (dim <= 14)  { base = 300000; stage = 'fresh cow (0–14 DIM)'; }
+    else if (dim <= 45)  { base = 200000; stage = 'early lactation'; }
+    else if (dim <= 100) { base = 150000; stage = 'peak milk'; }
+    else if (dim <= 200) { base = 180000; stage = 'mid lactation'; }
+    else if (dim <= 305) { base = 250000; stage = 'late lactation'; }
+    else                 { base = 220000; stage = 'late / dry'; }
+
+    const factors = [];
+    let adj = 0;
+
+    // Mastitis adjustment
+    if (activeMastitis === 'severe')   { adj += 500000; factors.push('active severe mastitis'); }
+    else if (activeMastitis === 'moderate') { adj += 300000; factors.push('active mastitis'); }
+    else if (activeMastitis === 'mild') { adj += 150000; factors.push('mild mastitis'); }
+
+    // Yield drop adjustment
+    if (yieldDropPct !== null && yieldDropPct > 20) {
+      const dropAdj = Math.round(yieldDropPct * 3000);
+      adj += dropAdj;
+      factors.push(`${Math.round(yieldDropPct)}% milk drop`);
+    }
+
+    // Last SCC trend
+    if (lastScc !== null && lastScc > 400000) { adj += 80000; factors.push(`prev SCC ${(lastScc/1000).toFixed(0)}k`); }
+    else if (lastScc !== null && lastScc < 100000) { adj -= 30000; factors.push('prior low SCC'); }
+
+    // Parity (older cows have higher SCC)
+    if (parity >= 4) { adj += 50000; factors.push(`high parity (${parity})`); }
+
+    const rawScc = Math.max(50000, base + adj);
+    // Round to nearest 10,000
+    const estimated_scc = Math.round(rawScc / 10000) * 10000;
+
+    const confidence = dim !== null && (activeMastitis !== null || recentAvg !== null) ? 'high'
+                     : dim !== null ? 'medium' : 'low';
+    const factorStr = factors.length > 0 ? ` · factors: ${factors.join(', ')}` : '';
+    const reason = `${dim !== null ? dim + ' DIM — ' + stage : stage}${factorStr}`;
+
+    res.json({ success: true, data: {
+      estimated_scc, confidence, reason,
+      dim, parity,
+      active_mastitis: activeMastitis,
+      last_scc: lastScc,
+      recent_avg_yield: recentAvg,
+      yield_drop_pct: yieldDropPct != null ? Math.round(yieldDropPct) : null,
+    }});
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
 // ─── EQUIPMENT ────────────────────────────────────────────────────────────────
+app.get('/api/equipment/overdue', verifyToken, async (req, res) => {
+  try {
+    const db = await getClientDb(req.schema_name);
+    const { rows } = await db.query(
+      `SELECT id, name, next_service_date,
+              (CURRENT_DATE - next_service_date) AS days_overdue
+       FROM equipment_items
+       WHERE admin_id=$1 AND next_service_date IS NOT NULL AND next_service_date <= CURRENT_DATE
+       ORDER BY next_service_date ASC`,
+      [req.admin_id]
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
 app.get('/api/equipment', verifyToken, async (req, res) => {
   try {
     const db = await getClientDb(req.schema_name);
@@ -12378,7 +13590,7 @@ app.get('/api/staff/payroll', verifyToken, async (req, res) => {
     const targetMonth = req.query.month || new Date().toISOString().slice(0, 7);
     const { rows } = await db.query(
       `SELECT p.*, s.role FROM payroll_records p
-       LEFT JOIN staff s ON s.id=p.staff_id
+       LEFT JOIN public.staff_users s ON s.id=p.staff_id
        WHERE p.admin_id=$1 AND p.pay_month=$2 ORDER BY p.staff_name`,
       [req.admin_id, targetMonth]
     );
@@ -12427,7 +13639,7 @@ app.get('/api/herd/tags', verifyToken, async (req, res) => {
   try {
     const db = await getClientDb(req.schema_name);
     const { rows } = await db.query(
-      `SELECT id, tag_number, COALESCE(name,'') as name, status, breed
+      `SELECT id, tag_number, '' as name, status, breed
        FROM cows
        WHERE admin_id=$1 AND is_active=true
        ORDER BY tag_number ASC`,
@@ -12441,7 +13653,7 @@ app.get('/api/staff/simple', verifyToken, async (req, res) => {
   try {
     const db = await getClientDb(req.schema_name);
     const { rows } = await db.query(
-      `SELECT id, name, role FROM staff WHERE admin_id=$1 AND is_active=true ORDER BY name`,
+      `SELECT id, username as name, role FROM public.staff_users WHERE admin_id=$1 AND is_active=true ORDER BY username`,
       [req.admin_id]
     );
     res.json({ success: true, data: rows });
@@ -12468,7 +13680,7 @@ app.post('/api/staff/payroll/generate', verifyToken, async (req, res) => {
     const { pay_month } = req.body;
     // 1. Get all active staff
     const { rows: staffList } = await db.query(
-      `SELECT id, name FROM staff WHERE admin_id=$1 AND is_active=true`,
+      `SELECT id, username as name FROM public.staff_users WHERE admin_id=$1 AND is_active=true`,
       [req.admin_id]
     );
     let generated = 0;
@@ -12516,6 +13728,819 @@ app.post('/api/staff/payroll/generate', verifyToken, async (req, res) => {
     res.json({ success: true, data: { generated, month: pay_month } });
   } catch (err) { res.status(500).json({ success: false, error: err.message }); }
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FINANCE REPORT
+// ─────────────────────────────────────────────────────────────────────────────
+app.get("/api/reports/finance", verifyToken, async (req, res) => {
+  const { filter = "month", startDate, endDate } = req.query;
+  const adminId = req.admin_id;
+  let client;
+  try {
+    client = await getClientDb(req.schema_name);
+    // admin_id is always $1 — extra date condition appended after
+    let extraCondition = "";
+    const params = [adminId];
+
+    if (filter === "day") {
+      extraCondition = "AND DATE(transaction_date) = CURRENT_DATE";
+    } else if (filter === "week") {
+      extraCondition = "AND transaction_date >= CURRENT_DATE - INTERVAL '7 days'";
+    } else if (filter === "year") {
+      extraCondition = "AND transaction_date >= DATE_TRUNC('year', CURRENT_DATE)";
+    } else if (filter === "custom" && startDate && endDate) {
+      extraCondition = "AND DATE(transaction_date) BETWEEN $2::date AND $3::date";
+      params.push(startDate, endDate);
+    } else {
+      extraCondition = "AND transaction_date >= DATE_TRUNC('month', CURRENT_DATE)";
+    }
+
+    const [summaryRes, categoryRes, dailyRes, txRes] = await Promise.all([
+      client.query(`
+        SELECT
+          COALESCE(SUM(CASE WHEN type='income'  THEN amount ELSE 0 END), 0) AS total_income,
+          COALESCE(SUM(CASE WHEN type='expense' THEN amount ELSE 0 END), 0) AS total_expense,
+          COALESCE(SUM(CASE WHEN type='income'  THEN amount ELSE -amount END), 0) AS net_profit
+        FROM finance_transactions
+        WHERE admin_id = $1 ${extraCondition}
+      `, params),
+      client.query(`
+        SELECT category, type,
+          COALESCE(SUM(amount), 0) AS total
+        FROM finance_transactions
+        WHERE admin_id = $1 ${extraCondition}
+        GROUP BY category, type
+        ORDER BY total DESC
+        LIMIT 10
+      `, params),
+      client.query(`
+        SELECT
+          DATE(transaction_date) AS date,
+          COALESCE(SUM(CASE WHEN type='income'  THEN amount ELSE 0 END), 0) AS income,
+          COALESCE(SUM(CASE WHEN type='expense' THEN amount ELSE 0 END), 0) AS expense
+        FROM finance_transactions
+        WHERE admin_id = $1 ${extraCondition}
+        GROUP BY DATE(transaction_date)
+        ORDER BY date ASC
+      `, params),
+      client.query(`
+        SELECT id, transaction_date, type, category, amount, description
+        FROM finance_transactions
+        WHERE admin_id = $1 ${extraCondition}
+        ORDER BY transaction_date DESC
+        LIMIT 50
+      `, params),
+    ]);
+
+    const s = summaryRes.rows[0];
+    const totalIncome  = parseFloat(s.total_income)  || 0;
+    const totalExpense = parseFloat(s.total_expense) || 0;
+    const netProfit    = parseFloat(s.net_profit)    || 0;
+    const profitMargin = totalIncome > 0 ? parseFloat((netProfit / totalIncome * 100).toFixed(1)) : 0;
+
+    res.json({
+      summary: { total_income: totalIncome, total_expense: totalExpense, net_profit: netProfit, profit_margin_pct: profitMargin },
+      category_breakdown: categoryRes.rows,
+      daily_data: dailyRes.rows,
+      data: txRes.rows,
+    });
+  } catch (err) {
+    console.error("Finance Report Error:", err);
+    res.status(500).json({ error: "Finance report failed" });
+  } finally {
+    if (client) client.release();
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// REPRODUCTION REPORT
+// ─────────────────────────────────────────────────────────────────────────────
+app.get("/api/reports/reproduction", verifyToken, async (req, res) => {
+  const { filter = "month", startDate, endDate } = req.query;
+  const adminId = req.admin_id;
+  let client;
+  try {
+    client = await getClientDb(req.schema_name);
+    // admin_id is always $1 — extra date condition appended after
+    let extraCondition = "";
+    const params = [adminId];
+
+    if (filter === "day") {
+      extraCondition = "AND DATE(event_date) = CURRENT_DATE";
+    } else if (filter === "week") {
+      extraCondition = "AND event_date >= CURRENT_DATE - INTERVAL '7 days'";
+    } else if (filter === "month") {
+      extraCondition = "AND event_date >= DATE_TRUNC('month', CURRENT_DATE)";
+    } else if (filter === "year") {
+      extraCondition = "AND event_date >= DATE_TRUNC('year', CURRENT_DATE)";
+    } else if (filter === "custom" && startDate && endDate) {
+      extraCondition = "AND DATE(event_date) BETWEEN $2::date AND $3::date";
+      params.push(startDate, endDate);
+    } else {
+      extraCondition = "AND event_date >= DATE_TRUNC('month', CURRENT_DATE)";
+    }
+
+    const [summaryRes, conceptionRes, daysOpenRes, monthlyRes, upcomingRes, eventsRes] = await Promise.all([
+      client.query(`
+        SELECT
+          COUNT(*) FILTER (WHERE record_type IN ('ai_service','natural_service')) AS total_services,
+          COUNT(*) FILTER (WHERE record_type = 'ai_service')                       AS total_ai,
+          COUNT(*) FILTER (WHERE record_type = 'calving')                          AS total_calvings,
+          COUNT(*) FILTER (WHERE record_type = 'heat')                             AS total_heats,
+          COUNT(*) FILTER (WHERE record_type = 'pregnancy_check' AND preg_result = 'positive') AS pregnancies_confirmed
+        FROM reproduction_records
+        WHERE admin_id = $1 ${extraCondition}
+      `, params),
+      client.query(`
+        SELECT
+          COUNT(*) FILTER (WHERE record_type = 'pregnancy_check' AND preg_result = 'positive') AS positive,
+          COUNT(*) FILTER (WHERE record_type = 'pregnancy_check') AS total_checks
+        FROM reproduction_records WHERE admin_id = $1 ${extraCondition}
+      `, params),
+      client.query(`
+        SELECT COALESCE(ROUND(AVG(CURRENT_DATE - delivery_date)), 0) AS avg_days_open
+        FROM cows
+        WHERE admin_id = $1 AND is_active = true AND pregnancy_confirmed = FALSE AND delivery_date IS NOT NULL
+      `, [adminId]),
+      client.query(`
+        SELECT
+          TO_CHAR(DATE_TRUNC('month', event_date), 'Mon YYYY') AS month,
+          DATE_TRUNC('month', event_date) AS month_date,
+          COUNT(*) FILTER (WHERE record_type IN ('ai_service','natural_service')) AS services,
+          COUNT(*) FILTER (WHERE record_type = 'calving')                          AS calvings,
+          COUNT(*) FILTER (WHERE record_type = 'heat')                             AS heats
+        FROM reproduction_records
+        WHERE admin_id = $1 AND event_date >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '5 months'
+        GROUP BY DATE_TRUNC('month', event_date)
+        ORDER BY month_date ASC
+      `, [adminId]),
+      client.query(`
+        SELECT tag_number AS cow_tag, expected_delivery_date,
+          (expected_delivery_date - CURRENT_DATE) AS days_remaining
+        FROM cows
+        WHERE admin_id = $1 AND is_active = true AND pregnancy_confirmed = TRUE
+          AND expected_delivery_date IS NOT NULL AND expected_delivery_date >= CURRENT_DATE
+        ORDER BY expected_delivery_date ASC LIMIT 10
+      `, [adminId]),
+      client.query(`
+        SELECT rr.id, rr.record_type, rr.event_date,
+          c.tag_number AS cow_tag,
+          rr.preg_result, rr.technician, rr.calving_ease,
+          rr.calf_sex, rr.calf_alive, rr.heat_intensity, rr.notes
+        FROM reproduction_records rr
+        LEFT JOIN cows c ON rr.cow_id = c.id
+        WHERE rr.admin_id = $1 ${extraCondition}
+        ORDER BY rr.event_date DESC LIMIT 50
+      `, params),
+    ]);
+
+    const s  = summaryRes.rows[0];
+    const c  = conceptionRes.rows[0];
+    const cr = c.total_checks > 0 ? parseFloat((c.positive / c.total_checks * 100).toFixed(1)) : 0;
+
+    res.json({
+      summary: {
+        total_services:        parseInt(s.total_services)       || 0,
+        total_ai:              parseInt(s.total_ai)             || 0,
+        total_calvings:        parseInt(s.total_calvings)       || 0,
+        total_heats:           parseInt(s.total_heats)          || 0,
+        pregnancies_confirmed: parseInt(s.pregnancies_confirmed)|| 0,
+        conception_rate:       cr,
+        avg_days_open:         parseInt(daysOpenRes.rows[0]?.avg_days_open) || 0,
+      },
+      monthly_events:   monthlyRes.rows,
+      upcoming_calvings: upcomingRes.rows,
+      data: eventsRes.rows,
+    });
+  } catch (err) {
+    console.error("Reproduction Report Error:", err);
+    res.status(500).json({ error: "Reproduction report failed" });
+  } finally {
+    if (client) client.release();
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// OCR — Extract cattle fields from uploaded PDF or image (free, no AI required)
+// npm install multer pdf-parse tesseract.js
+// ═══════════════════════════════════════════════════════════════════════════════
+
+let _multer, _pdfParse, _Tesseract;
+try { _multer    = require('multer');     } catch(e) { console.warn('[OCR] multer not installed'); }
+try { _pdfParse  = require('pdf-parse'); } catch(e) { console.warn('[OCR] pdf-parse not installed'); }
+try { _Tesseract = require('tesseract.js'); } catch(e) { console.warn('[OCR] tesseract.js not installed'); }
+
+// ── helpers ─────────────────────────────────────────────────────────────────
+
+function _ocrNormalizeDate(s) {
+  if (!s) return null;
+  const months = { jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12 };
+  // "12 Jan 2023" / "12-Jan-2023"
+  const wordM = s.match(/(\d{1,2})\s*[-\s]+([A-Za-z]{3,9})\s*[-\s]+(\d{4})/);
+  if (wordM) {
+    const m = months[wordM[2].toLowerCase().slice(0,3)];
+    if (m) return `${String(wordM[1]).padStart(2,'0')}/${String(m).padStart(2,'0')}/${wordM[3]}`;
+  }
+  // DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
+  const dmy = s.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+  if (dmy) {
+    const [,d,m,y] = dmy;
+    if (+d>=1 && +d<=31 && +m>=1 && +m<=12 && +y>=1950 && +y<=2035)
+      return `${d.padStart(2,'0')}/${m.padStart(2,'0')}/${y}`;
+  }
+  // YYYY/MM/DD
+  const ymd = s.match(/(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
+  if (ymd) {
+    const [,y,m,d] = ymd;
+    if (+d>=1 && +d<=31 && +m>=1 && +m<=12 && +y>=1950 && +y<=2035)
+      return `${d.padStart(2,'0')}/${m.padStart(2,'0')}/${y}`;
+  }
+  return null;
+}
+
+function _ocrExtractPhone(text) {
+  const m =
+    text.match(/(?:\+91|91)[\s\-]?([6-9]\d{9})/) ||
+    text.match(/(?:ph|phone|mob(?:ile)?|contact|cell)\s*[:\-#]?\s*(\+?91[\s\-]?)?([6-9]\d{9})/i) ||
+    text.match(/\b([6-9]\d{9})\b/);
+  if (!m) return null;
+  return (m[2] || m[1]).replace(/\D/g,'');
+}
+
+function _ocrExtractBreed(tl) {
+  const map = [
+    { name:'Holstein Friesian', keys:['holstein friesian','holstein','friesian','h.f.','hf breed','hf cross','h f'] },
+    { name:'Jersey',            keys:['jersey'] },
+    { name:'Brown Swiss',       keys:['brown swiss'] },
+    { name:'Guernsey',          keys:['guernsey'] },
+    { name:'Ayrshire',          keys:['ayrshire'] },
+    { name:'Sahiwal',           keys:['sahiwal'] },
+    { name:'Gir',               keys:['gir cow','gir breed','gyr','\bgir\b'] },
+    { name:'Red Sindhi',        keys:['red sindhi','sindhi'] },
+    { name:'Crossbred',         keys:['crossbred','cross bred','cross-bred','mixed breed','mixed'] },
+  ];
+  for (const b of map) {
+    for (const k of b.keys) {
+      if (new RegExp(k,'i').test(tl)) return b.name;
+    }
+  }
+  return null;
+}
+
+function _ocrExtractDate(text, ...labels) {
+  for (const label of labels) {
+    // separator allows parens/brackets between label and value e.g. "D.O.B) :" or "Date of Birth (D.O.B) :"
+    const re = new RegExp(
+      `(?:${label})[^A-Za-z0-9\\n]{0,12}([\\d]{1,2}[\\s\\-\\/\\.][\\w]{1,9}[\\s\\-\\/\\.][\\d]{2,4})`, 'i');
+    const m = text.match(re);
+    if (m && m[1]) { const d = _ocrNormalizeDate(m[1]); if (d) return d; }
+  }
+  return null;
+}
+
+function _ocrCowFields(text) {
+  const tl = text.toLowerCase();
+  const r  = {};
+
+  // TAG NUMBER — handles "Ear Tag No :", "Tag No :", "Tag :", "Ear Tag :"
+  for (const p of [
+    /(?:ear[\s\-]*tag(?:[\s\-]*no\.?)?|tag[\s\-]*(?:no\.?|number|#|id)|cattle[\s\-]*id|animal[\s\-]*id|id[\s\-]*no\.?)[^A-Za-z0-9\n]{0,8}([A-Z0-9][A-Z0-9\-\/]{2,19})/i,
+    /\bTAG\s*[:\-#]\s*([A-Z0-9][A-Z0-9\-\/]{2,19})\b/i,
+    /^[Tt]ag\s*[:\-]\s*([A-Z0-9][A-Z0-9\-\/]+)/m,
+  ]) {
+    const m = text.match(p);
+    if (m?.[1]?.length >= 3) { r.tag_number = m[1].trim().toUpperCase(); break; }
+  }
+
+  // SERIAL NUMBER
+  const sn = text.match(/(?:serial[\s\-]*(?:no\.?|number|#)|s\.?no\.?|reg(?:istration)?[\s\-]*(?:no\.?|number))\s*[:\-\s]+([A-Z0-9][A-Z0-9\-\/]{0,29})/i);
+  if (sn?.[1]) r.serial_number = sn[1].trim();
+
+  // BREED
+  r.breed = _ocrExtractBreed(tl);
+
+  // AGE
+  const ageY = text.match(/(?:age\s*[:\-]?\s*)(\d+)\s*(?:years?|yrs?)/i);
+  if (ageY) r.age = `${ageY[1]} years`;
+  else {
+    const ageM = text.match(/(?:age\s*[:\-]?\s*)(\d+)\s*months?/i);
+    if (ageM) r.age = `${ageM[1]} months`;
+  }
+
+  // BIRTH DATE
+  r.birth_date = _ocrExtractDate(text,
+    'd\\.?o\\.?b\\.?','date\\s*of\\s*birth','born\\s*(?:on)?','birth\\s*date','calved\\s*on','calving\\s*date');
+
+  // PURCHASE DATE — labeled first, then plain "Date:"
+  r.purchase_date = _ocrExtractDate(text,
+    'date\\s*of\\s*purchase','purchase\\s*date','invoice\\s*date','bill\\s*date','bought\\s*on');
+  if (!r.purchase_date) {
+    const pd = text.match(/\bdate\s*[:\-]\s*(\d{1,2}[\-\/\.]\d{1,2}[\-\/\.]\d{4})/i);
+    if (pd?.[1]) r.purchase_date = _ocrNormalizeDate(pd[1]);
+  }
+
+  // SELLER NAME
+  const sellerM = text.match(
+    /(?:seller|vendor|sold\s*by|purchased\s*from|owner|farmer|name\s*of\s*(?:seller|vendor)|transferor)\s*[:\-\s]+([A-Za-z][A-Za-z\s\.]{2,49})/i);
+  if (sellerM?.[1]) {
+    r.seller_name = sellerM[1].trim()
+      .split('\n')[0]
+      .replace(/\s*(address|phone|mob|contact|signature|date|place|village|invoice|purchase|mode|payment)\s*.*$/i,'').trim()
+      .replace(/\s+/g,' ').slice(0,60);
+  }
+
+  // SELLER CONTACT
+  r.seller_contact = _ocrExtractPhone(text);
+
+  // PURCHASE AREA
+  const areaM = text.match(
+    /(?:village|town|city|place|taluk|district|location|address|purchased?\s*from|bought\s*from)\s*[:\-\s]+([A-Za-z][A-Za-z\s\-\,\.]{2,79})/i);
+  if (areaM?.[1]) {
+    r.purchase_area = areaM[1].trim()
+      .split('\n')[0]
+      // strip known label keywords that get merged with no space (e.g. "IndiaAddress :")
+      .replace(/(?:address|phone|mob|contact|mode|payment|seller|invoice)\s*:.*$/i,'').trim()
+      // strip any remaining "Word :" pattern
+      .replace(/\s+[A-Za-z][A-Za-z\s]*\s*:\s*.*$/,'').trim()
+      .replace(/\s+/g,' ').slice(0,100);
+  }
+
+  // LACTATION COUNT
+  const lacM = text.match(/(?:lactation|parity|l\/c|no\.?\s*of\s*lactations?|calving\s*no\.?)\s*[:\-\s]+(\d{1,2})/i);
+  if (lacM?.[1]) r.lactation_count = lacM[1];
+
+  // STATUS inference
+  const statusMap = {
+    Lactating: ['lactating','milking','in milk','giving milk','milk yield','daily production'],
+    Pregnant:  ['pregnant','in-calf','gestation','gestating','confirmed pregnant'],
+    Dry:       ['dry cow','dry period','non-milking','not milking'],
+    Sick:      ['sick','ill','diseased','under treatment'],
+    Open:      ['open cow','not pregnant','open cattle'],
+  };
+  for (const [s,ks] of Object.entries(statusMap)) {
+    if (ks.some(k => tl.includes(k))) { r.status = s; break; }
+  }
+  // PREGNANCY MONTH (only when status=Pregnant)
+  if (r.status === 'Pregnant') {
+    const pmM = text.match(/(?:gestation|preg\.?\s*month|month\s*of\s*preg(?:nancy)?|pregnant\s*(?:for)?)\s*[:\-\s]+(\d)/i);
+    if (pmM) {
+      const pm = parseInt(pmM[1]);
+      if (pm >= 1 && pm <= 9) r.pregnancy_month = `${pm} Month${pm>1?'s':''}`;
+    }
+  }
+
+  // INSURANCE
+  r.insurance_purchase_date = _ocrExtractDate(text,
+    'policy\\s*date','insurance\\s*date','insured\\s*(?:from|date)','from\\s*date','policy\\s*from');
+  r.insurance_expiry_date = _ocrExtractDate(text,
+    'expiry\\s*date','valid\\s*(?:till|upto|until|to)','expires?\\s*on','policy\\s*(?:expiry|end)');
+
+  const cvM = text.match(/(?:sum\s*insured|covered?\s*value|claim\s*value|insurance\s*value|market\s*value)\s*[:\-\s₹Rs.]+(\d[\d,\.]+)/i);
+  if (cvM?.[1]) r.claim_value = cvM[1].replace(/,/g,'');
+
+  const pvM = text.match(/(?:annual\s*premium|premium\s*(?:amount|paid|:)|premium)\s*[:\-\s₹Rs.]+(\d[\d,\.]+)/i);
+  if (pvM?.[1]) r.premium_value = pvM[1].replace(/,/g,'');
+
+  // Remove nulls
+  return Object.fromEntries(Object.entries(r).filter(([,v]) => v != null && v !== ''));
+}
+
+function _ocrCalfFields(text) {
+  const tl = text.toLowerCase();
+  const r  = {};
+
+  // TAG NUMBER
+  for (const p of [
+    /(?:ear[\s\-]*tag|tag[\s\-]*(?:no\.?|number|#)|calf[\s\-]*id|id[\s\-]*no\.?)\s*[:\-\s#]+([A-Z0-9][A-Z0-9\-\/]{1,19})/i,
+    /\bTAG\s*[:\-#]\s*([A-Z0-9][A-Z0-9\-\/]{1,19})\b/i,
+  ]) {
+    const m = text.match(p);
+    if (m?.[1]?.length >= 2) { r.tag_number = m[1].trim().toUpperCase(); break; }
+  }
+
+  // SERIAL
+  const sn = text.match(/(?:serial[\s\-]*(?:no\.?|number)|s\.?no\.?)\s*[:\-\s]+([A-Z0-9][A-Z0-9\-\/]{0,29})/i);
+  if (sn?.[1]) r.serial_number = sn[1].trim();
+
+  // BREED
+  r.breed = _ocrExtractBreed(tl);
+
+  // GENDER
+  if (/\b(?:male|bull\s*calf|he[\s\-]calf)\b/i.test(text)) r.gender = 'Male';
+  else if (/\b(?:female|heifer[\s\-]?calf|heifer|she[\s\-]calf)\b/i.test(text)) r.gender = 'Female';
+
+  // BIRTH DATE
+  r.birth_date = _ocrExtractDate(text,
+    'd\\.?o\\.?b\\.?','date\\s*of\\s*birth','born\\s*(?:on)?','birth\\s*date');
+
+  // DAM TAG (mother)
+  const damM = text.match(
+    /(?:dam\s*(?:tag|no\.?|id)|mother\s*(?:tag|no\.?|id|cow)|cow\s*(?:tag|no\.?)|parent\s*(?:tag|cow))\s*[:\-\s]+([A-Z0-9][A-Z0-9\-\/]{1,19})/i);
+  if (damM?.[1]) r.dam_tag = damM[1].trim().toUpperCase();
+
+  return Object.fromEntries(Object.entries(r).filter(([,v]) => v != null && v !== ''));
+}
+
+// ── Vaccination batch label ────────────────────────────────────────────────
+function _ocrVaccinationLabel(text) {
+  const r = {};
+  const vn = text.match(/(?:vaccine\s*name|product\s*name|trade\s*name|brand\s*name|name\s*of\s*vaccine|vaccine)\s*[:\-\s]+([A-Za-z][^\n\r]{2,60})/i);
+  if (vn?.[1]) r.vaccine_name = vn[1].trim().replace(/\s{2,}/g,' ').substring(0,60);
+
+  const dis = text.match(/(?:disease|indicated\s*for|against|protects?\s*against|for\s*(?:control|prevention)\s*of|target\s*disease|disease\s*covered|diseases?\s*protected)\s*[:\-\s]+([A-Za-z][^\n\r]{2,80})/i);
+  if (dis?.[1]) r.disease = dis[1].trim().replace(/\s{2,}/g,' ').substring(0,80);
+
+  const mfr = text.match(/(?:manufactured\s*by|manufacturer|mfr\.?|producer|produced\s*by|made\s*by|marketed\s*by)\s*[:\-\s]+([A-Za-z][^\n\r]{2,60})/i);
+  if (mfr?.[1]) r.manufacturer = mfr[1].trim().replace(/\s{2,}/g,' ').substring(0,60);
+
+  const bn = text.match(/(?:batch\s*(?:no\.?|number|#)|lot\s*(?:no\.?|number|#|code)|b\.?\s*no\.?|b\/no\.?)\s*[:\-\s#]+([A-Z0-9][A-Z0-9\-\/]{1,29})/i);
+  if (bn?.[1]) r.batch_number = bn[1].trim();
+
+  const ds = text.match(/(?:dose|dosage|dose\s*(?:per\s*animal|per\s*head|volume)|single\s*dose|recommended\s*dose)\s*[:\-\s]+([0-9][^\n\r]{0,40})/i);
+  if (ds?.[1]) r.dosage = ds[1].trim().split(/\s{2,}/)[0].substring(0,40);
+
+  r.expiry_date = _ocrExtractDate(text,
+    'exp(?:iry)?(?:\\.\\s*date)?', 'use\\s*before', 'best\\s*before',
+    'valid\\s*(?:till|until|through|upto)', 'expiration\\s*date', 'exp\\.?\\s*dt\\.?');
+
+  return Object.fromEntries(Object.entries(r).filter(([,v]) => v));
+}
+
+// ── Milk collection slip / bulk tank report ────────────────────────────────
+function _ocrMilkSlip(text) {
+  const r = {};
+  r.date = _ocrExtractDate(text, 'date', 'dt\\.?', 'collection\\s*date', 'slip\\s*date');
+
+  const vol = text.match(/(?:qty|quantity|volume|milk|litres?|liters?|kg|kgs)\s*[:\-\s]+([0-9]+(?:\.[0-9]{1,3})?)/i);
+  if (vol?.[1]) r.volume_liters = vol[1];
+
+  const fat = text.match(/(?:fat|f\.?a\.?t\.?|fat\s*%?)\s*[:\-\s%]+([0-9]+(?:\.[0-9]{1,2})?)/i);
+  if (fat?.[1]) r.fat_pct = fat[1];
+
+  const snf = text.match(/(?:snf|s\.n\.f\.?|total\s*solids?|protein\s*%?)\s*[:\-\s%]+([0-9]+(?:\.[0-9]{1,2})?)/i);
+  if (snf?.[1]) r.snf_pct = snf[1];
+
+  const scc = text.match(/(?:scc|somatic\s*cell\s*count|cell\s*count)\s*[:\-\s]+([0-9]+(?:,[0-9]+)*)/i);
+  if (scc?.[1]) r.scc = scc[1].replace(/,/g,'');
+
+  const amt = text.match(/(?:amount|total|net\s*payment|payment|payable)\s*[:\-\s₹Rs.]+([0-9,]+(?:\.[0-9]{1,2})?)/i);
+  if (amt?.[1]) r.amount = amt[1].replace(/,/g,'');
+
+  const temp = text.match(/(?:temp(?:erature)?|°c|celsius)\s*[:\-\s]+([0-9]+(?:\.[0-9]{1,1})?)/i);
+  if (temp?.[1]) r.temperature_c = temp[1];
+
+  return Object.fromEntries(Object.entries(r).filter(([,v]) => v));
+}
+
+// ── AI / insemination slip ─────────────────────────────────────────────────
+function _ocrInsemination(text) {
+  const r = {};
+  for (const p of [
+    /(?:cow\s*tag|animal\s*tag|ear\s*tag|tag\s*(?:no\.?|number|#)|animal\s*id)\s*[:\-\s#]+([A-Z0-9][A-Z0-9\-\/]{1,19})/i,
+    /\bTAG\s*[:\-#]\s*([A-Z0-9][A-Z0-9\-\/]{1,19})\b/i,
+  ]) {
+    const m = text.match(p);
+    if (m?.[1]?.length >= 3) { r.cow_tag = m[1].trim().toUpperCase(); break; }
+  }
+
+  const bull = text.match(/(?:bull|sire|semen\s*(?:lot|batch|id|no\.?)|straw\s*(?:no\.?|id|code)|bull\s*(?:id|no\.?|code)|ai\s*no\.?)\s*[:\-\s#]+([A-Za-z0-9][A-Za-z0-9\-\/\s]{1,29})/i);
+  if (bull?.[1]) r.bull_semen = bull[1].trim().replace(/\s+/g,' ').split('\n')[0];
+
+  r.insemination_date = _ocrExtractDate(text,
+    'date', 'ai\\s*date', 'service\\s*date', 'date\\s*of\\s*(?:ai|service|insemination)', 'bred\\s*date');
+
+  const tech = text.match(/(?:technician|ai\s*tech(?:nician)?|inseminator|performed\s*by|done\s*by|service\s*by)\s*[:\-\s]+([A-Za-z][A-Za-z\s\.]{2,40})/i);
+  if (tech?.[1]) r.technician = tech[1].trim().split('\n')[0].trim();
+
+  return Object.fromEntries(Object.entries(r).filter(([,v]) => v));
+}
+
+// ── Animal movement certificate ────────────────────────────────────────────
+function _ocrMovement(text) {
+  const r = {};
+  for (const p of [
+    /(?:animal\s*tag|ear\s*tag|tag\s*(?:no\.?|number|#)|animal\s*id|livestock\s*id)\s*[:\-\s#]+([A-Z0-9][A-Z0-9\-\/]{1,19})/i,
+    /\bTAG\s*[:\-#]\s*([A-Z0-9][A-Z0-9\-\/]{1,19})\b/i,
+  ]) {
+    const m = text.match(p);
+    if (m?.[1]?.length >= 3) { r.animal_tag = m[1].trim().toUpperCase(); break; }
+  }
+
+  const from = text.match(/(?:^from|origin|dispatched\s*from|source\s*farm|consignor(?:\s*address)?|purchased?\s*from|moved?\s*from)\s*[:\-\s]+([A-Za-z][^\n\r]{2,60})/im);
+  if (from?.[1]) r.from_location = from[1].trim().replace(/\s{2,}/g,' ').substring(0,60);
+
+  const to = text.match(/(?:^to(?:\s*farm|\s*address)?|destination|dispatched\s*to|consignee(?:\s*address)?|delivered\s*to|moved?\s*to)\s*[:\-\s]+([A-Za-z][^\n\r]{2,60})/im);
+  if (to?.[1]) r.to_location = to[1].trim().replace(/\s{2,}/g,' ').substring(0,60);
+
+  r.movement_date = _ocrExtractDate(text,
+    'date', 'movement\\s*date', 'transfer\\s*date', 'dispatch\\s*date', 'transit\\s*date');
+
+  const party = text.match(/(?:buyer|seller|owner|consignee|consignor|party\s*name|purchaser)\s*(?:name)?\s*[:\-\s]+([A-Za-z][A-Za-z\s\.]{2,50})/i);
+  if (party?.[1]) r.counterparty_name = party[1].trim().split('\n')[0].trim();
+
+  const ref = text.match(/(?:form\s*no\.?|cert(?:ificate)?\s*no\.?|reference\s*(?:no\.?|#)|permit\s*no\.?|doc(?:ument)?\s*(?:no\.?|#)|reg\s*no\.?)\s*[:\-\s]+([A-Z0-9][A-Z0-9\-\/]{1,29})/i);
+  if (ref?.[1]) r.reference_number = ref[1].trim();
+
+  return Object.fromEntries(Object.entries(r).filter(([,v]) => v));
+}
+
+// ── Vet visit invoice / bill ──────────────────────────────────────────────
+function _ocrVetVisit(text) {
+  const r = {};
+
+  const vet = text.match(/(?:vet(?:erinarian)?(?:\s*name)?|doctor|dr\.?|veterinary\s*officer|v\.?o\.?|consultant|clinician)\s*[:\-\s]+([A-Za-z][^\n\r]{2,50})/i);
+  if (vet?.[1]) r.vet_name = vet[1].trim().split('\n')[0].trim().substring(0, 50);
+
+  const phone = text.match(/(?:(?:mob(?:ile)?|tel(?:ephone)?|ph(?:one)?|contact|cell|whatsapp)\s*[:\-\s]*)?(\+?(?:91[\s\-]?)?[6-9]\d{9}|\+?[1-9]\d{6,14})/i);
+  if (phone?.[1]) r.vet_phone = phone[1].replace(/\s/g,'').trim();
+
+  const datePatterns = [
+    /(?:date\s*of\s*visit|visit\s*date|invoice\s*date|bill\s*date|dated?)\s*[:\-\s]+(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/i,
+    /(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/,
+  ];
+  for (const p of datePatterns) {
+    const m = text.match(p);
+    if (m?.[1]) { r.visit_date = m[1].replace(/[.\-]/g, '/').trim(); break; }
+  }
+
+  const purpose = text.match(/(?:purpose|reason|chief\s*complaint|diagnosis|condition|ailment|visit\s*reason|presenting\s*complaint)\s*[:\-\s]+([A-Za-z][^\n\r]{3,100})/i);
+  if (purpose?.[1]) r.purpose = purpose[1].trim().replace(/\s{2,}/g, ' ').substring(0, 100);
+
+  const cost = text.match(/(?:total|amount|fees?|charges?|consultation|bill\s*amount|grand\s*total)\s*[:\-₹$€£\s]+([0-9,]+(?:\.[0-9]{1,2})?)/i);
+  if (cost?.[1]) r.cost = cost[1].replace(/,/g, '').trim();
+
+  const rx = text.match(/(?:rx|prescription|medicines?\s*prescribed|treatment|advised)\s*[:\-\s]*([A-Za-z][^\n\r]{5,200})/i);
+  if (rx?.[1]) r.prescription_text = rx[1].trim().replace(/\s{2,}/g, ' ').substring(0, 200);
+
+  const followUp = text.match(/(?:follow[\s\-]?up|next\s*visit|review\s*(?:date|on)?|revisit)\s*[:\-\s]+(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/i);
+  if (followUp?.[1]) r.follow_up_date = followUp[1].replace(/[.\-]/g, '/').trim();
+
+  return Object.fromEntries(Object.entries(r).filter(([,v]) => v));
+}
+
+// ── Vet prescription / treatment record ──────────────────────────────────
+function _ocrVetPrescription(text) {
+  const r = {};
+  const med = text.match(/(?:drug|medicine|medication|rx|prescription|tab(?:let)?|inj(?:ection)?|antibiotic|treatment)\s*[:\-\s]+([A-Za-z][^\n\r]{2,60})/i);
+  if (med?.[1]) r.medication_name = med[1].trim().replace(/\s{2,}/g,' ').substring(0,60);
+
+  const diag = text.match(/(?:diagnosis|condition|disease|ailment|complaint|chief\s*complaint|dx|assessment|problem)\s*[:\-\s]+([A-Za-z][^\n\r]{3,80})/i);
+  if (diag?.[1]) r.diagnosis = diag[1].trim().replace(/\s{2,}/g,' ').substring(0,80);
+
+  const vet = text.match(/(?:vet(?:erinarian)?(?:\s*name)?|doctor|dr\.?|veterinary\s*officer|v\.?o\.?)\s*[:\-\s]+([A-Za-z][^\n\r]{2,50})/i);
+  if (vet?.[1]) r.vet_name = vet[1].trim().split('\n')[0].trim().substring(0,50);
+
+  const batch = text.match(/(?:batch\s*(?:no\.?|#|number)|lot\s*(?:no\.?|#)|b\.?\s*no\.?|reg(?:\.|istration)?\s*no\.?)\s*[:\-\s]+([A-Z0-9][A-Z0-9\-\/]{1,20})/i);
+  if (batch?.[1]) r.batch_number = batch[1].trim();
+
+  const cost = text.match(/(?:total|amount|cost|charges?|fees?|bill)\s*[:\-₹$€£\s]+([0-9]+(?:\.[0-9]{1,2})?)/i);
+  if (cost?.[1]) r.cost = cost[1].trim();
+
+  const wd = text.match(/(?:withdrawal\s*(?:period|days?|time)|milk\s*withhold(?:ing)?|meat\s*withhold(?:ing)?)\s*[:\-\s]+([0-9]{1,3})/i);
+  if (wd?.[1]) r.withdrawal_days = wd[1].trim();
+
+  const dose = text.match(/(?:dose|dosage)\s*[:\-\s]+([0-9]+(?:\.[0-9]{1,2})?\s*(?:ml|mg|g|cc|IU))/i);
+  if (dose?.[1]) r.dosage = dose[1].trim();
+
+  const typeMap = {
+    'antibiotic': 'Antibiotic', 'anti-inflam': 'Anti-inflammatory', 'nsaid': 'Anti-inflammatory',
+    'dewormer': 'Dewormer', 'anthelmintic': 'Dewormer', 'vitamin': 'Vitamins',
+    'mineral': 'Minerals', 'electrolyte': 'Electrolytes', 'pain': 'Pain Relief',
+    'topical': 'Topical Ointment', 'vaccine': 'Vaccine', 'hormone': 'Hormone Therapy',
+    'antiparasitic': 'Antiparasitic', 'antifungal': 'Antifungal', 'probiotic': 'Probiotic',
+  };
+  for (const [k, v] of Object.entries(typeMap)) {
+    if (text.toLowerCase().includes(k)) { r.treatment_type = v; break; }
+  }
+
+  return Object.fromEntries(Object.entries(r).filter(([,v]) => v));
+}
+
+// ── Feed / medicine purchase bill ─────────────────────────────────────────
+function _ocrFeedBill(text) {
+  const r = {};
+  const item = text.match(/(?:item\s*(?:name)?|product\s*(?:name)?|description|particular|material|commodity)\s*[:\-\s]+([A-Za-z][^\n\r]{2,50})/i);
+  if (item?.[1]) r.item_name = item[1].trim().replace(/\s{2,}/g,' ').substring(0,50);
+
+  const qty = text.match(/(?:qty|quantity|bags?|weight|kgs?|kilograms?|units?|pieces?)\s*[:\-\s]+([0-9]+(?:\.[0-9]{1,3})?)/i);
+  if (qty?.[1]) r.quantity = qty[1];
+
+  const unitM = text.match(/\b([0-9]+(?:\.[0-9]+)?\s*(?:kg|bags?|litres?|liters?|units?|tons?|mt|doses?))\b/i);
+  if (unitM) {
+    const u = unitM[1].toLowerCase();
+    if (/bag/.test(u))  r.unit = 'bags';
+    else if (/kg|kilo|ton|mt/.test(u)) r.unit = 'kg';
+    else if (/litre|liter/.test(u)) r.unit = 'L';
+    else if (/dose/.test(u)) r.unit = 'doses';
+    else r.unit = 'units';
+  }
+
+  const rate = text.match(/(?:rate|unit\s*price|price\s*(?:per\s*)?(?:unit|bag|kg)|per\s*(?:bag|kg|unit)|unit\s*cost)\s*[:\-\s₹Rs.]+([0-9,]+(?:\.[0-9]{1,2})?)/i);
+  if (rate?.[1]) r.cost_per_unit = rate[1].replace(/,/g,'');
+
+  const total = text.match(/(?:total\s*(?:amount|cost)?|grand\s*total|bill\s*amount|net\s*amount|amount\s*(?:payable|due)?|invoice\s*total)\s*[:\-\s₹Rs.]+([0-9,]+(?:\.[0-9]{1,2})?)/i);
+  if (total?.[1]) r.total_amount = total[1].replace(/,/g,'');
+
+  r.purchase_date = _ocrExtractDate(text,
+    'date', 'bill\\s*date', 'invoice\\s*date', 'purchase\\s*date', 'order\\s*date');
+
+  return Object.fromEntries(Object.entries(r).filter(([,v]) => v));
+}
+
+// ── Finance receipt / invoice ─────────────────────────────────────────────
+function _ocrReceipt(text) {
+  const r = {};
+  const tl = text.toLowerCase();
+  const total = text.match(/(?:total\s*(?:amount|cost)?|grand\s*total|bill\s*amount|net\s*amount|amount\s*(?:payable|due)?|invoice\s*total)\s*[:\-\s₹Rs.]*([0-9,]+(?:\.[0-9]{1,2})?)/i);
+  if (total?.[1]) r.amount = total[1].replace(/,/g,'');
+  else {
+    const rs = text.match(/[₹Rs.]+\s*([0-9,]+(?:\.[0-9]{1,2})?)/);
+    if (rs?.[1]) r.amount = rs[1].replace(/,/g,'');
+  }
+  r.date = _ocrExtractDate(text, 'date', 'bill\\s*date', 'invoice\\s*date', 'purchase\\s*date', 'dt\\.?', 'transaction\\s*date');
+  const vendor = text.match(/(?:vendor|supplier|from|shop|store|sold\s*by|company|firm)\s*[:\-\s]+([A-Za-z][^\n\r]{2,50})/i);
+  if (vendor?.[1]) r.vendor = vendor[1].trim().replace(/\s{2,}/g,' ').substring(0,50);
+  if (/feed|fodder|silage|hay|bran|maize|soya|wheat|cattle\s*feed/.test(tl)) r.category = 'feed';
+  else if (/vet|medicine|drug|injection|antibiotic|vaccine|pharma/.test(tl)) r.category = 'vet_medicine';
+  else if (/fuel|diesel|petrol/.test(tl)) r.category = 'fuel';
+  else if (/labour|labor|wages|worker/.test(tl)) r.category = 'labour';
+  else if (/milk|dairy/.test(tl)) r.category = 'milk_sales';
+  const inv = text.match(/(?:invoice\s*(?:no\.?|number|#)|bill\s*no\.?|receipt\s*no\.?|ref\.?\s*no\.?)\s*[:\-\s#]+([A-Z0-9][A-Z0-9\-\/]{1,20})/i);
+  if (inv?.[1]) r.description = 'Invoice: ' + inv[1].trim();
+  return Object.fromEntries(Object.entries(r).filter(([,v]) => v));
+}
+
+// ── Mastitis CMT / SCC lab report ──────────────────────────────────────────
+function _ocrMastitis(text) {
+  const r = {};
+  const tl = text.toLowerCase();
+  r.detection_date = _ocrExtractDate(text, 'date', 'test\\s*date', 'sample\\s*date', 'collection\\s*date');
+  const scc = text.match(/(?:scc|somatic\s*cell\s*count)\s*[:\-\s]+([0-9,]+)/i);
+  if (scc?.[1]) {
+    const val = parseInt(scc[1].replace(/,/g,''));
+    r.scc_count = scc[1].replace(/,/g,'');
+    if (val >= 1000) r.severity = 'severe';
+    else if (val >= 400) r.severity = 'moderate';
+    else r.severity = 'subclinical';
+    r.detection_method = 'SCC';
+  }
+  if (/cmt|california\s*mastitis\s*test/.test(tl)) {
+    r.detection_method = 'CMT';
+    const grade = text.match(/(?:cmt\s*(?:result|grade|score)|grade|result)\s*[:\-\s]+([+]+|trace|negative|positive|\d)/i);
+    if (grade?.[1]) {
+      const g = grade[1];
+      if (/\+\+\+|3/.test(g)) r.severity = 'severe';
+      else if (/\+\+|2/.test(g)) r.severity = 'moderate';
+      else if (/\+|1|trace/i.test(g)) r.severity = 'subclinical';
+    }
+  }
+  const quarters = [];
+  if (/\blf\b|left\s*front/.test(tl)) quarters.push('LF');
+  if (/\blr\b|left\s*rear/.test(tl)) quarters.push('LR');
+  if (/\brf\b|right\s*front/.test(tl)) quarters.push('RF');
+  if (/\brr\b|right\s*rear/.test(tl)) quarters.push('RR');
+  if (quarters.length) r.quarters_affected = quarters.join(',');
+  for (const p of [
+    /(?:animal\s*tag|ear\s*tag|tag\s*(?:no\.?|number|#)|cow\s*id)\s*[:\-\s#]+([A-Z0-9][A-Z0-9\-\/]{1,19})/i,
+  ]) { const m = text.match(p); if (m?.[1]) { r.cow_tag = m[1].trim(); break; } }
+  return Object.fromEntries(Object.entries(r).filter(([,v]) => v));
+}
+
+// ── Pregnancy / ultrasound scan report ───────────────────────────────────────
+function _ocrPregnancyScan(text) {
+  const r = {};
+  const tl = text.toLowerCase();
+  r.scan_date = _ocrExtractDate(text, 'date', 'scan\\s*date', 'examination\\s*date', 'exam\\s*date', 'report\\s*date');
+  if (/pregnant|positive|gravid|foetus|fetus|gestation|conceptus/.test(tl)) r.result = 'pregnant';
+  else if (/open|not\s*pregnant|negative|empty|non[\s-]?pregnant/.test(tl)) r.result = 'open';
+  else if (/repeat|repeat\s*breed/.test(tl)) r.result = 'repeat';
+  if (/ultrasound|ultra\s*sound|usg|sonography/.test(tl)) r.method = 'ultrasound';
+  else if (/rectal\s*palp|palpation/.test(tl)) r.method = 'rectal';
+  else if (/blood\s*test|progesterone/.test(tl)) r.method = 'blood_test';
+  const gestW = text.match(/(?:gestation|pregnant\s*for)\s*[:\-\s]+([0-9]+)\s*(?:weeks?|wks?)/i);
+  if (gestW?.[1]) r.gestation_weeks = gestW[1];
+  else {
+    const gestD = text.match(/(?:gestation|days?\s*(?:pregnant|post\s*ai))\s*[:\-\s]+([0-9]+)\s*(?:days?|d)\b/i);
+    if (gestD?.[1]) r.gestation_weeks = String(Math.round(parseInt(gestD[1]) / 7));
+  }
+  const ct = text.match(/(?:animal\s*tag|ear\s*tag|tag\s*(?:no\.?|number|#)|cow\s*id)\s*[:\-\s#]+([A-Z0-9][A-Z0-9\-\/]{1,19})/i);
+  if (ct?.[1]) r.cow_tag = ct[1].trim();
+  return Object.fromEntries(Object.entries(r).filter(([,v]) => v));
+}
+
+// ── Semen delivery certificate ────────────────────────────────────────────
+function _ocrSemenCert(text) {
+  const r = {};
+  const tl = text.toLowerCase();
+  const batch = text.match(/(?:batch\s*(?:no\.?|number|#)|lot\s*(?:no\.?|number)|container\s*no\.?|canister\s*no\.?)\s*[:\-\s#]+([A-Z0-9][A-Z0-9\-\/]{1,20})/i);
+  if (batch?.[1]) r.batch_number = batch[1].trim();
+  const supplier = text.match(/(?:supplier|vendor|from|manufactured\s*by|produced\s*by|sold\s*by|company|firm)\s*[:\-\s]+([A-Za-z][^\n\r]{2,50})/i);
+  if (supplier?.[1]) r.supplier = supplier[1].trim().replace(/\s{2,}/g,' ').substring(0,50);
+  const straws = text.match(/(?:straw\s*(?:count|no\.?|qty|quantity)|number\s*of\s*straws?|straws?\s*delivered|straws?\s*[:\-\s]+)([0-9]+)/i);
+  if (straws?.[1]) r.straw_count = straws[1];
+  const cost = text.match(/(?:cost\s*(?:per\s*straw|\/\s*straw)|price\s*(?:per\s*straw|\/\s*straw)|rate\s*(?:per\s*straw)?|unit\s*price)\s*[:\-\s₹Rs.]+([0-9,]+(?:\.[0-9]{1,2})?)/i);
+  if (cost?.[1]) r.cost_per_straw = cost[1].replace(/,/g,'');
+  r.purchase_date = _ocrExtractDate(text, 'date', 'delivery\\s*date', 'purchase\\s*date', 'invoice\\s*date', 'dispatch\\s*date');
+  const bull = text.match(/(?:bull\s*(?:name|id)?|sire\s*(?:name)?|donor\s*(?:bull)?)\s*[:\-\s]+([A-Za-z][^\n\r]{2,40})/i);
+  if (bull?.[1]) r.bull_name = bull[1].trim().replace(/\s{2,}/g,' ').substring(0,40);
+  r.breed = _ocrExtractBreed(tl);
+  return Object.fromEntries(Object.entries(r).filter(([,v]) => v));
+}
+
+// ── endpoint ────────────────────────────────────────────────────────────────
+
+if (_multer) {
+  const _ocrUpload = _multer({
+    storage: _multer.memoryStorage(),
+    limits: { fileSize: 15 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const ok = ['image/jpeg','image/png','image/jpg','image/webp','application/pdf'];
+      ok.includes(file.mimetype) ? cb(null, true) : cb(new Error('Unsupported type. Use PDF, JPG, PNG, or WEBP.'));
+    },
+  });
+
+  app.post('/api/ocr/extract', verifyToken, _ocrUpload.single('file'), async (req, res) => {
+    const file = req.file;
+    if (!file) return res.status(400).json({ success: false, message: 'No file uploaded.' });
+
+    const type = (req.query.type || 'cow').toLowerCase();
+
+    try {
+      let rawText = '';
+      let method  = '';
+
+      // ── PDF path ──────────────────────────────────────────────────────────
+      if (file.mimetype === 'application/pdf') {
+        if (!_pdfParse) return res.status(503).json({ success: false, message: 'pdf-parse not installed on server.' });
+        let data;
+        try { data = await _pdfParse(file.buffer); } catch(e) { return res.status(422).json({ success: false, message: 'Could not read PDF: ' + e.message }); }
+        rawText = data.text || '';
+        method  = 'pdf-text';
+
+        // Scanned PDF detection (< 40 non-whitespace chars)
+        if (rawText.replace(/\s/g,'').length < 40) {
+          return res.status(422).json({
+            success: false,
+            message: 'This looks like a scanned/image PDF with no embedded text. Please take a clear photo of the document (JPG/PNG) and try again.',
+            hint: 'use_image',
+          });
+        }
+
+      // ── Image path ────────────────────────────────────────────────────────
+      } else {
+        if (!_Tesseract) return res.status(503).json({ success: false, message: 'tesseract.js not installed on server.' });
+        let _worker;
+        try {
+          // Worker API — compatible with tesseract.js v4 and v5
+          _worker = await _Tesseract.createWorker('eng');
+          const { data: { text, confidence } } = await _worker.recognize(file.buffer);
+          rawText = text || '';
+          method  = `tesseract-ocr (confidence: ${Math.round(confidence)}%)`;
+          if (confidence < 20) {
+            return res.status(422).json({ success: false, message: 'Image quality too low for OCR. Please use a clearer, well-lit photo.' });
+          }
+        } catch(e) {
+          return res.status(422).json({ success: false, message: 'OCR failed: ' + e.message });
+        } finally {
+          if (_worker) await _worker.terminate().catch(() => {});
+        }
+      }
+
+      // ── Field extraction ─────────────────────────────────────────────────
+      const _ocrExtractorsMap = {
+        cow:              _ocrCowFields,
+        calf:             _ocrCalfFields,
+        vaccination:      _ocrVaccinationLabel,
+        milk_slip:        _ocrMilkSlip,
+        insemination:     _ocrInsemination,
+        movement:         _ocrMovement,
+        feed_bill:        _ocrFeedBill,
+        vet_prescription: _ocrVetPrescription,
+        vet_visit:        _ocrVetVisit,
+        receipt:          _ocrReceipt,
+        mastitis:         _ocrMastitis,
+        pregnancy_scan:   _ocrPregnancyScan,
+        semen_cert:       _ocrSemenCert,
+      };
+      const fields = (_ocrExtractorsMap[type] || _ocrCowFields)(rawText);
+      const foundCount = Object.keys(fields).length;
+
+      return res.json({
+        success: true,
+        fields,
+        found_count: foundCount,
+        method,
+        message: foundCount === 0
+          ? 'No fields could be extracted. Please check the document and try again.'
+          : `${foundCount} field${foundCount > 1 ? 's' : ''} extracted successfully.`,
+      });
+
+    } catch (err) {
+      console.error('[OCR] error:', err);
+      return res.status(500).json({ success: false, message: 'OCR processing failed: ' + err.message });
+    }
+  });
+}
 
 // Start server
 app.listen(3000, "0.0.0.0", () => {

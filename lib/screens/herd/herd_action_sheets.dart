@@ -1,4 +1,4 @@
-// lib/screens/herd/herd_action_sheets.dart
+﻿// lib/screens/herd/herd_action_sheets.dart
 //
 // DAIRYPRO V2 — BCS Scoring, Movement Log, Calf Milestones
 //
@@ -10,14 +10,14 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/cow_operation_service.dart';
 import '../../services/cow_api_service.dart';
-import '../../utils/constants.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 // ================================================================
 // 1. BCS SCORING
 // ================================================================
 Future<bool?> showBcsScoring(BuildContext context, {
   required String cowId, required String cowTag,
-}) => showModalBottomSheet<bool>(context: context, isScrollControlled: true, backgroundColor: Colors.white,
+}) => showModalBottomSheet<bool>(context: context, isScrollControlled: true, backgroundColor: context.surfaceColor,
   shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
   builder: (_) => _BcsSheet(cowId: cowId, cowTag: cowTag));
 
@@ -69,7 +69,7 @@ class _BcsSheetState extends State<_BcsSheet> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _handle(), const Text('Body Condition Score', textAlign: TextAlign.center,
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
-          Text(widget.cowTag, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: Color(0xFF64748B))),
+          Text(widget.cowTag, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: context.textSecondary)),
           const SizedBox(height: 24),
           Center(child: Text(_bcs.toStringAsFixed(2), style: TextStyle(fontSize: 48, fontWeight: FontWeight.w700, color: c))),
           Center(child: Text(_bcs < 2.5 ? 'Under-conditioned' : _bcs > 4.0 ? 'Over-conditioned' : 'Optimal',
@@ -77,15 +77,15 @@ class _BcsSheetState extends State<_BcsSheet> {
           const SizedBox(height: 8),
           Slider(value: _bcs, min: 1.0, max: 5.0, divisions: 16, activeColor: c, label: _bcs.toStringAsFixed(2),
             onChanged: (v) => setState(() => _bcs = (v * 4).round() / 4)),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: const [
-            Text('1.0 Thin', style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
-            Text('5.0 Fat', style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)))]),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Text('1.0 Thin', style: TextStyle(fontSize: 11, color: context.textSecondary)),
+            Text('5.0 Fat', style: TextStyle(fontSize: 11, color: context.textSecondary))]),
           const SizedBox(height: 20),
-          const Text('Lameness (Sprecher 1-5)', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+          Text('Lameness (Sprecher 1-5)', style: TextStyle(fontSize: 13, color: context.textSecondary)),
           const SizedBox(height: 4),
           _scoreRow(5, _lameness, const Color(0xFFDC2626), (v) => setState(() => _lameness = _lameness == v ? null : v)),
           const SizedBox(height: 16),
-          const Text('Hygiene (Cook 1-4)', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+          Text('Hygiene (Cook 1-4)', style: TextStyle(fontSize: 13, color: context.textSecondary)),
           const SizedBox(height: 4),
           _scoreRow(4, _hygiene, const Color(0xFF3B82F6), (v) => setState(() => _hygiene = _hygiene == v ? null : v)),
           const SizedBox(height: 16),
@@ -109,13 +109,13 @@ class _BcsSheetState extends State<_BcsSheet> {
     Row(children: List.generate(cnt, (i) => Expanded(child: GestureDetector(
       onTap: () => onTap(i + 1),
       child: Container(margin: EdgeInsets.only(right: i < cnt - 1 ? 6 : 0), padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(color: sel == i + 1 ? c : const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: sel == i + 1 ? c : const Color(0xFFE2E8F0))),
+        decoration: BoxDecoration(color: sel == i + 1 ? c : context.bgColor, borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: sel == i + 1 ? c : context.borderColor)),
         child: Center(child: Text('${i + 1}', style: TextStyle(fontWeight: FontWeight.w600,
-          color: sel == i + 1 ? Colors.white : AppColors.textPrimary))))))));
+          color: sel == i + 1 ? Colors.white : context.textPrimary))))))));
 
   Widget _handle() => Center(child: Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 16),
-    decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))));
+    decoration: BoxDecoration(color: context.borderColor, borderRadius: BorderRadius.circular(2))));
   InputDecoration _deco(String l) => InputDecoration(labelText: l,
     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12));
@@ -126,7 +126,7 @@ class _BcsSheetState extends State<_BcsSheet> {
 // ================================================================
 Future<bool?> showMovementLog(BuildContext context, {
   required String cowId, required String cowTag, String? calfId,
-}) => showModalBottomSheet<bool>(context: context, isScrollControlled: true, backgroundColor: Colors.white,
+}) => showModalBottomSheet<bool>(context: context, isScrollControlled: true, backgroundColor: context.surfaceColor,
   shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
   builder: (_) => _MovementSheet(cowId: cowId, cowTag: cowTag, calfId: calfId));
 
@@ -183,28 +183,28 @@ class _MovementSheetState extends State<_MovementSheet> {
       child: SingleChildScrollView(padding: const EdgeInsets.all(20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Center(child: Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 16),
-            decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)))),
+            decoration: BoxDecoration(color: context.borderColor, borderRadius: BorderRadius.circular(2)))),
           const Text('Log Movement', textAlign: TextAlign.center,
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
           Text('Move ${widget.cowTag}', textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 14, color: Color(0xFF64748B))),
+            style: TextStyle(fontSize: 14, color: context.textSecondary)),
           const SizedBox(height: 24),
           if (_loading) const Center(child: CircularProgressIndicator())
           else ...[
-            const Text('Select Paddock', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
+            Text('Select Paddock', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.textSecondary)),
             const SizedBox(height: 8),
             if (_paddocks.isEmpty)
-              const Text('No paddocks found', style: TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)))
+              Text('No paddocks found', style: TextStyle(fontSize: 13, color: context.textSecondary))
             else Wrap(spacing: 8, runSpacing: 8, children: _paddocks.map((p) {
               final name = p['name']?.toString() ?? '';
               final sel = _selectedPaddock == name;
               return GestureDetector(onTap: () => setState(() => _selectedPaddock = sel ? null : name),
                 child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: sel ? const Color(0xFF166534) : Colors.white, borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: sel ? const Color(0xFF166534) : const Color(0xFFE2E8F0))),
+                    color: sel ? const Color(0xFF166534) : context.cardColor, borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: sel ? const Color(0xFF166534) : context.borderColor)),
                   child: Text(name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
-                    color: sel ? Colors.white : AppColors.textPrimary))));
+                    color: sel ? Colors.white : context.textPrimary))));
             }).toList()),
             const SizedBox(height: 16),
             TextField(controller: _shedCtrl, decoration: InputDecoration(labelText: 'Shed / Pen (optional)',
@@ -231,7 +231,7 @@ class _MovementSheetState extends State<_MovementSheet> {
 // ================================================================
 Future<bool?> showCalfMilestones(BuildContext context, {
   required String calfId, required String calfTag,
-}) => showModalBottomSheet<bool>(context: context, isScrollControlled: true, backgroundColor: Colors.white,
+}) => showModalBottomSheet<bool>(context: context, isScrollControlled: true, backgroundColor: context.surfaceColor,
   shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
   builder: (_) => _CalfSheet(calfId: calfId, calfTag: calfTag));
 
@@ -295,10 +295,10 @@ class _CalfSheetState extends State<_CalfSheet> {
       child: SingleChildScrollView(padding: const EdgeInsets.all(20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Center(child: Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 16),
-            decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)))),
+            decoration: BoxDecoration(color: context.borderColor, borderRadius: BorderRadius.circular(2)))),
           Text(_action == null ? 'Calf Milestones' : {'colostrum': 'Log Colostrum', 'weaning': 'Record Weaning', 'weight': 'Record Weight'}[_action]!,
             textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
-          Text(widget.calfTag, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: Color(0xFF64748B))),
+          Text(widget.calfTag, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: context.textSecondary)),
           const SizedBox(height: 24),
           if (_action == null) ...[
             _mBtn('colostrum', 'Log Colostrum', Icons.local_drink, const Color(0xFFF59E0B), 'Mark colostrum administered'),
@@ -341,16 +341,16 @@ class _CalfSheetState extends State<_CalfSheet> {
   Widget _mBtn(String key, String lbl, IconData ic, Color c, String desc) => GestureDetector(
     onTap: () => setState(() => _action = key),
     child: Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0))),
+      decoration: BoxDecoration(color: context.bgColor, borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.borderColor)),
       child: Row(children: [
         Container(width: 40, height: 40, decoration: BoxDecoration(color: c.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
           child: Icon(ic, color: c, size: 20)),
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(lbl, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c)),
-          Text(desc, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+          Text(desc, style: TextStyle(fontSize: 12, color: context.textSecondary)),
         ])),
-        const Icon(Icons.arrow_forward_ios, size: 14, color: Color(0xFF64748B)),
+        Icon(Icons.arrow_forward_ios, size: 14, color: context.textSecondary),
       ])));
 }

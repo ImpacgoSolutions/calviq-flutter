@@ -1,4 +1,4 @@
-// import 'package:flutter/material.dart';
+﻿// import 'package:flutter/material.dart';
 // import '../utils/constants.dart';
 
 // enum AlertType { warning, info, success, error }
@@ -92,23 +92,23 @@
 //     switch (type) {
 //       case AlertType.warning:
 //         return _AlertStyle(
-//           backgroundColor: const Color(0xFFFEF3C7),
-//           borderColor: const Color(0xFFFDE68A),
+//           backgroundColor: context.warningBgColor,
+//           borderColor: context.warningBorderColor,
 //           textColor: const Color(0xFF92400E),
 //           iconColor: const Color(0xFFD97706),
 //           icon: Icons.warning,
 //         );
 //       case AlertType.info:
 //         return _AlertStyle(
-//           backgroundColor: const Color(0xFFE0F2FE),
-//           borderColor: const Color(0xFFBAE6FD),
+//           backgroundColor: context.skyBgColor,
+//           borderColor: context.skyBorderColor,
 //           textColor: const Color(0xFF0C4A6E),
 //           iconColor: const Color(0xFF0284C7),
 //           icon: Icons.info,
 //         );
 //       case AlertType.success:
 //         return _AlertStyle(
-//           backgroundColor: const Color(0xFFDCFCE7),
+//           backgroundColor: context.successBorderColor,
 //           borderColor: const Color(0xFFBBF7D0),
 //           textColor: const Color(0xFF14532D),
 //           iconColor: const Color(0xFF16A34A),
@@ -116,8 +116,8 @@
 //         );
 //       case AlertType.error:
 //         return _AlertStyle(
-//           backgroundColor: const Color(0xFFFEE2E2),
-//           borderColor: const Color(0xFFFECACA),
+//           backgroundColor: context.errorBgColor,
+//           borderColor: context.errorBorderColor,
 //           textColor: const Color(0xFF7F1D1D),
 //           iconColor: const Color(0xFFDC2626),
 //           icon: Icons.error,
@@ -142,6 +142,7 @@
 //   });
 // }
 import 'package:flutter/material.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 enum AlertType { warning, info, success, error }
 
@@ -161,7 +162,7 @@ class AlertBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = _getStyle(type);
+    final style = _getStyle(context, type);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -230,27 +231,27 @@ class AlertBanner extends StatelessWidget {
     );
   }
 
-  _AlertStyle _getStyle(AlertType type) {
+  _AlertStyle _getStyle(BuildContext context, AlertType type) {
     switch (type) {
       case AlertType.warning:
         return _AlertStyle(
-          backgroundColor: const Color(0xFFFEF3C7),
-          borderColor: const Color(0xFFFDE68A),
+          backgroundColor: context.warningBgColor,
+          borderColor: context.warningBorderColor,
           textColor: const Color(0xFF92400E),
           iconColor: const Color(0xFFD97706),
           icon: Icons.warning,
         );
       case AlertType.info:
         return _AlertStyle(
-          backgroundColor: const Color(0xFFE0F2FE),
-          borderColor: const Color(0xFFBAE6FD),
+          backgroundColor: context.skyBgColor,
+          borderColor: context.skyBorderColor,
           textColor: const Color(0xFF0C4A6E),
           iconColor: const Color(0xFF0284C7),
           icon: Icons.info,
         );
       case AlertType.success:
         return _AlertStyle(
-          backgroundColor: const Color(0xFFDCFCE7),
+          backgroundColor: context.successBorderColor,
           borderColor: const Color(0xFFBBF7D0),
           textColor: const Color(0xFF14532D),
           iconColor: const Color(0xFF16A34A),
@@ -258,8 +259,8 @@ class AlertBanner extends StatelessWidget {
         );
       case AlertType.error:
         return _AlertStyle(
-          backgroundColor: const Color(0xFFFEE2E2),
-          borderColor: const Color(0xFFFECACA),
+          backgroundColor: context.errorBgColor,
+          borderColor: context.errorBorderColor,
           textColor: const Color(0xFF7F1D1D),
           iconColor: const Color(0xFFDC2626),
           icon: Icons.error,

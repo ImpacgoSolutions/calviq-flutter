@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../services/feed_nutrition_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class FeedNutritionScreen extends StatefulWidget {
   const FeedNutritionScreen({super.key});
@@ -44,34 +46,34 @@ class _FeedNutritionScreenState extends State<FeedNutritionScreen> {
     final features = [
       _Feature(
         icon: Icons.science,
-        title: 'TMR Ration Builder',
+        title: 'feed_ration'.tr(),
         subtitle: 'Design daily meal plans for each group of cows with full nutritional breakdown',
         color: const Color(0xFF166534),
-        bgColor: const Color(0xFFDCFCE7),
+        bgColor: context.successBorderColor,
         route: '/feed/ration',
         tag: 'Design',
       ),
       _Feature(
         icon: Icons.grass,
-        title: 'Pasture Management',
+        title: 'feed_pasture'.tr(),
         subtitle: 'Track grass cover in each paddock and plan rotation schedule',
         color: const Color(0xFF15803D),
-        bgColor: const Color(0xFFF0FDF4),
+        bgColor: context.successBgColor,
         route: '/feed/pasture',
         tag: 'Track',
       ),
       _Feature(
         icon: Icons.inventory_2,
-        title: 'Feed Inventory & Stock',
+        title: 'feed_inventory'.tr(),
         subtitle: 'Check current stock levels, low-stock alerts and reorder points',
         color: const Color(0xFFD97706),
-        bgColor: const Color(0xFFFEF3C7),
+        bgColor: context.warningBgColor,
         route: '/feed/inventory',
         tag: 'Stock',
       ),
       _Feature(
         icon: Icons.trending_down,
-        title: 'Feed Cost per Litre',
+        title: 'feed_cost'.tr(),
         subtitle: 'See how much feed costs you per litre of milk produced each day',
         color: const Color(0xFF0891B2),
         bgColor: const Color(0xFFCFFAFE),
@@ -80,26 +82,26 @@ class _FeedNutritionScreenState extends State<FeedNutritionScreen> {
       ),
       _Feature(
         icon: Icons.list_alt,
-        title: 'Forages & Supplement Log',
+        title: 'feed_forages'.tr(),
         subtitle: 'Record minerals, vitamins and special feeds given to your cows',
         color: const Color(0xFF7C3AED),
-        bgColor: const Color(0xFFEDE9FE),
+        bgColor: context.purpleBgColor,
         route: '/feed/forages',
         tag: 'Log',
       ),
       _Feature(
         icon: Icons.share,
-        title: 'Nutritionist Collaboration',
+        title: 'feed_nutritionist'.tr(),
         subtitle: 'Generate a farm report to share with your nutritionist or advisor',
         color: const Color(0xFFDC2626),
-        bgColor: const Color(0xFFFEE2E2),
+        bgColor: context.errorBgColor,
         route: '/feed/nutritionist',
         tag: 'Share',
       ),
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -142,16 +144,12 @@ class _FeedNutritionScreenState extends State<FeedNutritionScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Feed & Nutrition',
+                                Text('feed_title'.tr(),
                                     style: TextStyle(fontSize: _rfs(19), fontWeight: FontWeight.w700, color: Colors.white)),
                                 Text('Track, plan and optimise your herd\'s diet',
                                     style: TextStyle(fontSize: _rfs(12), color: const Color(0xFFBBF7D0))),
                               ],
                             ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.refresh, color: Colors.white70, size: 20),
-                            onPressed: () { setState(() => _loading = true); _loadKpis(); },
                           ),
                         ],
                       ),
@@ -165,7 +163,11 @@ class _FeedNutritionScreenState extends State<FeedNutritionScreen> {
                 ),
 
                 Expanded(
-                  child: SingleChildScrollView(
+                  child: RefreshIndicator(
+                    onRefresh: _loadKpis,
+                    color: const Color(0xFF166634),
+                    child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: EdgeInsets.all(hp),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,7 +177,7 @@ class _FeedNutritionScreenState extends State<FeedNutritionScreen> {
                         const SizedBox(height: 20),
                         Text('MANAGEMENT FEATURES',
                             style: TextStyle(fontSize: _rfs(11), fontWeight: FontWeight.w600,
-                                color: const Color(0xFF64748B), letterSpacing: 0.5)),
+                                color: context.textSecondary, letterSpacing: 0.5)),
                         const SizedBox(height: 12),
                         isDesktop ? _buildDesktopGrid(features) : _buildMobileList(features),
                         const SizedBox(height: 24),
@@ -183,6 +185,7 @@ class _FeedNutritionScreenState extends State<FeedNutritionScreen> {
                     ),
                   ),
                 ),
+                  ),
               ],
             ),
           ),
@@ -195,9 +198,9 @@ class _FeedNutritionScreenState extends State<FeedNutritionScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFEFF6FF),
+        color: context.infoBgColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFBFDBFE)),
+        border: Border.all(color: context.infoBorderColor),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,7 +235,7 @@ class _FeedNutritionScreenState extends State<FeedNutritionScreen> {
     final rationCount = (_kpis['ration_count'] as int?) ?? 0;
     return Row(
       children: [
-        Expanded(child: _kpiChip('Cost per Litre',
+        Expanded(child: _kpiChip('feed_cost'.tr(),
             costPerL == null || costPerL == 0 ? '—' : '₹${costPerL.toStringAsFixed(2)}',
             Icons.water_drop, const Color(0xFF0891B2), 'today')),
         const SizedBox(width: 8),
@@ -242,7 +245,7 @@ class _FeedNutritionScreenState extends State<FeedNutritionScreen> {
         const SizedBox(width: 8),
         Expanded(child: _kpiChip('Ration Recipes',
             '$rationCount active',
-            Icons.science, const Color(0xFF166534), 'recipes')),
+            Icons.science, const Color(0xFF166634), 'recipes')),
       ],
     );
   }
@@ -297,9 +300,9 @@ class _FeedNutritionScreenState extends State<FeedNutritionScreen> {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: context.borderColor),
           boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 4, offset: const Offset(0, 2))],
         ),
         child: Row(
@@ -316,7 +319,7 @@ class _FeedNutritionScreenState extends State<FeedNutritionScreen> {
                 children: [
                   Row(children: [
                     Expanded(child: Text(f.title,
-                        style: TextStyle(fontSize: _rfs(14), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B)))),
+                        style: TextStyle(fontSize: _rfs(14), fontWeight: FontWeight.w700, color: context.textPrimary))),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(color: f.bgColor, borderRadius: BorderRadius.circular(20)),
@@ -325,7 +328,7 @@ class _FeedNutritionScreenState extends State<FeedNutritionScreen> {
                   ]),
                   const SizedBox(height: 3),
                   Text(f.subtitle,
-                      style: TextStyle(fontSize: _rfs(11), color: const Color(0xFF64748B), height: 1.4)),
+                      style: TextStyle(fontSize: _rfs(11), color: context.textSecondary, height: 1.4)),
                 ],
               ),
             ),

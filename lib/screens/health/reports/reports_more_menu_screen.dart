@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'milk_report_detail_screen.dart';
 import 'inventory_report_detail_screen.dart';
@@ -7,6 +7,11 @@ import 'health_issues_report_screen.dart';
 import 'treatment_report_screen.dart';
 import 'staff_report_screen.dart';
 import 'animal_report_screen.dart';
+import 'finance_report_screen.dart';
+import 'reproduction_report_screen.dart';
+import 'feed_report_screen.dart';
+import 'package:calviq/screens/reports/exports_screen.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class ReportsMoreScreen extends StatelessWidget {
   const ReportsMoreScreen({super.key});
@@ -54,12 +59,36 @@ class ReportsMoreScreen extends StatelessWidget {
       icon: Icons.pets_rounded,
       gradient: [Color(0xFF0D9488), Color(0xFF0F766E)],
     ),
+    _ReportItem(
+      title: 'Finance',
+      subtitle: 'Income, expenses & profit/loss',
+      icon: Icons.account_balance_wallet_rounded,
+      gradient: [Color(0xFF059669), Color(0xFF047857)],
+    ),
+    _ReportItem(
+      title: 'Reproduction',
+      subtitle: 'AI services, calvings & conception rate',
+      icon: Icons.favorite_rounded,
+      gradient: [Color(0xFFEC4899), Color(0xFFBE185D)],
+    ),
+    _ReportItem(
+      title: 'Feed',
+      subtitle: 'Daily feed consumption & type breakdown',
+      icon: Icons.grass_rounded,
+      gradient: [Color(0xFF65A30D), Color(0xFF4D7C0F)],
+    ),
+    _ReportItem(
+      title: 'Exports',
+      subtitle: 'Excel & CSV downloads',
+      icon: Icons.download_for_offline_outlined,
+      gradient: [Color(0xFF0EA5E9), Color(0xFF0369A1)],
+    ),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor: context.bgColor,
       body: CustomScrollView(
         slivers: [
           // ── Premium Header ──────────────────────────────────────────────
@@ -154,6 +183,10 @@ class ReportsMoreScreen extends StatelessWidget {
       const TreatmentReportScreen(),
       const StaffReportScreen(),
       const AnimalReportScreen(),
+      const FinanceReportScreen(),
+      const ReproductionReportScreen(),
+      const FeedReportScreen(),
+      const ExportsScreen(),
     ];
     Navigator.push(
         context, MaterialPageRoute(builder: (_) => pages[index]));
@@ -215,7 +248,7 @@ class _ReportTileState extends State<_ReportTile>
         child: Container(
           margin: const EdgeInsets.only(bottom: 12),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardColor,
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
@@ -254,14 +287,14 @@ class _ReportTileState extends State<_ReportTile>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(item.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A))),
+                              color: context.textPrimary)),
                       const SizedBox(height: 4),
                       Text(item.subtitle,
-                          style: const TextStyle(
-                              fontSize: 13, color: Color(0xFF64748B))),
+                          style: TextStyle(
+                              fontSize: 13, color: context.textSecondary)),
                     ],
                   ),
                 ),
@@ -270,10 +303,10 @@ class _ReportTileState extends State<_ReportTile>
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
+                      color: context.iconBoxColor,
                       borderRadius: BorderRadius.circular(8)),
-                  child: const Icon(Icons.arrow_forward_ios_rounded,
-                      size: 14, color: Color(0xFF64748B)),
+                  child: Icon(Icons.arrow_forward_ios_rounded,
+                      size: 14, color: context.iconColor),
                 ),
               ],
             ),

@@ -1,7 +1,11 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import '../../../widgets/export_sheet.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import '../../../services/report_service.dart';
+import 'package:calviq/utils/app_theme.dart';
+import 'package:calviq/widgets/custom_date_range_picker.dart';
+import '../../../widgets/empty_state.dart';
 
 class HealthIssuesReportScreen extends StatefulWidget {
   const HealthIssuesReportScreen({super.key});
@@ -30,14 +34,20 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
 
   Future<void> _load() async {
     setState(() => _isLoading = true);
-    final r = await ReportService.fetchHealthReport(
-      filter:    _filter,
-      priority:  _priority  == 'All' ? null : _priority,
-      issueType: _issueType == 'All' ? null : _issueType,
-      startDate: _customStart != null ? DateFormat('yyyy-MM-dd').format(_customStart!) : null,
-      endDate:   _customEnd   != null ? DateFormat('yyyy-MM-dd').format(_customEnd!)   : null,
-    );
-    if (mounted) setState(() { _data = r; _isLoading = false; });
+    try {
+      final r = await ReportService.fetchHealthReport(
+        filter:    _filter,
+        priority:  _priority  == 'All' ? null : _priority,
+        issueType: _issueType == 'All' ? null : _issueType,
+        startDate: _customStart != null ? DateFormat('yyyy-MM-dd').format(_customStart!) : null,
+        endDate:   _customEnd   != null ? DateFormat('yyyy-MM-dd').format(_customEnd!)   : null,
+      );
+      if (mounted) setState(() { _data = r; });
+    } catch (_) {
+      if (mounted) setState(() { _data = {}; });
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   Map<String, dynamic> get _summary    => Map<String, dynamic>.from((_data['summary']           as Map?) ?? {});
@@ -55,23 +65,17 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
       case 'high':     return _red;
       case 'medium':   return _amber;
       case 'low':      return _green;
-      default:         return const Color(0xFF6B7280);
+      default:         return context.textSecondary;
     }
   }
 
   Future<void> _pickRange() async {
     final now = DateTime.now();
-    final range = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2020), lastDate: now,
-      initialDateRange: DateTimeRange(
-        start: _customStart ?? now.subtract(const Duration(days: 30)),
-        end:   _customEnd   ?? now,
-      ),
-      builder: (ctx, c) => Theme(
-        data: Theme.of(ctx).copyWith(colorScheme: const ColorScheme.light(primary: Color(0xFF14532D))),
-        child: c!,
-      ),
+    final range = await showCustomDateRangePicker(
+      context,
+      initialStart: _customStart ?? now.subtract(const Duration(days: 30)),
+      initialEnd:   _customEnd   ?? now,
+      accentColor:  const Color(0xFFDC2626),
     );
     if (range != null) {
       setState(() { _filter = 'custom'; _customStart = range.start; _customEnd = range.end; });
@@ -79,38 +83,57 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
     }
   }
 
+  // Export (Excel / CSV) with the period currently shown.
+  void _export() {
+    final range = exportRangeForFilter(_filter, _customStart, _customEnd);
+    showExportSheet(context,
+      reportTypes: const ['health_issues', 'mastitis', 'vet_visits'],
+      start: range.start, end: range.end,
+      filters: {if (_priority != 'All') 'priority': _priority},
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFFF8FAFC),
+    backgroundColor: context.bgColor,
     body: SafeArea(child: Column(children: [
       _appBar(),
       _timelineRow(),
       _filterRow(),
       Expanded(child: _isLoading
         ? const Center(child: CircularProgressIndicator(color: Color(0xFFEF4444)))
-        : _body()),
+        : RefreshIndicator(
+            onRefresh: _load,
+            color: const Color(0xFF166634),
+            child: _body(),
+          )),
     ])),
   );
 
   Widget _appBar() => Container(
-    color: Colors.white,
+    color: context.cardColor,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
     child: Row(children: [
       IconButton(onPressed: () => Navigator.pop(context),
         icon: const Icon(Icons.arrow_back, size: 20), padding: EdgeInsets.zero,
         constraints: const BoxConstraints(minWidth: 36, minHeight: 36)),
-      const Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
         Text('Health Issues Report',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: context.textPrimary)),
         Text('Incident tracking & analysis',
-          style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+          style: TextStyle(fontSize: 11, color: context.textSecondary)),
       ])),
-      const SizedBox(width: 36),
+      IconButton(
+        onPressed: _export,
+        icon: const Icon(Icons.file_download_outlined, size: 20),
+        tooltip: 'Export', padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+      ),
     ]),
   );
 
   Widget _timelineRow() => Container(
-    color: Colors.white,
+    color: context.cardColor,
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -130,7 +153,7 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
       onTap: () { setState(() { _filter = v; _customStart = null; _customEnd = null; }); _load(); },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(color: a ? _red : const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: a ? _red : context.neutralBgColor, borderRadius: BorderRadius.circular(20)),
         child: Text(l, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
           color: a ? Colors.white : const Color(0xFF64748B))),
       ),
@@ -147,7 +170,7 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: a ? _red : const Color(0xFFF1F5F9),
+          color: a ? _red : context.neutralBgColor,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: a ? _red : const Color(0xFFCBD5E1)),
         ),
@@ -162,7 +185,7 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
   }
 
   Widget _filterRow() => Container(
-    color: Colors.white,
+    color: context.cardColor,
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
     child: Row(children: [
       Expanded(child: _dd('Priority', _priorities, _priority, (v) { setState(() => _priority = v!); _load(); })),
@@ -175,13 +198,13 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
     Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        color: context.bgColor, borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: context.borderColor),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           value: val, isExpanded: true, isDense: true,
-          style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+          style: TextStyle(fontSize: 13, color: context.textPrimary),
           items: items.map((i) => DropdownMenuItem(value: i, child: Text(i))).toList(),
           onChanged: cb,
         ),
@@ -190,7 +213,7 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
 
   Widget _body() {
     if (_data.isEmpty) return _empty();
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    return ListView(padding: const EdgeInsets.all(16), physics: const AlwaysScrollableScrollPhysics(), children: [
       _summaryRow(),
       const SizedBox(height: 14),
       if (_daily.isNotEmpty) ...[_chartCard(), const SizedBox(height: 14)],
@@ -216,14 +239,14 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
   Widget _statTile(String l, String v, Color c) => Expanded(child: Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: Colors.white, borderRadius: BorderRadius.circular(12),
+      color: context.cardColor, borderRadius: BorderRadius.circular(12),
       border: Border.all(color: c.withOpacity(0.25)),
     ),
     child: Column(children: [
       Text(v, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: c)),
       const SizedBox(height: 2),
       Text(l, textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280))),
+        style: TextStyle(fontSize: 10, color: context.textSecondary)),
     ]),
   ));
 
@@ -232,24 +255,24 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
       FlSpot(e.key.toDouble(), _d(e.value['count']))).toList();
     final maxY = spots.map((s) => s.y).fold(0.0, (a, b) => a > b ? a : b);
     return Container(
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB))),
+      decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.borderColor)),
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Incident Trend',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+        Text('Incident Trend',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.textPrimary)),
         const SizedBox(height: 14),
         SizedBox(height: 140, child: LineChart(LineChartData(
-          minX: 0, maxX: (spots.length - 1).toDouble(),
+          minX: 0, maxX: spots.length <= 1 ? 1.0 : (spots.length - 1).toDouble(),
           minY: 0, maxY: maxY * 1.3 + 1,
           gridData: FlGridData(show: true,
-            getDrawingHorizontalLine: (_) => FlLine(color: const Color(0xFFF1F5F9), strokeWidth: 1),
-            getDrawingVerticalLine:   (_) => FlLine(color: const Color(0xFFF1F5F9), strokeWidth: 1)),
-          borderData: FlBorderData(show: true, border: Border.all(color: const Color(0xFFE5E7EB))),
+            getDrawingHorizontalLine: (_) => FlLine(color: context.neutralBgColor, strokeWidth: 1),
+            getDrawingVerticalLine:   (_) => FlLine(color: context.neutralBgColor, strokeWidth: 1)),
+          borderData: FlBorderData(show: true, border: Border.all(color: context.borderColor)),
           titlesData: FlTitlesData(
             leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 24,
               getTitlesWidget: (v, _) => Text('${v.toInt()}',
-                style: const TextStyle(fontSize: 9, color: Color(0xFF6B7280))))),
+                style: TextStyle(fontSize: 9, color: context.textSecondary)))),
             bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 20,
               interval: (_daily.length / 5).ceilToDouble().clamp(1, 999),
               getTitlesWidget: (v, _) {
@@ -258,7 +281,7 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
                 try {
                   final d = DateTime.parse(_daily[i]['date'].toString());
                   return Text(DateFormat('d/M').format(d),
-                    style: const TextStyle(fontSize: 9, color: Color(0xFF6B7280)));
+                    style: TextStyle(fontSize: 9, color: context.textSecondary));
                 } catch (_) { return const SizedBox.shrink(); }
               })),
             topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -275,12 +298,12 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
   }
 
   Widget _priorityBar() => Container(
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFFE5E7EB))),
+    decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: context.borderColor)),
     padding: const EdgeInsets.all(16),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Priority Breakdown',
-        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+      Text('Priority Breakdown',
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.textPrimary)),
       const SizedBox(height: 12),
       ..._pBreakdown.map((p) {
         final total = _n(_summary['total_issues']);
@@ -311,21 +334,21 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
   );
 
   Widget _topCard() => Container(
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFFE5E7EB))),
+    decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: context.borderColor)),
     padding: const EdgeInsets.all(16),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Most Common Issues',
-        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+      Text('Most Common Issues',
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.textPrimary)),
       const SizedBox(height: 10),
       ..._topIssues.take(5).map((t) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Row(children: [
           Expanded(child: Text(t['issue_name']?.toString() ?? '—',
-            style: const TextStyle(fontSize: 13, color: Color(0xFF374151)))),
+            style: TextStyle(fontSize: 13, color: context.textPrimary))),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(color: const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(color: context.errorBgColor, borderRadius: BorderRadius.circular(12)),
             child: Text('${_n(t['occurrence_count'])}×',
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFDC2626))),
           ),
@@ -359,20 +382,20 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Analysis', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: col)),
           const SizedBox(height: 4),
-          Text(msg, style: const TextStyle(fontSize: 12, color: Color(0xFF374151), height: 1.5)),
+          Text(msg, style: TextStyle(fontSize: 12, color: context.textPrimary, height: 1.5)),
         ])),
       ]),
     );
   }
 
   Widget _listCard() => Container(
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFFE5E7EB))),
+    decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: context.borderColor)),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
         child: Text('Issues (${_rows.length})',
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.textPrimary)),
       ),
       const SizedBox(height: 8), const Divider(height: 1),
       ..._rows.take(50).map((r) {
@@ -387,10 +410,10 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(r['issue_name']?.toString() ?? '—',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E293B))),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.textPrimary)),
                 const SizedBox(height: 2),
                 Text('${r['cow_tag'] ?? '—'}  ·  ${_fmtDate(r['created_at']?.toString())}',
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+                  style: TextStyle(fontSize: 11, color: context.textSecondary)),
               ])),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -417,14 +440,10 @@ class _HealthIssuesReportScreenState extends State<HealthIssuesReportScreen> {
     catch (_) { return d.length > 10 ? d.substring(0, 10) : d; }
   }
 
-  Widget _empty() => Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-    const Icon(Icons.health_and_safety_outlined, size: 48, color: Color(0xFFCBD5E1)),
-    const SizedBox(height: 12),
-    const Text('No health issues for this period', style: TextStyle(color: Color(0xFF64748B))),
-    const SizedBox(height: 8),
-    TextButton(onPressed: () {
-      setState(() { _filter = 'month'; _priority = 'All'; _issueType = 'All'; _customStart = null; _customEnd = null; });
-      _load();
-    }, child: const Text('Reset filters')),
-  ]));
+  Widget _empty() => const EmptyStateWidget(
+    icon: Icons.health_and_safety_outlined,
+    title: 'No Health Issue Data',
+    subtitle: 'Health issue trends and statistics will appear here once records are added.',
+    iconColor: Color(0xFF16A34A),
+  );
 }

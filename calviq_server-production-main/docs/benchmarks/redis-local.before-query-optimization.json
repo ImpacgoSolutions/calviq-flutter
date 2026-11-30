@@ -1,0 +1,1331 @@
+{
+  "env": {
+    "when": "2026-11-27T09:01:11.664Z",
+    "node": "v22.18.0",
+    "pg": "PostgreSQL 18.1 on x86_64-windows",
+    "redis": "memurai_version:4.1.2",
+    "cpu": "13th Gen Intel(R) Core(TM) i7-13620H",
+    "cores": 16,
+    "ram_gb": 16
+  },
+  "CONC": 50,
+  "REQS": 500,
+  "ENDPOINTS": [
+    [
+      "Dashboard summary",
+      "/dashboard/summary"
+    ],
+    [
+      "Cow count",
+      "/cows/count"
+    ],
+    [
+      "Milk today",
+      "/milk/today"
+    ],
+    [
+      "Block stats",
+      "/blocks/stats"
+    ],
+    [
+      "Blocks (lookup)",
+      "/blocks"
+    ],
+    [
+      "Cows list (page 1, 50)",
+      "/cows?page=1&limit=50"
+    ],
+    [
+      "Milk report (month)",
+      "/reports/milk?filter=month"
+    ],
+    [
+      "Animals report",
+      "/reports/animals"
+    ],
+    [
+      "Health summary report",
+      "/reports/health/summary"
+    ]
+  ],
+  "results": [
+    {
+      "n": 1000,
+      "schema": "farm_cachebench1000",
+      "before": {
+        "per": [
+          {
+            "label": "Dashboard summary",
+            "path": "/dashboard/summary",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 91.5,
+            "p95": 144,
+            "p99": 178.4,
+            "rps": 518.7,
+            "secs": 0.9639400000000005
+          },
+          {
+            "label": "Cow count",
+            "path": "/cows/count",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 91.4,
+            "p95": 116.9,
+            "p99": 123.6,
+            "rps": 533.7,
+            "secs": 0.9369117000000006
+          },
+          {
+            "label": "Milk today",
+            "path": "/milk/today",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 78.8,
+            "p95": 96.5,
+            "p99": 124,
+            "rps": 618.6,
+            "secs": 0.8083297000000003
+          },
+          {
+            "label": "Block stats",
+            "path": "/blocks/stats",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 86.1,
+            "p95": 116.6,
+            "p99": 144.7,
+            "rps": 548.3,
+            "secs": 0.9119278000000004
+          },
+          {
+            "label": "Blocks (lookup)",
+            "path": "/blocks",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 81.5,
+            "p95": 109.3,
+            "p99": 112.9,
+            "rps": 576.3,
+            "secs": 0.8675813000000008
+          },
+          {
+            "label": "Cows list (page 1, 50)",
+            "path": "/cows?page=1&limit=50",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 115.5,
+            "p95": 152,
+            "p99": 155.7,
+            "rps": 405.8,
+            "secs": 1.2321263
+          },
+          {
+            "label": "Milk report (month)",
+            "path": "/reports/milk?filter=month",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 916.2,
+            "p95": 1004,
+            "p99": 1022.7,
+            "rps": 55.1,
+            "secs": 9.076631500000001
+          },
+          {
+            "label": "Animals report",
+            "path": "/reports/animals",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 130.4,
+            "p95": 152.1,
+            "p99": 161.3,
+            "rps": 388.1,
+            "secs": 1.2882706
+          },
+          {
+            "label": "Health summary report",
+            "path": "/reports/health/summary",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 70.2,
+            "p95": 78,
+            "p99": 97.9,
+            "rps": 718.7,
+            "secs": 0.6956690000000016
+          }
+        ],
+        "overall": {
+          "n": 4500,
+          "p50": 92.9,
+          "p95": 923,
+          "p99": 988.3,
+          "rps": 268.1
+        },
+        "db": {
+          "statements": 9023,
+          "rows_read": 12298688,
+          "buffer_accesses": 3187843,
+          "disk_reads": 0
+        },
+        "api_cpu_s": 16.6,
+        "cache": {
+          "enabled": false,
+          "connection": null,
+          "connected": false,
+          "breaker_open": false,
+          "outage_pending": false,
+          "pending_bumps": 0,
+          "started_at": "2026-11-27T09:01:12.116Z",
+          "hits": 0,
+          "misses": 0,
+          "bypass": 4527,
+          "coalesced": 0,
+          "stores": 0,
+          "skipped_large": 0,
+          "compressed": 0,
+          "not_found_cached": 0,
+          "lock_waits": 0,
+          "errors": 0,
+          "breaker_opens": 0,
+          "bumps": 0,
+          "bump_failures": 0,
+          "epoch_bumps": 0,
+          "get_ms_total": 0,
+          "get_count": 0,
+          "groups": {
+            "dashboard": {
+              "hits": 0,
+              "misses": 0,
+              "bypass": 2012,
+              "coalesced": 0,
+              "stores": 0
+            },
+            "reference": {
+              "hits": 0,
+              "misses": 0,
+              "bypass": 503,
+              "coalesced": 0,
+              "stores": 0
+            },
+            "lists": {
+              "hits": 0,
+              "misses": 0,
+              "bypass": 503,
+              "coalesced": 0,
+              "stores": 0
+            },
+            "reports": {
+              "hits": 0,
+              "misses": 0,
+              "bypass": 1509,
+              "coalesced": 0,
+              "stores": 0
+            }
+          },
+          "hit_rate": null,
+          "avg_get_ms": null
+        }
+      },
+      "after": {
+        "per": [
+          {
+            "label": "Dashboard summary",
+            "path": "/dashboard/summary",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 64.2,
+            "p95": 88.5,
+            "p99": 91,
+            "rps": 763.6,
+            "secs": 0.654781500000001
+          },
+          {
+            "label": "Cow count",
+            "path": "/cows/count",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 60.9,
+            "p95": 73.6,
+            "p99": 80.4,
+            "rps": 818.7,
+            "secs": 0.6106895999999978
+          },
+          {
+            "label": "Milk today",
+            "path": "/milk/today",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 58.2,
+            "p95": 73.2,
+            "p99": 81.4,
+            "rps": 839.2,
+            "secs": 0.5958178999999982
+          },
+          {
+            "label": "Block stats",
+            "path": "/blocks/stats",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 74.2,
+            "p95": 84.4,
+            "p99": 85.9,
+            "rps": 689.7,
+            "secs": 0.7249325000000026
+          },
+          {
+            "label": "Blocks (lookup)",
+            "path": "/blocks",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 66.5,
+            "p95": 84.2,
+            "p99": 93.8,
+            "rps": 735.1,
+            "secs": 0.6801461999999993
+          },
+          {
+            "label": "Cows list (page 1, 50)",
+            "path": "/cows?page=1&limit=50",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 77.3,
+            "p95": 105.2,
+            "p99": 107.8,
+            "rps": 635.5,
+            "secs": 0.7868122000000003
+          },
+          {
+            "label": "Milk report (month)",
+            "path": "/reports/milk?filter=month",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 109.1,
+            "p95": 120.6,
+            "p99": 125.8,
+            "rps": 464.1,
+            "secs": 1.077410100000001
+          },
+          {
+            "label": "Animals report",
+            "path": "/reports/animals",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 63.6,
+            "p95": 84.9,
+            "p99": 86.8,
+            "rps": 780,
+            "secs": 0.6410523999999969
+          },
+          {
+            "label": "Health summary report",
+            "path": "/reports/health/summary",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 52,
+            "p95": 66.1,
+            "p99": 70.3,
+            "rps": 929,
+            "secs": 0.5382003000000004
+          }
+        ],
+        "overall": {
+          "n": 4500,
+          "p50": 65.4,
+          "p95": 109.7,
+          "p99": 118.8,
+          "rps": 712.9
+        },
+        "db": {
+          "statements": 14,
+          "rows_read": 27153,
+          "buffer_accesses": 8923,
+          "disk_reads": 0
+        },
+        "api_cpu_s": 9,
+        "cache": {
+          "enabled": true,
+          "connection": "redis://127.0.0.1:6379/2",
+          "connected": true,
+          "breaker_open": false,
+          "outage_pending": false,
+          "pending_bumps": 0,
+          "started_at": "2026-11-27T09:01:34.620Z",
+          "hits": 4518,
+          "misses": 9,
+          "bypass": 0,
+          "coalesced": 0,
+          "stores": 9,
+          "skipped_large": 0,
+          "compressed": 2,
+          "not_found_cached": 0,
+          "lock_waits": 0,
+          "errors": 0,
+          "breaker_opens": 0,
+          "bumps": 0,
+          "bump_failures": 0,
+          "epoch_bumps": 0,
+          "get_ms_total": 166242.9660999997,
+          "get_count": 4527,
+          "groups": {
+            "dashboard": {
+              "hits": 2008,
+              "misses": 4,
+              "bypass": 0,
+              "coalesced": 0,
+              "stores": 4
+            },
+            "reference": {
+              "hits": 502,
+              "misses": 1,
+              "bypass": 0,
+              "coalesced": 0,
+              "stores": 1
+            },
+            "lists": {
+              "hits": 502,
+              "misses": 1,
+              "bypass": 0,
+              "coalesced": 0,
+              "stores": 1
+            },
+            "reports": {
+              "hits": 1506,
+              "misses": 3,
+              "bypass": 0,
+              "coalesced": 0,
+              "stores": 3
+            }
+          },
+          "hit_rate": 0.998,
+          "avg_get_ms": 36.723,
+          "redis": {
+            "version": "7.2.5",
+            "used_memory": 1468784,
+            "used_memory_human": "1.40M",
+            "maxmemory_human": "256.00M",
+            "maxmemory_policy": "allkeys-lru",
+            "evicted_keys": 0,
+            "expired_keys": 76,
+            "keyspace_hits": 15574,
+            "keyspace_misses": 116,
+            "keys": 8
+          }
+        },
+        "redis_footprint": {
+          "keys": 12,
+          "bytes": 50016
+        },
+        "redis_footprint_before": {
+          "keys": 3,
+          "bytes": 4392
+        }
+      }
+    },
+    {
+      "n": 10000,
+      "schema": "farm_cachebench10000",
+      "before": {
+        "per": [
+          {
+            "label": "Dashboard summary",
+            "path": "/dashboard/summary",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 90.2,
+            "p95": 135.7,
+            "p99": 166.9,
+            "rps": 534.7,
+            "secs": 0.9351729000000051
+          },
+          {
+            "label": "Cow count",
+            "path": "/cows/count",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 84.7,
+            "p95": 101.5,
+            "p99": 125.2,
+            "rps": 583.4,
+            "secs": 0.8571175000000003
+          },
+          {
+            "label": "Milk today",
+            "path": "/milk/today",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 86.3,
+            "p95": 109.2,
+            "p99": 122.4,
+            "rps": 574.6,
+            "secs": 0.870107299999996
+          },
+          {
+            "label": "Block stats",
+            "path": "/blocks/stats",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 327.2,
+            "p95": 395.3,
+            "p99": 406.7,
+            "rps": 185.8,
+            "secs": 2.6909599000000015
+          },
+          {
+            "label": "Blocks (lookup)",
+            "path": "/blocks",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 80.4,
+            "p95": 108.2,
+            "p99": 126.7,
+            "rps": 571.7,
+            "secs": 0.8746586999999999
+          },
+          {
+            "label": "Cows list (page 1, 50)",
+            "path": "/cows?page=1&limit=50",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 112.9,
+            "p95": 149,
+            "p99": 157.4,
+            "rps": 412.4,
+            "secs": 1.2123516000000019
+          },
+          {
+            "label": "Milk report (month)",
+            "path": "/reports/milk?filter=month",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 8281.4,
+            "p95": 9511.6,
+            "p99": 9709,
+            "rps": 5.9,
+            "secs": 84.341008
+          },
+          {
+            "label": "Animals report",
+            "path": "/reports/animals",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 754.7,
+            "p95": 837.6,
+            "p99": 926.3,
+            "rps": 66.5,
+            "secs": 7.515878299999982
+          },
+          {
+            "label": "Health summary report",
+            "path": "/reports/health/summary",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 75.4,
+            "p95": 122.4,
+            "p99": 148.7,
+            "rps": 637,
+            "secs": 0.7849314000000013
+          }
+        ],
+        "overall": {
+          "n": 4500,
+          "p50": 96.6,
+          "p95": 8382.6,
+          "p99": 9400.8,
+          "rps": 45
+        },
+        "db": {
+          "statements": 9039,
+          "rows_read": 110403719,
+          "buffer_accesses": 25789256,
+          "disk_reads": 7
+        },
+        "api_cpu_s": 22.9,
+        "cache": {
+          "enabled": false,
+          "connection": null,
+          "connected": false,
+          "breaker_open": false,
+          "outage_pending": false,
+          "pending_bumps": 0,
+          "started_at": "2026-11-27T09:01:58.981Z",
+          "hits": 0,
+          "misses": 0,
+          "bypass": 4527,
+          "coalesced": 0,
+          "stores": 0,
+          "skipped_large": 0,
+          "compressed": 0,
+          "not_found_cached": 0,
+          "lock_waits": 0,
+          "errors": 0,
+          "breaker_opens": 0,
+          "bumps": 0,
+          "bump_failures": 0,
+          "epoch_bumps": 0,
+          "get_ms_total": 0,
+          "get_count": 0,
+          "groups": {
+            "dashboard": {
+              "hits": 0,
+              "misses": 0,
+              "bypass": 2012,
+              "coalesced": 0,
+              "stores": 0
+            },
+            "reference": {
+              "hits": 0,
+              "misses": 0,
+              "bypass": 503,
+              "coalesced": 0,
+              "stores": 0
+            },
+            "lists": {
+              "hits": 0,
+              "misses": 0,
+              "bypass": 503,
+              "coalesced": 0,
+              "stores": 0
+            },
+            "reports": {
+              "hits": 0,
+              "misses": 0,
+              "bypass": 1509,
+              "coalesced": 0,
+              "stores": 0
+            }
+          },
+          "hit_rate": null,
+          "avg_get_ms": null
+        }
+      },
+      "after": {
+        "per": [
+          {
+            "label": "Dashboard summary",
+            "path": "/dashboard/summary",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 60.5,
+            "p95": 92.2,
+            "p99": 114.1,
+            "rps": 766.1,
+            "secs": 0.6526228999999876
+          },
+          {
+            "label": "Cow count",
+            "path": "/cows/count",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 62.3,
+            "p95": 78.1,
+            "p99": 79.7,
+            "rps": 785.1,
+            "secs": 0.6368928999999771
+          },
+          {
+            "label": "Milk today",
+            "path": "/milk/today",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 57.9,
+            "p95": 67.2,
+            "p99": 68.3,
+            "rps": 836.5,
+            "secs": 0.5977348999999813
+          },
+          {
+            "label": "Block stats",
+            "path": "/blocks/stats",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 67.2,
+            "p95": 85.1,
+            "p99": 86.2,
+            "rps": 734.5,
+            "secs": 0.6807306999999855
+          },
+          {
+            "label": "Blocks (lookup)",
+            "path": "/blocks",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 65.7,
+            "p95": 77.5,
+            "p99": 93.9,
+            "rps": 755.1,
+            "secs": 0.6621692999999795
+          },
+          {
+            "label": "Cows list (page 1, 50)",
+            "path": "/cows?page=1&limit=50",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 74.8,
+            "p95": 84.2,
+            "p99": 94.4,
+            "rps": 662.2,
+            "secs": 0.7551095999999962
+          },
+          {
+            "label": "Milk report (month)",
+            "path": "/reports/milk?filter=month",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 101.4,
+            "p95": 135.9,
+            "p99": 144,
+            "rps": 473.5,
+            "secs": 1.0560497000000033
+          },
+          {
+            "label": "Animals report",
+            "path": "/reports/animals",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 69.6,
+            "p95": 76.4,
+            "p99": 78.1,
+            "rps": 745.2,
+            "secs": 0.6709881999999925
+          },
+          {
+            "label": "Health summary report",
+            "path": "/reports/health/summary",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 54,
+            "p95": 63.9,
+            "p99": 68,
+            "rps": 928.4,
+            "secs": 0.5385660000000208
+          }
+        ],
+        "overall": {
+          "n": 4500,
+          "p50": 65.2,
+          "p95": 105.2,
+          "p99": 131.7,
+          "rps": 719.6
+        },
+        "db": {
+          "statements": 14,
+          "rows_read": 61670,
+          "buffer_accesses": 10739,
+          "disk_reads": 0
+        },
+        "api_cpu_s": 8.7,
+        "cache": {
+          "enabled": true,
+          "connection": "redis://127.0.0.1:6379/2",
+          "connected": true,
+          "breaker_open": false,
+          "outage_pending": false,
+          "pending_bumps": 0,
+          "started_at": "2026-11-27T09:03:48.657Z",
+          "hits": 4518,
+          "misses": 9,
+          "bypass": 0,
+          "coalesced": 0,
+          "stores": 9,
+          "skipped_large": 0,
+          "compressed": 2,
+          "not_found_cached": 0,
+          "lock_waits": 0,
+          "errors": 0,
+          "breaker_opens": 0,
+          "bumps": 0,
+          "bump_failures": 0,
+          "epoch_bumps": 0,
+          "get_ms_total": 156609.31780000002,
+          "get_count": 4527,
+          "groups": {
+            "dashboard": {
+              "hits": 2008,
+              "misses": 4,
+              "bypass": 0,
+              "coalesced": 0,
+              "stores": 4
+            },
+            "reference": {
+              "hits": 502,
+              "misses": 1,
+              "bypass": 0,
+              "coalesced": 0,
+              "stores": 1
+            },
+            "lists": {
+              "hits": 502,
+              "misses": 1,
+              "bypass": 0,
+              "coalesced": 0,
+              "stores": 1
+            },
+            "reports": {
+              "hits": 1506,
+              "misses": 3,
+              "bypass": 0,
+              "coalesced": 0,
+              "stores": 3
+            }
+          },
+          "hit_rate": 0.998,
+          "avg_get_ms": 34.595,
+          "redis": {
+            "version": "7.2.5",
+            "used_memory": 1487296,
+            "used_memory_human": "1.42M",
+            "maxmemory_human": "256.00M",
+            "maxmemory_policy": "allkeys-lru",
+            "evicted_keys": 0,
+            "expired_keys": 81,
+            "keyspace_hits": 29146,
+            "keyspace_misses": 125,
+            "keys": 8
+          }
+        },
+        "redis_footprint": {
+          "keys": 17,
+          "bytes": 83592
+        },
+        "redis_footprint_before": {
+          "keys": 8,
+          "bytes": 37968
+        }
+      }
+    },
+    {
+      "n": 100000,
+      "schema": "farm_cachebench100000",
+      "before": {
+        "per": [
+          {
+            "label": "Dashboard summary",
+            "path": "/dashboard/summary",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 112.8,
+            "p95": 249.5,
+            "p99": 299.1,
+            "rps": 373.2,
+            "secs": 1.3397660000000033
+          },
+          {
+            "label": "Cow count",
+            "path": "/cows/count",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 105.5,
+            "p95": 140.7,
+            "p99": 173.1,
+            "rps": 423.1,
+            "secs": 1.1818207999999868
+          },
+          {
+            "label": "Milk today",
+            "path": "/milk/today",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 79.2,
+            "p95": 118.6,
+            "p99": 143,
+            "rps": 607.7,
+            "secs": 0.8228246999999974
+          },
+          {
+            "label": "Block stats",
+            "path": "/blocks/stats",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 3208.7,
+            "p95": 3921.1,
+            "p99": 4180.7,
+            "rps": 15.1,
+            "secs": 33.217994599999976
+          },
+          {
+            "label": "Blocks (lookup)",
+            "path": "/blocks",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 93.1,
+            "p95": 121.3,
+            "p99": 146.5,
+            "rps": 512.2,
+            "secs": 0.9761396999999997
+          },
+          {
+            "label": "Cows list (page 1, 50)",
+            "path": "/cows?page=1&limit=50",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 751.5,
+            "p95": 843.7,
+            "p99": 880.3,
+            "rps": 68.1,
+            "secs": 7.34147239999997
+          },
+          {
+            "label": "Milk report (month)",
+            "path": "/reports/milk?filter=month",
+            "n": 500,
+            "errors": 410,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 10018.2,
+            "p95": 36374.9,
+            "p99": 36893.8,
+            "rps": 3,
+            "secs": 165.71168079999998
+          },
+          {
+            "label": "Animals report",
+            "path": "/reports/animals",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 8209.4,
+            "p95": 10426.8,
+            "p99": 10888.4,
+            "rps": 5.8,
+            "secs": 85.98535340000002
+          },
+          {
+            "label": "Health summary report",
+            "path": "/reports/health/summary",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "BYPASS": 500
+            },
+            "p50": 81.5,
+            "p95": 137.2,
+            "p99": 189.9,
+            "rps": 566.7,
+            "secs": 0.8822684999998892
+          }
+        ],
+        "overall": {
+          "n": 4500,
+          "p50": 123.4,
+          "p95": 10028.9,
+          "p99": 35474.6,
+          "rps": 15.1
+        },
+        "db": {
+          "statements": 7425,
+          "rows_read": 672472946,
+          "buffer_accesses": 158333820,
+          "disk_reads": 75040
+        },
+        "api_cpu_s": 25.2,
+        "cache": {
+          "enabled": false,
+          "connection": null,
+          "connected": false,
+          "breaker_open": false,
+          "outage_pending": false,
+          "pending_bumps": 0,
+          "started_at": "2026-11-27T09:05:17.003Z",
+          "hits": 0,
+          "misses": 0,
+          "bypass": 4527,
+          "coalesced": 0,
+          "stores": 0,
+          "skipped_large": 0,
+          "compressed": 0,
+          "not_found_cached": 0,
+          "lock_waits": 0,
+          "errors": 0,
+          "breaker_opens": 0,
+          "bumps": 0,
+          "bump_failures": 0,
+          "epoch_bumps": 0,
+          "get_ms_total": 0,
+          "get_count": 0,
+          "groups": {
+            "dashboard": {
+              "hits": 0,
+              "misses": 0,
+              "bypass": 2012,
+              "coalesced": 0,
+              "stores": 0
+            },
+            "reference": {
+              "hits": 0,
+              "misses": 0,
+              "bypass": 503,
+              "coalesced": 0,
+              "stores": 0
+            },
+            "lists": {
+              "hits": 0,
+              "misses": 0,
+              "bypass": 503,
+              "coalesced": 0,
+              "stores": 0
+            },
+            "reports": {
+              "hits": 0,
+              "misses": 0,
+              "bypass": 1509,
+              "coalesced": 0,
+              "stores": 0
+            }
+          },
+          "hit_rate": null,
+          "avg_get_ms": null
+        }
+      },
+      "after": {
+        "per": [
+          {
+            "label": "Dashboard summary",
+            "path": "/dashboard/summary",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 65.4,
+            "p95": 89.9,
+            "p99": 96.6,
+            "rps": 742.3,
+            "secs": 0.6735498999999836
+          },
+          {
+            "label": "Cow count",
+            "path": "/cows/count",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 59.2,
+            "p95": 79.6,
+            "p99": 84.8,
+            "rps": 824,
+            "secs": 0.6067766000000993
+          },
+          {
+            "label": "Milk today",
+            "path": "/milk/today",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 55.4,
+            "p95": 75.5,
+            "p99": 85.4,
+            "rps": 836,
+            "secs": 0.5980918999999995
+          },
+          {
+            "label": "Block stats",
+            "path": "/blocks/stats",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 69.5,
+            "p95": 77.1,
+            "p99": 79.7,
+            "rps": 727.5,
+            "secs": 0.6873315999999177
+          },
+          {
+            "label": "Blocks (lookup)",
+            "path": "/blocks",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 66.5,
+            "p95": 78.5,
+            "p99": 81.6,
+            "rps": 744.5,
+            "secs": 0.6716326999999582
+          },
+          {
+            "label": "Cows list (page 1, 50)",
+            "path": "/cows?page=1&limit=50",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 79.5,
+            "p95": 123.9,
+            "p99": 128.7,
+            "rps": 570.7,
+            "secs": 0.8761325000000652
+          },
+          {
+            "label": "Milk report (month)",
+            "path": "/reports/milk?filter=month",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 112.9,
+            "p95": 145.2,
+            "p99": 150.6,
+            "rps": 442.5,
+            "secs": 1.1299469000000972
+          },
+          {
+            "label": "Animals report",
+            "path": "/reports/animals",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 70.8,
+            "p95": 118.9,
+            "p99": 120.8,
+            "rps": 653.4,
+            "secs": 0.7652565999999642
+          },
+          {
+            "label": "Health summary report",
+            "path": "/reports/health/summary",
+            "n": 500,
+            "errors": 0,
+            "tags": {
+              "HIT": 500
+            },
+            "p50": 61.4,
+            "p95": 95.9,
+            "p99": 108.1,
+            "rps": 766.4,
+            "secs": 0.6524136999999173
+          }
+        ],
+        "overall": {
+          "n": 4500,
+          "p50": 68.2,
+          "p95": 119,
+          "p99": 141.7,
+          "rps": 675.3
+        },
+        "db": {
+          "statements": 14,
+          "rows_read": 487927,
+          "buffer_accesses": 61724,
+          "disk_reads": 2228
+        },
+        "api_cpu_s": 9.7,
+        "cache": {
+          "enabled": true,
+          "connection": "redis://127.0.0.1:6379/2",
+          "connected": true,
+          "breaker_open": false,
+          "outage_pending": false,
+          "pending_bumps": 0,
+          "started_at": "2026-11-27T09:11:36.234Z",
+          "hits": 4518,
+          "misses": 9,
+          "bypass": 0,
+          "coalesced": 0,
+          "stores": 9,
+          "skipped_large": 0,
+          "compressed": 2,
+          "not_found_cached": 0,
+          "lock_waits": 0,
+          "errors": 0,
+          "breaker_opens": 0,
+          "bumps": 0,
+          "bump_failures": 0,
+          "epoch_bumps": 0,
+          "get_ms_total": 175412.57269999976,
+          "get_count": 4527,
+          "groups": {
+            "dashboard": {
+              "hits": 2008,
+              "misses": 4,
+              "bypass": 0,
+              "coalesced": 0,
+              "stores": 4
+            },
+            "reference": {
+              "hits": 502,
+              "misses": 1,
+              "bypass": 0,
+              "coalesced": 0,
+              "stores": 1
+            },
+            "lists": {
+              "hits": 502,
+              "misses": 1,
+              "bypass": 0,
+              "coalesced": 0,
+              "stores": 1
+            },
+            "reports": {
+              "hits": 1506,
+              "misses": 3,
+              "bypass": 0,
+              "coalesced": 0,
+              "stores": 3
+            }
+          },
+          "hit_rate": 0.998,
+          "avg_get_ms": 38.748,
+          "redis": {
+            "version": "7.2.5",
+            "used_memory": 1458016,
+            "used_memory_human": "1.39M",
+            "maxmemory_human": "256.00M",
+            "maxmemory_policy": "allkeys-lru",
+            "evicted_keys": 0,
+            "expired_keys": 93,
+            "keyspace_hits": 42718,
+            "keyspace_misses": 134,
+            "keys": 8
+          }
+        },
+        "redis_footprint": {
+          "keys": 15,
+          "bytes": 54424
+        },
+        "redis_footprint_before": {
+          "keys": 6,
+          "bytes": 8800
+        }
+      }
+    }
+  ]
+}

@@ -1,6 +1,9 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/feed_nutrition_service.dart';
+import '../../services/paginated_list_controller.dart';
+import '../../widgets/empty_state.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class ForageSupplementScreen extends StatefulWidget {
   const ForageSupplementScreen({super.key});
@@ -10,8 +13,11 @@ class ForageSupplementScreen extends StatefulWidget {
 }
 
 class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
-  List<Map<String, dynamic>> _logs = [];
-  bool _loading = true;
+  // Server-side pagination: logs are loaded 50 at a time as the user scrolls;
+  // the 30-day window and the type chip are applied by the server, and the
+  // entry count is the server's exact pagination.total_records.
+  final _list = PaginatedListController(
+      endpoint: '/supplement-logs', includeTotal: true, filters: const {'days': '30'});
   String? _typeFilter;
 
   static const _types = ['forage', 'supplement', 'mineral', 'additive'];
@@ -23,11 +29,11 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
     'additive': Color(0xFF7C3AED),
   };
 
-  static const _typeBg = {
-    'forage': Color(0xFFDCFCE7),
-    'supplement': Color(0xFFCFFAFE),
-    'mineral': Color(0xFFFEF3C7),
-    'additive': Color(0xFFEDE9FE),
+  Map<String, Color> get _typeBg => {
+    'forage': context.successBorderColor,
+    'supplement': const Color(0xFFCFFAFE),
+    'mineral': context.warningBgColor,
+    'additive': context.purpleBgColor,
   };
 
   // Human-readable descriptions per type
@@ -41,18 +47,30 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
   @override
   void initState() {
     super.initState();
+    _list.addListener(_onListChanged);
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final r = await FeedNutritionService.getSupplementLogs(days: 30, type: _typeFilter);
-    if (!mounted) return;
-    setState(() {
-      _logs = r;
-      _loading = false;
-    });
+  @override
+  void dispose() {
+    _list.removeListener(_onListChanged);
+    _list.dispose();
+    super.dispose();
   }
+
+  void _onListChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Reloads page 1 (keeping the current type filter).
+  /// Used on open, pull-to-refresh and after add / delete.
+  Future<void> _load() => _list.refresh();
+
+  /// Applies the type chip on the server (resets to page 1).
+  void _applyFilters() => _list.setFilters({'days': '30', 'type': _typeFilter});
+
+  List<Map<String, dynamic>> get _logs => _list.items;
+  bool get _loading => !_list.hasStarted || (_list.isLoading && _logs.isEmpty);
 
   double _rfs(double b) => MediaQuery.of(context).size.width > 800 ? b * 1.1 : b;
   double _n(dynamic v) {
@@ -65,20 +83,18 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
   Widget build(BuildContext context) {
     final hp = MediaQuery.of(context).size.width > 800 ? 32.0 : 16.0;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text('Forages & Supplement Log',
-            style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+            style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: context.textPrimary)),
         centerTitle: true,
-        actions: [
-          IconButton(icon: const Icon(Icons.refresh, color: Color(0xFF166534)), onPressed: _load),
-        ],
+        actions: const [],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddDialog,
@@ -93,7 +109,7 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
 
           // Type filter chips
           Container(
-            color: Colors.white,
+            color: context.surfaceColor,
             padding: EdgeInsets.symmetric(horizontal: hp, vertical: 10),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -115,15 +131,15 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
           // Count strip
           if (!_loading && _logs.isNotEmpty)
             Container(
-              color: const Color(0xFFF8FAFC),
+              color: context.bgColor,
               padding: EdgeInsets.symmetric(horizontal: hp, vertical: 6),
               child: Row(children: [
-                Text('${_logs.length} entries in the last 30 days',
-                    style: TextStyle(fontSize: _rfs(11), color: const Color(0xFF64748B))),
+                Text('${_list.total} entries in the last 30 days',
+                    style: TextStyle(fontSize: _rfs(11), color: context.textSecondary)),
                 const Spacer(),
                 if (_typeFilter != null)
                   GestureDetector(
-                    onTap: () { setState(() => _typeFilter = null); _load(); },
+                    onTap: () { setState(() => _typeFilter = null); _applyFilters(); },
                     child: Text('Clear filter',
                         style: TextStyle(fontSize: _rfs(11), color: const Color(0xFF166534),
                             fontWeight: FontWeight.w600)),
@@ -134,13 +150,23 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
           // List
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF166534)))
+                ? const Center(child: CircularProgressIndicator(color: Color(0xFF166634)))
                 : _logs.isEmpty
-                    ? _emptyState(hp)
-                    : ListView.builder(
-                        padding: EdgeInsets.fromLTRB(hp, 8, hp, 100),
-                        itemCount: _logs.length,
-                        itemBuilder: (_, i) => _logCard(_logs[i]),
+                    ? (_list.hasError ? _buildError() : _emptyState(hp))
+                    : RefreshIndicator(
+                        onRefresh: _load,
+                        color: const Color(0xFF166634),
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: _list.onScroll,
+                          child: ListView.builder(
+                            padding: EdgeInsets.fromLTRB(hp, 8, hp, 100),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            itemCount: _logs.length + (_list.hasNext || _list.hasError ? 1 : 0),
+                            itemBuilder: (_, i) => i < _logs.length
+                                ? _logCard(_logs[i])
+                                : _buildListFooter(),
+                          ),
+                        ),
                       ),
           ),
         ],
@@ -148,11 +174,48 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
     );
   }
 
+  // ── Pagination footer / error ────────────────────────────────────────────────
+
+  /// Spinner while the next page loads; a retry link if it failed.
+  Widget _buildListFooter() {
+    if (_list.hasError) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: _list.retry,
+            icon: const Icon(Icons.refresh, size: 18, color: Color(0xFF166534)),
+            label: const Text('Failed to load — Retry', style: TextStyle(color: Color(0xFF166534))),
+          ),
+        ),
+      );
+    }
+    // Trigger the next page if the list is shorter than the screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _list.loadMore());
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox(width: 22, height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF166634))),
+      ),
+    );
+  }
+
+  Widget _buildError() => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off, size: 40, color: Color(0xFF94A3B8)),
+          const SizedBox(height: 8),
+          Text('Failed to load entries', style: TextStyle(fontSize: 14, color: context.textSecondary)),
+          const SizedBox(height: 8),
+          TextButton(onPressed: _list.retry, child: const Text('Retry')),
+        ]),
+      );
+
   // ── Info banner ──────────────────────────────────────────────────────────────
 
   Widget _infoBanner(double hp) {
     return Container(
-      color: const Color(0xFFFFF7ED),
+      color: context.amberBgColor,
       padding: EdgeInsets.symmetric(horizontal: hp, vertical: 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -164,7 +227,7 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
         const SizedBox(height: 6),
         Wrap(spacing: 8, runSpacing: 6, children: _types.map((t) {
           final color = _typeColors[t] ?? const Color(0xFF166534);
-          final bg = _typeBg[t] ?? const Color(0xFFDCFCE7);
+          final bg = _typeBg[t] ?? context.successBorderColor;
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
@@ -184,8 +247,8 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
 
   Widget _filterChip(String? type, String label, String tooltip) {
     final selected = _typeFilter == type;
-    final color = type != null ? (_typeColors[type] ?? const Color(0xFF166534)) : const Color(0xFF166534);
-    final bg = type != null ? (_typeBg[type] ?? const Color(0xFFDCFCE7)) : const Color(0xFFDCFCE7);
+    final color = type != null ? (_typeColors[type] ?? const Color(0xFF166634)) : const Color(0xFF166634);
+    final bg = type != null ? (_typeBg[type] ?? context.successBorderColor) : context.successBorderColor;
     return Tooltip(
       message: tooltip,
       child: ChoiceChip(
@@ -199,7 +262,7 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         onSelected: (_) {
           setState(() => _typeFilter = type);
-          _load();
+          _applyFilters(); // resets to page 1 on the server
         },
       ),
     );
@@ -209,6 +272,13 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
 
   Widget _emptyState(double hp) {
     final isFiltered = _typeFilter != null;
+    if (!isFiltered) {
+      return const EmptyStateWidget(
+        icon: Icons.eco_outlined,
+        title: 'No Forage Records',
+        subtitle: 'Forage and supplement usage records for your herd will appear here.',
+      );
+    }
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -216,36 +286,26 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
           Container(
             width: 72, height: 72,
             decoration: BoxDecoration(
-              color: isFiltered
-                  ? (_typeBg[_typeFilter] ?? const Color(0xFFDCFCE7))
-                  : const Color(0xFFF0FDF4),
+              color: _typeBg[_typeFilter] ?? context.successBorderColor,
               borderRadius: BorderRadius.circular(36),
             ),
             child: Icon(
-              isFiltered ? _typeIcon(_typeFilter!) : Icons.list_alt_outlined,
+              _typeIcon(_typeFilter!),
               size: 36,
-              color: isFiltered
-                  ? (_typeColors[_typeFilter] ?? const Color(0xFF166634))
-                  : const Color(0xFF166634),
+              color: _typeColors[_typeFilter] ?? const Color(0xFF166634),
             ),
           ),
           const SizedBox(height: 16),
           Text(
-            isFiltered
-                ? 'No ${_typeFilter![0].toUpperCase()}${_typeFilter!.substring(1)} entries in 30 days'
-                : 'No entries logged yet',
+            'No ${_typeFilter![0].toUpperCase()}${_typeFilter!.substring(1)} entries in 30 days',
             style: TextStyle(
-                fontSize: _rfs(16), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B)),
+                fontSize: _rfs(16), fontWeight: FontWeight.w700, color: context.textPrimary),
           ),
           const SizedBox(height: 8),
           Text(
-            isFiltered
-                ? 'Try "All" filter to see other entries, or tap "Log Entry" to add a ${_typeFilter!} record.'
-                : 'Record every special feed, mineral, or vitamin you give your cows. '
-                    'Even small supplements add up — tracking them helps your nutritionist '
-                    'fine-tune your cows\' diet.',
+            'Try "All" filter to see other entries, or tap "Log Entry" to add a ${_typeFilter!} record.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: _rfs(13), color: const Color(0xFF64748B), height: 1.5),
+            style: TextStyle(fontSize: _rfs(13), color: context.textSecondary, height: 1.5),
           ),
         ]),
       ),
@@ -257,7 +317,7 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
   Widget _logCard(Map<String, dynamic> log) {
     final type = (log['supplement_type'] ?? 'supplement').toString().toLowerCase();
     final color = _typeColors[type] ?? const Color(0xFF166534);
-    final bg = _typeBg[type] ?? const Color(0xFFDCFCE7);
+    final bg = _typeBg[type] ?? context.successBorderColor;
     final qty = _n(log['quantity']);
     final unit = log['unit'] ?? 'kg';
 
@@ -265,7 +325,7 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       elevation: 0,
       shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Color(0xFFE2E8F0))),
+          borderRadius: BorderRadius.circular(12), side: BorderSide(color: context.borderColor)),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(children: [
@@ -281,10 +341,10 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
                 Expanded(
                   child: Text(log['supplement_name'] ?? '',
                       style: TextStyle(
-                          fontSize: _rfs(14), fontWeight: FontWeight.w600, color: const Color(0xFF1E293B))),
+                          fontSize: _rfs(14), fontWeight: FontWeight.w600, color: context.textPrimary)),
                 ),
                 Text(_fmtDate(log['log_date']),
-                    style: TextStyle(fontSize: _rfs(11), color: const Color(0xFF64748B))),
+                    style: TextStyle(fontSize: _rfs(11), color: context.textSecondary)),
               ]),
               const SizedBox(height: 4),
               Wrap(spacing: 6, runSpacing: 4, children: [
@@ -328,8 +388,8 @@ class _ForageSupplementScreenState extends State<ForageSupplementScreen> {
 
   Widget _groupTag(String group) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(6)),
-        child: Text(group, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))));
+        decoration: BoxDecoration(color: context.iconBoxColor, borderRadius: BorderRadius.circular(6)),
+        child: Text(group, style: TextStyle(fontSize: 11, color: context.textSecondary)));
 
   IconData _typeIcon(String type) {
     switch (type) {

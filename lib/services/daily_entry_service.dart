@@ -15,9 +15,7 @@ class DailyEntryController {
   static Future<List<dynamic>> getBlocks() async {
     try {
       final r = await ApiClient.get(ApiConstants.blocks);
-      if (r == null) return [];
       if (r is List) return r;
-      if (r is Map) return (r['data'] as List? ?? []);
       return [];
     } catch (_) {
       return [];

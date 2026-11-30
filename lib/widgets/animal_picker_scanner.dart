@@ -168,7 +168,9 @@ class _AnimalPickerScannerState extends State<AnimalPickerScanner>
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        backgroundColor: Colors.black,
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF1E293B)
+            : Colors.black87,
         foregroundColor: Colors.white,
         elevation: 0,
         title: const Text('Scan Animal Tag'),

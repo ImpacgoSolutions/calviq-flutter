@@ -26,8 +26,8 @@ class BlockApiModel {
 
   factory BlockApiModel.fromJson(Map<String, dynamic> json) {
     return BlockApiModel(
-      id: json['id'].toString(),
-      blockName: json['block_name'].toString(),
+      id: json['id']?.toString() ?? '',
+      blockName: json['block_name']?.toString() ?? '',
       blockType: json['block_type']?.toString() ?? 'General',
       capacity: _toInt(json['capacity']),
       animalCount: _toInt(json['animal_count']),
@@ -111,14 +111,20 @@ class BlockApiService {
   static Future<List<BlockApiModel>> getBlocksWithStats() async {
     final response = await ApiClient.get("/blocks/stats"); // ✅ CORRECT
 
-    return (response as List).map((e) => BlockApiModel.fromJson(e)).toList();
+    final list = response is List ? response : [];
+    return list.whereType<Map<String, dynamic>>().map((e) => BlockApiModel.fromJson(e)).toList();
   }
+
+  /// Paginated endpoint for the animals of a block (PaginatedListController);
+  /// rows → CowData.fromApiJson.
+  static String animalsInBlockEndpoint(String blockId) => "/blocks/$blockId/animals";
 
   /// GET ANIMALS IN BLOCK
   static Future<List<CowData>> getAnimalsInBlock(String blockId) async {
     final response = await ApiClient.get("/blocks/$blockId/animals"); // ✅
 
-    return (response as List).map((e) => CowData.fromApiJson(e)).toList();
+    final list = response is List ? response : [];
+    return list.whereType<Map<String, dynamic>>().map((e) => CowData.fromApiJson(e)).toList();
   }
 
   /// CREATE BLOCK

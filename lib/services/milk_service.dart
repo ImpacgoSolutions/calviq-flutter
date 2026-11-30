@@ -88,9 +88,12 @@ class MilkService {
   }
 
   // Quality alerts — {alerts: [...], thresholds: {...}}
-  static Future<Map<String, dynamic>> getQualityAlerts() async {
+  /// [limit]/[offset]: server paging (limit 0 = count only, in `total`).
+  /// Without [limit] the full list is returned, as before.
+  static Future<Map<String, dynamic>> getQualityAlerts({int? limit, int offset = 0}) async {
     try {
-      final r = await ApiClient.get('/milk/quality-alerts');
+      final q = limit == null ? '' : '?limit=$limit&offset=$offset';
+      final r = await ApiClient.get('/milk/quality-alerts$q');
       if (r is Map<String, dynamic>) return r;
       return {'alerts': [], 'thresholds': {}};
     } catch (_) {
@@ -162,9 +165,8 @@ class MilkService {
 
   static Future<bool> deleteBulkTankEntry(String id) async {
     try {
-      final r = await ApiClient.delete('/bulk-tank/$id');
-      if (r is Map) return r['success'] == true;
-      return false;
+      await ApiClient.delete('/bulk-tank/$id');
+      return true;
     } catch (_) {
       return false;
     }

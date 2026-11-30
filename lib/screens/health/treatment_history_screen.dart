@@ -1,8 +1,13 @@
-// lib/screens/health/treatment_history_screen.dart
+﻿// lib/screens/health/treatment_history_screen.dart
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../services/treatment_api_service.dart';
+import '../../services/paginated_list_controller.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
 
 class TreatmentHistoryScreen extends StatefulWidget {
   const TreatmentHistoryScreen({super.key});
@@ -12,8 +17,11 @@ class TreatmentHistoryScreen extends StatefulWidget {
 }
 
 class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
-  List<Map<String, dynamic>> _treatments = [];
-  bool _loading = true;
+  // Server-side pagination: records are loaded 50 at a time as the user
+  // scrolls; search and the tabs are applied by the server.
+  final _list = PaginatedListController(endpoint: '/treatments');
+  Map<String, int> _counts = const {'total': 0, 'followup': 0, 'withdrawal': 0};
+  Timer? _searchDebounce;
   String _filter = 'All'; // All | Follow-up | Completed
   final _searchCtrl = TextEditingController();
   String _searchQuery = '';
@@ -21,19 +29,47 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
   @override
   void initState() {
     super.initState();
+    _list.addListener(_onListChanged);
     _loadTreatments();
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _list.removeListener(_onListChanged);
+    _list.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _loadTreatments() async {
-    setState(() => _loading = true);
-    final data = await TreatmentApiService.getAllTreatments();
-    if (mounted) setState(() { _treatments = data; _loading = false; });
+  void _onListChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Reloads page 1 (keeping the current search/tab) and the summary counts.
+  /// Used on open, pull-to-refresh and after add / delete / follow-up done.
+  Future<void> _loadTreatments() => Future.wait([_list.refresh(), _loadCounts()]);
+
+  Future<void> _loadCounts() async {
+    final c = await TreatmentApiService.getTreatmentCounts();
+    if (mounted) setState(() => _counts = c);
+  }
+
+  Map<String, String?> _serverFilters() => {
+        'search': _searchQuery,
+        'requires_followup': _filter == 'Follow-up'
+            ? 'true'
+            : _filter == 'Completed'
+                ? 'false'
+                : null,
+      };
+
+  void _applyFilters() => _list.setFilters(_serverFilters());
+
+  void _onSearchChanged(String v) {
+    setState(() => _searchQuery = v);
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 400), _applyFilters);
   }
 
   // ─── Derived ────────────────────────────────────────────────────────────────
@@ -55,22 +91,11 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
     } catch (_) { return false; }
   }
 
-  List<Map<String, dynamic>> get _filtered {
-    return _treatments.where((t) {
-      if (_filter == 'Follow-up' && !_requiresFollowup(t)) return false;
-      if (_filter == 'Completed' && _requiresFollowup(t)) return false;
-      if (_searchQuery.isNotEmpty) {
-        final tag = (t['cow_tag'] ?? '').toString().toLowerCase();
-        final med = (t['medication_name'] ?? '').toString().toLowerCase();
-        final q = _searchQuery.toLowerCase();
-        if (!tag.contains(q) && !med.contains(q)) return false;
-      }
-      return true;
-    }).toList();
-  }
+  // Search + tab filtering now happens on the server (applied before paging).
+  List<Map<String, dynamic>> get _filtered => _list.items;
 
-  int get _followupCount => _treatments.where(_requiresFollowup).length;
-  int get _withdrawalCount => _treatments.where(_isWithdrawalActive).length;
+  int get _followupCount => _counts['followup'] ?? 0;
+  int get _withdrawalCount => _counts['withdrawal'] ?? 0;
 
   // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -102,20 +127,20 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Text('Delete Treatment?',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
-        content: Text('Delete "$label" record? This cannot be undone.',
-            style: const TextStyle(fontSize: 14, color: Color(0xFF6B7280))),
+        title: Text('common_delete'.tr(),
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: context.textPrimary)),
+        content: Text('cow_profile_delete_confirm'.tr(args: [label]),
+            style: TextStyle(fontSize: 14, color: context.textSecondary)),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel', style: TextStyle(color: Color(0xFF6B7280)))),
+              child: Text('common_cancel'.tr(), style: TextStyle(color: context.textSecondary))),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFFDC2626),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+            child: Text('common_delete'.tr(), style: const TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -126,10 +151,10 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
       if (ok) {
         _loadTreatments();
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Treatment deleted'), backgroundColor: Color(0xFF10B981)));
+            SnackBar(content: Text('common_delete'.tr()), backgroundColor: const Color(0xFF10B981)));
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Failed to delete'), backgroundColor: Color(0xFFEF4444)));
+            SnackBar(content: Text('common_failed'.tr()), backgroundColor: const Color(0xFFEF4444)));
       }
     }
   }
@@ -140,10 +165,10 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
       if (ok) {
         _loadTreatments();
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Follow-up marked complete'), backgroundColor: Color(0xFF10B981)));
+            SnackBar(content: Text('common_done'.tr()), backgroundColor: const Color(0xFF10B981)));
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Failed to update'), backgroundColor: Color(0xFFEF4444)));
+            SnackBar(content: Text('common_failed'.tr()), backgroundColor: const Color(0xFFEF4444)));
       }
     }
   }
@@ -154,29 +179,28 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
   Widget build(BuildContext context) {
     final filtered = _filtered;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('Treatment History',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+        title: Text('dashboard_treatment'.tr(),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.textPrimary)),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_circle_outline, color: Color(0xFF2563EB), size: 24),
-            tooltip: 'Add Treatment',
+            tooltip: 'health_add_treatment'.tr(),
             onPressed: () async {
               await context.push('/health/add-treatment');
               _loadTreatments();
             },
           ),
-          IconButton(icon: const Icon(Icons.refresh, color: Color(0xFF6B7280)), onPressed: _loadTreatments),
         ],
       ),
-      body: _loading
+      body: !_list.hasStarted || (_list.isLoading && filtered.isEmpty && _searchQuery.isEmpty && _filter == 'All')
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF2563EB)))
           : Column(
               children: [
@@ -184,36 +208,81 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
                 _buildSearchBar(),
                 _buildFilterTabs(),
                 Expanded(
-                  child: filtered.isEmpty
-                      ? _buildEmpty()
-                      : RefreshIndicator(
-                          onRefresh: _loadTreatments,
-                          color: const Color(0xFF2563EB),
-                          child: ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                            itemCount: filtered.length,
-                            itemBuilder: (_, i) => _buildCard(filtered[i]),
-                          ),
-                        ),
+                  child: _list.isLoading && filtered.isEmpty
+                      ? const Center(child: CircularProgressIndicator(color: Color(0xFF2563EB)))
+                      : filtered.isEmpty
+                          ? (_list.hasError ? _buildError() : _buildEmpty())
+                          : RefreshIndicator(
+                              onRefresh: _loadTreatments,
+                              color: const Color(0xFF2563EB),
+                              child: NotificationListener<ScrollNotification>(
+                                onNotification: _list.onScroll,
+                                child: ListView.builder(
+                                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                                  physics: const AlwaysScrollableScrollPhysics(),
+                                  itemCount: filtered.length + (_list.hasNext || _list.hasError ? 1 : 0),
+                                  itemBuilder: (_, i) => i < filtered.length
+                                      ? _buildCard(filtered[i])
+                                      : _buildListFooter(),
+                                ),
+                              ),
+                            ),
                 ),
               ],
             ),
     );
   }
 
+  // ─── Pagination footer / error ──────────────────────────────────────────────
+
+  /// Spinner while the next page loads; a retry link if it failed.
+  Widget _buildListFooter() {
+    if (_list.hasError) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: _list.retry,
+            icon: const Icon(Icons.refresh, size: 18, color: Color(0xFF2563EB)),
+            label: Text('common_failed'.tr(), style: const TextStyle(color: Color(0xFF2563EB))),
+          ),
+        ),
+      );
+    }
+    // Trigger the next page if the list is shorter than the screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _list.loadMore());
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox(width: 22, height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF2563EB))),
+      ),
+    );
+  }
+
+  Widget _buildError() => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off, size: 40, color: Color(0xFF94A3B8)),
+          const SizedBox(height: 8),
+          Text('common_failed'.tr(), style: TextStyle(fontSize: 14, color: context.textSecondary)),
+          const SizedBox(height: 8),
+          TextButton(onPressed: _list.retry, child: const Text('Retry')),
+        ]),
+      );
+
   // ─── Stats Row ──────────────────────────────────────────────────────────────
 
   Widget _buildStatsRow() {
     return Container(
-      color: Colors.white,
+      color: context.surfaceColor,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       child: Row(
         children: [
-          _stat('Total', '${_treatments.length}', const Color(0xFF2563EB)),
+          _stat('herd_total'.tr(), '${_counts['total'] ?? 0}', const Color(0xFF2563EB)),
           const SizedBox(width: 10),
-          _stat('Follow-up', '$_followupCount', const Color(0xFFF59E0B)),
+          _stat('health_requires_followup'.tr(), '$_followupCount', const Color(0xFFF59E0B)),
           const SizedBox(width: 10),
-          _stat('Withdrawal', '$_withdrawalCount', const Color(0xFFDC2626)),
+          _stat('dashboard_withdrawals'.tr(), '$_withdrawalCount', const Color(0xFFDC2626)),
         ],
       ),
     );
@@ -230,7 +299,7 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
       child: Column(children: [
         Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
         const SizedBox(height: 2),
-        Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+        Text(label, style: TextStyle(fontSize: 11, color: context.textSecondary)),
       ]),
     ),
   );
@@ -239,13 +308,13 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
 
   Widget _buildSearchBar() {
     return Container(
-      color: Colors.white,
+      color: context.surfaceColor,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Container(
         decoration: BoxDecoration(
-          color: const Color(0xFFF1F5F9),
+          color: context.neutralBgColor,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: context.borderColor),
         ),
         child: Row(
           children: [
@@ -257,14 +326,14 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
             Expanded(
               child: TextField(
                 controller: _searchCtrl,
-                onChanged: (v) => setState(() => _searchQuery = v),
-                decoration: const InputDecoration(
-                  hintText: 'Search by cow tag or medication…',
+                onChanged: _onSearchChanged,
+                decoration: InputDecoration(
+                  hintText: 'health_search_hint'.tr(),
                   border: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(vertical: 12),
-                  hintStyle: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
                 ),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+                style: TextStyle(fontSize: 13, color: context.textPrimary),
               ),
             ),
             if (_searchQuery.isNotEmpty)
@@ -272,7 +341,9 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
                 icon: const Icon(Icons.close, size: 18, color: Color(0xFF94A3B8)),
                 onPressed: () {
                   _searchCtrl.clear();
+                  _searchDebounce?.cancel();
                   setState(() => _searchQuery = '');
+                  _applyFilters();
                 },
               ),
           ],
@@ -285,28 +356,32 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
 
   Widget _buildFilterTabs() {
     const tabs = ['All', 'Follow-up', 'Completed'];
+    final tabLabels = ['cow_list_filter_all'.tr(), 'health_requires_followup'.tr(), 'common_done'.tr()];
     const colors = [Color(0xFF2563EB), Color(0xFFF59E0B), Color(0xFF10B981)];
     return Container(
-      color: Colors.white,
+      color: context.surfaceColor,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Row(
         children: List.generate(tabs.length, (i) {
           final active = _filter == tabs[i];
           return Expanded(
             child: GestureDetector(
-              onTap: () => setState(() => _filter = tabs[i]),
+              onTap: () {
+                setState(() => _filter = tabs[i]);
+                _applyFilters(); // resets to page 1 on the server
+              },
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 3),
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 decoration: BoxDecoration(
-                  color: active ? colors[i] : const Color(0xFFF1F5F9),
+                  color: active ? colors[i] : context.neutralBgColor,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(tabs[i],
+                child: Text(tabLabels[i],
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12, fontWeight: FontWeight.w600,
-                      color: active ? Colors.white : const Color(0xFF6B7280),
+                      color: active ? Colors.white : context.textSecondary,
                     )),
               ),
             ),
@@ -335,9 +410,9 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 6, offset: const Offset(0, 2))
         ],
@@ -356,7 +431,7 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
                     Container(
                       width: 44, height: 44,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
+                        color: context.infoBgColor,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(Icons.medication, color: Color(0xFF2563EB), size: 22),
@@ -367,11 +442,11 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(medName,
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF111827)),
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: context.textPrimary),
                               maxLines: 1, overflow: TextOverflow.ellipsis),
                           const SizedBox(height: 3),
                           Text('$treatType · Cow $cowTag',
-                              style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+                              style: TextStyle(fontSize: 12, color: context.textSecondary)),
                         ],
                       ),
                     ),
@@ -379,7 +454,7 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF0FDF4),
+                          color: context.successBgColor,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: const Color(0xFFD1FAE5)),
                         ),
@@ -390,8 +465,8 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
                 ),
                 if (diagnosis.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  Text('Diagnosis: $diagnosis',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF374151)),
+                  Text('${'health_diagnosis'.tr()}: $diagnosis',
+                      style: TextStyle(fontSize: 12, color: context.textPrimary),
                       maxLines: 1, overflow: TextOverflow.ellipsis),
                 ],
                 const SizedBox(height: 10),
@@ -399,15 +474,15 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
                 Wrap(
                   spacing: 6, runSpacing: 6,
                   children: [
-                    _chip(Icons.calendar_today, _relDate(date), const Color(0xFF6B7280)),
+                    _chip(Icons.calendar_today, _relDate(date), context.textSecondary),
                     if (vetName.isNotEmpty)
                       _chip(Icons.person, vetName, const Color(0xFF7C3AED)),
                     if (batchNo.isNotEmpty)
-                      _chip(Icons.qr_code_2, 'Batch: $batchNo', const Color(0xFF6B7280)),
+                      _chip(Icons.qr_code_2, '${'health_batch_number'.tr()}: $batchNo', context.textSecondary),
                     if (withdrawal)
-                      _chip(Icons.timer_off, 'Withdrawal until ${_fmtDate(withdrawalEnds)}', const Color(0xFFDC2626)),
+                      _chip(Icons.timer_off, 'health_withdrawal_note'.tr(args: [_fmtDate(withdrawalEnds)]), const Color(0xFFDC2626)),
                     if (followup && nextDate != null)
-                      _chip(Icons.event_repeat, 'Follow-up: ${_fmtDate(nextDate)}', const Color(0xFFF59E0B)),
+                      _chip(Icons.event_repeat, '${'health_followup'.tr()}: ${_fmtDate(nextDate)}', const Color(0xFFF59E0B)),
                   ],
                 ),
               ],
@@ -415,19 +490,19 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
           ),
           // Action bar
           Container(
-            decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFF3F4F6)))),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: context.borderColor))),
             child: Row(
               children: [
                 if (followup) ...[
                   _actionBtn(
-                    Icons.check_circle_outline, 'Follow-up Done',
+                    Icons.check_circle_outline, 'health_requires_followup'.tr(),
                     () => _markFollowUpDone(t['id'].toString()),
                     color: const Color(0xFF10B981),
                   ),
                   _vDivider(),
                 ],
                 _actionBtn(
-                  Icons.delete_outline, 'Delete',
+                  Icons.delete_outline, 'common_delete'.tr(),
                   () => _deleteTreatment(t['id'].toString(), medName),
                   color: const Color(0xFFDC2626),
                 ),
@@ -475,48 +550,16 @@ class _TreatmentHistoryScreenState extends State<TreatmentHistoryScreen> {
         ),
       );
 
-  Widget _vDivider() => const SizedBox(
-      width: 1, height: 40, child: VerticalDivider(thickness: 1, color: Color(0xFFF3F4F6)));
+  Widget _vDivider() => SizedBox(
+      width: 1, height: 40, child: VerticalDivider(thickness: 1, color: context.borderColor));
 
   // ─── Empty ──────────────────────────────────────────────────────────────────
 
   Widget _buildEmpty() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 80, height: 80,
-            decoration: BoxDecoration(color: const Color(0xFFEFF6FF), shape: BoxShape.circle),
-            child: const Icon(Icons.medication, size: 40, color: Color(0xFF2563EB)),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            _filter == 'All'
-                ? (_searchQuery.isNotEmpty ? 'No results for "$_searchQuery"' : 'No treatments recorded')
-                : 'No ${_filter.toLowerCase()} treatments',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
-          ),
-          const SizedBox(height: 8),
-          const Text('Tap + to add a treatment record',
-              style: TextStyle(fontSize: 14, color: Color(0xFF6B7280))),
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            onPressed: () async {
-              await context.push('/health/add-treatment');
-              _loadTreatments();
-            },
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Add Treatment'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2563EB),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-          ),
-        ],
-      ),
+    return const EmptyStateWidget(
+      icon: Icons.medical_services_outlined,
+      title: 'No Treatment Records',
+      subtitle: 'Treatment history and medication records for your animals will appear here.',
     );
   }
 }

@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../models/cow_model.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class CowCard extends StatelessWidget {
   final CowData cow;
@@ -109,9 +110,9 @@ class CowCard extends StatelessWidget {
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFF3F4F6)),
+          border: Border.all(color: context.neutralBgColor),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(0.05),
@@ -154,15 +155,15 @@ class CowCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: tagFontSize,
                       fontWeight: FontWeight.w700,
-                      color: const Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     cow.breed,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: breedFontSize,
-                      color: Color(0xFF64748B),
+                      color: context.textSecondary,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -173,7 +174,7 @@ class CowCard extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
+                      color: context.neutralBgColor,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
@@ -197,9 +198,9 @@ class CowCard extends StatelessWidget {
                         const SizedBox(width: 4),
                         Text(
                           '${cow.age} yrs',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: detailFontSize,
-                            color: Color(0xFF64748B),
+                            color: context.textSecondary,
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -212,9 +213,9 @@ class CowCard extends StatelessWidget {
                       const SizedBox(width: 4),
                       Text(
                         '${cow.lactationCount} lactation${cow.lactationCount != 1 ? 's' : ''}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: detailFontSize,
-                          color: Color(0xFF64748B),
+                          color: context.textSecondary,
                         ),
                       ),
                     ],
@@ -223,10 +224,10 @@ class CowCard extends StatelessWidget {
               ),
             ),
 
-            const Icon(
+            Icon(
               Icons.chevron_right,
               size: 20,
-              color: Color(0xFF94A3B8),
+              color: context.iconColor,
             ),
           ],
         ),

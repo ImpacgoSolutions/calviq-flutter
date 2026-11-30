@@ -18,6 +18,27 @@ class BcsService {
     await ApiClient.delete('/bcs-records/$id');
   }
 
+  static Future<Map<String, dynamic>> estimateBcs(String cowTag) async {
+    final r = await ApiClient.get('/bcs/estimate?cow_tag=${Uri.encodeComponent(cowTag)}');
+    return r is Map<String, dynamic> ? r : {};
+  }
+
+  static Future<List<Map<String, dynamic>>> getBulkEstimates() async {
+    try {
+      final r = await ApiClient.get('/bcs/estimate-all');
+      if (r is List) return r.cast<Map<String, dynamic>>();
+      return [];
+    } catch (_) { return []; }
+  }
+
+  static Future<List<Map<String, dynamic>>> getHerdBcs() async {
+    try {
+      final r = await ApiClient.get('/bcs/herd-bcs');
+      if (r is List) return r.cast<Map<String, dynamic>>();
+      return [];
+    } catch (_) { return []; }
+  }
+
   static String bcsCategory(double score) {
     if (score <= 2.0) return 'Thin';
     if (score <= 3.0) return 'Optimal';

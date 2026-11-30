@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:dfms/services/lookup_service.dart';
+import 'package:calviq/services/lookup_service.dart';
 import '../../services/payroll_service.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
 
 class PayrollScreen extends StatefulWidget {
   const PayrollScreen({super.key});
@@ -13,7 +15,6 @@ class PayrollScreen extends StatefulWidget {
 
 class _PayrollScreenState extends State<PayrollScreen> {
   static const Color _teal = Color(0xFF0891B2);
-  static const Color _bg = Color(0xFFF8FAFC);
 
   DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
   List<Map<String, dynamic>> _staff = [];
@@ -113,8 +114,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
   void _export() {
     final lines = <String>['Staff Payroll - $_monthLabel', '=' * 40];
     for (final s in _staff) {
-      lines.add('${s['name']} (${s['role']})');
-      lines.add('  Present: ${s['present_days']} | Absent: ${s['absent_days']}');
+      lines.add('${s['staff_name']} (${s['role']})');
+      lines.add('  Present: ${s['days_worked']} | Absent: ${s['days_absent']}');
       lines.add('  Net Pay: ₹${s['net_pay']}');
       lines.add('');
     }
@@ -135,7 +136,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     if (_staff.isEmpty) return 0;
     double total = 0;
     for (final s in _staff) {
-      total += (s['present_days'] as num? ?? 0).toDouble();
+      total += (s['days_worked'] as num? ?? 0).toDouble();
     }
     return total / _staff.length;
   }
@@ -143,30 +144,25 @@ class _PayrollScreenState extends State<PayrollScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        title: const Text(
+        title: Text(
           'Staff Payroll',
           style: TextStyle(
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
             fontWeight: FontWeight.w700,
             fontSize: 18,
           ),
         ),
-        iconTheme: const IconThemeData(color: Color(0xFF1E293B)),
+        iconTheme: IconThemeData(color: context.textPrimary),
         actions: [
           IconButton(
             icon: const Icon(Icons.ios_share_outlined, color: _teal),
             tooltip: 'Export as Text',
             onPressed: _staff.isEmpty ? null : _export,
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: _teal),
-            tooltip: 'Refresh',
-            onPressed: _loading ? null : _load,
           ),
         ],
       ),
@@ -179,7 +175,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator(color: _teal))
                 : _staff.isEmpty
-                    ? _buildEmptyState()
+                    ? const EmptyStateWidget(
+                        icon: Icons.payments_outlined,
+                        title: 'No Payroll Records',
+                        subtitle: 'Staff salary and payment records will appear here. Add staff members to get started.',
+                      )
                     : _buildStaffList(),
           ),
         ],
@@ -189,7 +189,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
 
   Widget _buildMonthSelector() {
     return Container(
-      color: Colors.white,
+      color: context.surfaceColor,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -238,7 +238,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
 
   Widget _buildGenerateSection() {
     return Container(
-      color: Colors.white,
+      color: context.surfaceColor,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -267,12 +267,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   ),
                 ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Auto-fills days present/absent from attendance records. You can edit individual entries after generation.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 11,
-              color: Color(0xFF64748B),
+              color: context.textSecondary,
               height: 1.4,
             ),
           ),
@@ -366,28 +366,30 @@ class _PayrollScreenState extends State<PayrollScreen> {
   }
 
   Widget _buildStaffList() {
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      itemCount: _staff.length,
-      itemBuilder: (context, index) => _buildPayrollCard(_staff[index]),
+    return RefreshIndicator(
+      onRefresh: _load,
+      color: const Color(0xFF166634),
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        itemCount: _staff.length,
+        itemBuilder: (context, index) => _buildPayrollCard(_staff[index]),
+      ),
     );
   }
 
   Widget _buildPayrollCard(Map<String, dynamic> s) {
-    final name = s['name'] as String? ?? 'Unknown';
+    final name = s['staff_name'] as String? ?? 'Unknown';
     final role = s['role'] as String? ?? '';
-    final monthlySalary = (s['monthly_salary'] as num? ?? 0).toDouble();
-    final presentDays = (s['present_days'] as num? ?? 0).toInt();
-    final lateDays = (s['late_days'] as num? ?? 0).toInt();
-    final halfDays = (s['half_days'] as num? ?? 0).toInt();
-    final absentDays = (s['absent_days'] as num? ?? 0).toInt();
-    final totalWorkingDays = (s['total_working_days'] as num? ?? 1).toInt();
+    final monthlySalary = (s['base_salary'] as num? ?? 0).toDouble();
+    final presentDays = (s['days_worked'] as num? ?? 0).toInt();
+    final absentDays = (s['days_absent'] as num? ?? 0).toInt();
     final netPay = (s['net_pay'] as num? ?? 0).toDouble();
-    final deduction = (s['deduction'] as num? ?? 0).toDouble();
+    final deduction = (s['deductions'] as num? ?? 0).toDouble();
 
-    final effectiveDays = presentDays + halfDays * 0.5 + lateDays * 0.5;
-    final attendanceRate = totalWorkingDays > 0
-        ? (effectiveDays / totalWorkingDays).clamp(0.0, 1.0)
+    final totalDays = presentDays + absentDays;
+    final attendanceRate = totalDays > 0
+        ? (presentDays / totalDays).clamp(0.0, 1.0)
         : 0.0;
 
     final fmt = NumberFormat('#,##0', 'en_IN');
@@ -396,7 +398,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
@@ -433,17 +435,17 @@ class _PayrollScreenState extends State<PayrollScreen> {
                     children: [
                       Text(
                         name,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 15,
-                          color: Color(0xFF1E293B),
+                          color: context.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         role,
-                        style: const TextStyle(
-                          color: Color(0xFF94A3B8),
+                        style: TextStyle(
+                          color: context.textSecondary,
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                         ),
@@ -462,10 +464,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
                         fontSize: 18,
                       ),
                     ),
-                    const Text(
+                    Text(
                       'Net Pay',
                       style: TextStyle(
-                        color: Color(0xFF94A3B8),
+                        color: context.textSecondary,
                         fontSize: 11,
                       ),
                     ),
@@ -474,7 +476,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
               ],
             ),
             const SizedBox(height: 14),
-            _buildAttendanceRow(presentDays, lateDays, halfDays, absentDays),
+            _buildAttendanceRow(presentDays, 0, 0, absentDays),
             const SizedBox(height: 10),
             _buildAttendanceBar(attendanceRate),
             const SizedBox(height: 10),
@@ -483,8 +485,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
               children: [
                 Text(
                   'Salary: ₹${fmtSal.format(monthlySalary)}/month',
-                  style: const TextStyle(
-                    color: Color(0xFF94A3B8),
+                  style: TextStyle(
+                    color: context.textSecondary,
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                   ),
@@ -493,7 +495,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
+                      color: context.errorBgColor,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
@@ -518,7 +520,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: context.bgColor,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -558,8 +560,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
         ),
         Text(
           label,
-          style: const TextStyle(
-            color: Color(0xFF94A3B8),
+          style: TextStyle(
+            color: context.textSecondary,
             fontSize: 11,
           ),
         ),
@@ -571,7 +573,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     return Container(
       width: 1,
       height: 28,
-      color: const Color(0xFFE2E8F0),
+      color: context.borderColor,
     );
   }
 
@@ -582,10 +584,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
+            Text(
               'Attendance Rate',
               style: TextStyle(
-                color: Color(0xFF64748B),
+                color: context.textSecondary,
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
               ),
@@ -606,7 +608,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
           child: LinearProgressIndicator(
             value: rate,
             minHeight: 6,
-            backgroundColor: const Color(0xFFE2E8F0),
+            backgroundColor: context.borderColor,
             valueColor: AlwaysStoppedAnimation<Color>(_barColor(rate)),
           ),
         ),
@@ -620,47 +622,4 @@ class _PayrollScreenState extends State<PayrollScreen> {
     return const Color(0xFFDC2626);
   }
 
-  Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 40),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: _teal.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.payments_outlined,
-                size: 40,
-                color: _teal,
-              ),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'No payroll data',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'No staff records for this month.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: Color(0xFF94A3B8),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

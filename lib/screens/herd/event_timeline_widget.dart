@@ -1,14 +1,17 @@
-// lib/screens/herd/event_timeline_widget.dart
+﻿// lib/screens/herd/event_timeline_widget.dart
 //
 // DAIRYPRO V2 — Herd Event Timeline (Slide 4)
 // Reusable: pass cowId OR calfId.
-// Uses: CowApiService.getCowEvents, getCalfEvents
+// Uses: GET /herd-events/cow/:id | /herd-events/calf/:id, paged 20 at a time
+//       (PaginatedListController) with a "Load more" button — the widget is
+//       embedded in profile scroll views, so no infinite scroll here.
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../models/cow_model.dart';
 import '../../services/cow_api_service.dart';
-import '../../utils/constants.dart';
+import '../../services/paginated_list_controller.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class EventTimelineWidget extends StatefulWidget {
   final String? cowId;
@@ -20,50 +23,88 @@ class EventTimelineWidget extends StatefulWidget {
 }
 
 class _EventTimelineWidgetState extends State<EventTimelineWidget> {
+  late PaginatedListController _list;
   List<HerdEvent> _events = [];
-  bool _loading = true;
-  String? _error;
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() { super.initState(); _createList(); }
 
-  Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
-    try {
-      _events = widget.cowId != null
-        ? await CowApiService.getCowEvents(widget.cowId!)
-        : await CowApiService.getCalfEvents(widget.calfId!);
-    } catch (e) { _error = e.toString(); }
-    if (mounted) setState(() => _loading = false);
+  @override
+  void didUpdateWidget(covariant EventTimelineWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cowId != widget.cowId || oldWidget.calfId != widget.calfId) {
+      _list.removeListener(_onListChanged);
+      _list.dispose();
+      _events = [];
+      _createList();
+    }
   }
+
+  @override
+  void dispose() {
+    _list.removeListener(_onListChanged);
+    _list.dispose();
+    super.dispose();
+  }
+
+  void _createList() {
+    _list = PaginatedListController(
+      endpoint: widget.cowId != null
+          ? CowApiService.cowEventsEndpoint(widget.cowId!)
+          : CowApiService.calfEventsEndpoint(widget.calfId!),
+      pageSize: 20,
+      includeTotal: true,
+    )..addListener(_onListChanged);
+    // Start after the current build/initState so the listener's setState is safe.
+    final list = _list;
+    Future.microtask(() { if (mounted && identical(list, _list)) list.refresh(); });
+  }
+
+  void _onListChanged() {
+    if (!mounted) return;
+    setState(() => _events = _list.items.map(HerdEvent.fromJson).toList());
+  }
+
+  Future<void> _load() => _list.refresh();
+
+  bool get _loading => _list.isLoading || !_list.hasStarted;
+  // A failed "load more" keeps the loaded events and shows a retry button
+  // in the footer; only a failed first page shows the error card.
+  String? get _error => _list.hasError && _events.isEmpty ? _list.error.toString() : null;
 
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(color: Color(0xFF166534))));
     if (_error != null) return _card(Column(children: [
-      Text('Failed to load timeline', style: TextStyle(color: AppColors.textSecondary)),
+      Text('Failed to load timeline', style: TextStyle(color: context.textSecondary)),
       const SizedBox(height: 8), TextButton(onPressed: _load, child: const Text('Retry'))]));
     if (_events.isEmpty) return _card(Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Icon(Icons.timeline, size: 40, color: AppColors.textSecondary.withOpacity(0.3)),
+      Icon(Icons.timeline, size: 40, color: context.textSecondary.withOpacity(0.3)),
       const SizedBox(height: 8),
-      Text('No events recorded yet', style: TextStyle(color: AppColors.textSecondary, fontSize: 14))])));
+      Text('No events recorded yet', style: TextStyle(color: context.textSecondary, fontSize: 14))])));
 
     return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        Flexible(child: Text('Event Timeline (${_events.length})',
+        Flexible(child: Text('Event Timeline (${_list.total})',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)))),
-        const SizedBox(width: 8),
-        GestureDetector(onTap: _load, child: Icon(Icons.refresh, size: 18, color: AppColors.textSecondary)),
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: context.textPrimary))),
       ]),
       const SizedBox(height: 16),
-      ..._events.asMap().entries.map((e) => _item(e.value, e.key == _events.length - 1)),
+      ..._events.asMap().entries.map((e) => _item(e.value, e.key == _events.length - 1 && !_list.hasNext)),
+      if (_list.isLoadingMore)
+        const Padding(padding: EdgeInsets.symmetric(vertical: 8),
+          child: Center(child: SizedBox(width: 22, height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF166534)))))
+      else if (_list.hasError)
+        Center(child: TextButton(onPressed: _list.retry, child: const Text('Retry')))
+      else if (_list.hasNext)
+        Center(child: TextButton(onPressed: _list.loadMore, child: const Text('Load more'))),
     ]));
   }
 
   Widget _card(Widget child) => Container(padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12),
+    decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(12),
       border: Border.all(color: const Color(0xFFE7E5E4))), child: child);
 
   Widget _item(HerdEvent e, bool isLast) {
@@ -72,12 +113,12 @@ class _EventTimelineWidgetState extends State<EventTimelineWidget> {
       SizedBox(width: 40, child: Column(children: [
         Container(width: 28, height: 28, decoration: BoxDecoration(color: c.withOpacity(0.15), borderRadius: BorderRadius.circular(14)),
           child: Icon(_icon(e.eventType), size: 14, color: c)),
-        if (!isLast) Expanded(child: Container(width: 2, margin: const EdgeInsets.symmetric(vertical: 2), color: const Color(0xFFE2E8F0))),
+        if (!isLast) Expanded(child: Container(width: 2, margin: const EdgeInsets.symmetric(vertical: 2), color: context.borderColor)),
       ])),
       const SizedBox(width: 8),
       Expanded(child: Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFF1F5F9))),
+        decoration: BoxDecoration(color: context.bgColor, borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: context.neutralBgColor)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -90,9 +131,9 @@ class _EventTimelineWidgetState extends State<EventTimelineWidget> {
               style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)))),
           ]),
           if (e.payload.isNotEmpty) ...[const SizedBox(height: 6), Wrap(spacing: 8, runSpacing: 4,
-            children: _payloadItems(e).map((t) => Text(t, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)))).toList())],
+            children: _payloadItems(e).map((t) => Text(t, style: TextStyle(fontSize: 12, color: context.textSecondary))).toList())],
           if (e.notes != null && e.notes!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4),
-            child: Text(e.notes!, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontStyle: FontStyle.italic))),
+            child: Text(e.notes!, style: TextStyle(fontSize: 12, color: context.textSecondary, fontStyle: FontStyle.italic))),
           if (e.recordedByName != null) Padding(padding: const EdgeInsets.only(top: 4),
             child: Text('by ${e.recordedByName}', style: const TextStyle(fontSize: 10, color: Color(0xFF9CA3AF)))),
         ]))),
@@ -124,14 +165,14 @@ class _EventTimelineWidgetState extends State<EventTimelineWidget> {
     return items;
   }
 
-  Color _color(String t) => const {
+  Color _color(String t) => {
     'birth': Color(0xFFEC4899), 'calving': Color(0xFF059669), 'dry_off': Color(0xFFF59E0B),
-    'culling': Color(0xFFDC2626), 'sale': Color(0xFF3B82F6), 'death': Color(0xFF374151),
+    'culling': Color(0xFFDC2626), 'sale': Color(0xFF3B82F6), 'death': context.textPrimary,
     'heat_detected': Color(0xFFEF4444), 'ai_service': Color(0xFF6366F1), 'natural_service': Color(0xFF6366F1),
     'pregnancy_check_positive': Color(0xFF7C3AED), 'pregnancy_check_negative': Color(0xFFDC2626),
     'bcs_scored': Color(0xFF0EA5E9), 'weight_recorded': Color(0xFF3B82F6), 'movement': Color(0xFF14B8A6),
     'colostrum_given': Color(0xFFF59E0B), 'weaning': Color(0xFF8B5CF6),
-  }[t] ?? const Color(0xFF6B7280);
+  }[t] ?? context.textSecondary;
 
   IconData _icon(String t) => const {
     'birth': Icons.child_care, 'calving': Icons.child_friendly, 'dry_off': Icons.wb_sunny,

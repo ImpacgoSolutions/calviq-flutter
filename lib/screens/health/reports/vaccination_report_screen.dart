@@ -1,10 +1,15 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:calviq/widgets/report_truncation_note.dart';
+import '../../../widgets/export_sheet.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:intl/intl.dart';
 import '../../../services/report_service.dart';
+import 'package:calviq/utils/app_theme.dart';
+import 'package:calviq/widgets/custom_date_range_picker.dart';
+import '../../../widgets/empty_state.dart';
 
 class VaccinationReportScreen extends StatefulWidget {
   const VaccinationReportScreen({super.key});
@@ -18,7 +23,7 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
   Map<String, dynamic> _data = {};
   DateTime? _customStart;
   DateTime? _customEnd;
-  final List<String> _filters = ['day', 'week', 'month'];
+  final List<String> _filters = ['day', 'week', 'month', 'custom'];
 
   static const _purple = Color(0xFF8B5CF6);
   static const _darkPurple = Color(0xFF6D28D9);
@@ -28,17 +33,11 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
 
   Future<void> _pickRange() async {
     final now = DateTime.now();
-    final range = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2020), lastDate: now,
-      initialDateRange: DateTimeRange(
-        start: _customStart ?? now.subtract(const Duration(days: 30)),
-        end:   _customEnd   ?? now,
-      ),
-      builder: (ctx, c) => Theme(
-        data: Theme.of(ctx).copyWith(colorScheme: const ColorScheme.light(primary: Color(0xFF14532D))),
-        child: c!,
-      ),
+    final range = await showCustomDateRangePicker(
+      context,
+      initialStart: _customStart ?? now.subtract(const Duration(days: 30)),
+      initialEnd:   _customEnd   ?? now,
+      accentColor:  _darkPurple,
     );
     if (range != null) {
       setState(() { _filter = 'custom'; _customStart = range.start; _customEnd = range.end; });
@@ -180,14 +179,27 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
       pw.Container(padding: const pw.EdgeInsets.all(6), alignment: align,
           child: pw.Text(text, style: pw.TextStyle(fontSize: 10, fontWeight: isHeader ? pw.FontWeight.bold : pw.FontWeight.normal)));
 
+  // Export (Excel / CSV) with the period currently shown.
+  void _export() {
+    final range = exportRangeForFilter(_filter, _customStart, _customEnd);
+    showExportSheet(context,
+      reportTypes: const ['vaccinations'],
+      start: range.start, end: range.end,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final summary = _data['summary'] ?? {};
     final rows = _data['data'] ?? [];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
-      body: CustomScrollView(
+      backgroundColor: context.bgColor,
+      body: RefreshIndicator(
+        onRefresh: _loadReport,
+        color: const Color(0xFF166634),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverAppBar(
             expandedHeight: 180,
@@ -198,6 +210,7 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
               onPressed: () => Navigator.pop(context),
             ),
             actions: [
+              IconButton(icon: const Icon(Icons.file_download_outlined, color: Colors.white), tooltip: 'Export', onPressed: _export),
               IconButton(icon: const Icon(Icons.picture_as_pdf_rounded, color: Colors.white), onPressed: _shareReport),
             ],
             flexibleSpace: FlexibleSpaceBar(
@@ -227,17 +240,27 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
                 child: Row(mainAxisAlignment: MainAxisAlignment.center,
                   children: _filters.map((f) {
                     final sel = _filter == f;
+                    final label = f == 'custom'
+                        ? (sel && _customStart != null ? DateFormat('dd MMM').format(_customStart!) : 'CUSTOM')
+                        : f.toUpperCase();
                     return GestureDetector(
-                      onTap: () => setState(() { _filter = f; _loadReport(); }),
+                      onTap: () {
+                        if (f == 'custom') {
+                          _pickRange();
+                        } else {
+                          setState(() { _filter = f; _customStart = null; _customEnd = null; });
+                          _loadReport();
+                        }
+                      },
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 200),
                         margin: const EdgeInsets.symmetric(horizontal: 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                         decoration: BoxDecoration(
                           color: sel ? Colors.white : Colors.white.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: Text(f.toUpperCase(), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
+                        child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
                             color: sel ? _darkPurple : Colors.white)),
                       ),
                     );
@@ -248,17 +271,17 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
           ),
           if (_isLoading)
             const SliverFillRemaining(child: Center(child: CircularProgressIndicator(color: _purple)))
-          else
+          else ...[
             SliverToBoxAdapter(child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // Stats
                 Row(children: [
                   _statCard('Total', summary['total_vaccinations']?.toString() ?? '0',
-                      Icons.vaccines_rounded, _purple, const Color(0xFFF5F3FF)),
+                      Icons.vaccines_rounded, _purple, context.purpleBgColor),
                   const SizedBox(width: 10),
                   _statCard('Completed', summary['completed']?.toString() ?? '0',
-                      Icons.check_circle_rounded, const Color(0xFF10B981), const Color(0xFFF0FDF4)),
+                      Icons.check_circle_rounded, const Color(0xFF10B981), context.successBgColor),
                 ]),
                 const SizedBox(height: 10),
                 Row(children: [
@@ -267,24 +290,26 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
                   const SizedBox(width: 10),
                   _statCard('Overdue / Missed',
                       '${summary['overdue'] ?? 0} / ${summary['missed'] ?? 0}',
-                      Icons.warning_rounded, const Color(0xFFEF4444), const Color(0xFFFEF2F2)),
+                      Icons.warning_rounded, const Color(0xFFEF4444), context.errorBgColor),
                 ]),
                 const SizedBox(height: 24),
 
                 // Chart
-                const Text('VACCINATION TREND', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.8)),
+                Text('VACCINATION TREND', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: context.textSecondary, letterSpacing: 0.8)),
                 const SizedBox(height: 10),
                 Container(
                   height: 180,
                   padding: const EdgeInsets.fromLTRB(12, 16, 16, 8),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
+                  decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(16),
                       boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 10)]),
                   child: _buildChartData().isEmpty
                       ? _emptyChart()
                       : LineChart(LineChartData(
+                          minX: 0,
+                          maxX: _buildChartData().length <= 1 ? 1.0 : (_buildChartData().length - 1).toDouble(),
                           minY: 0,
                           gridData: FlGridData(show: true, drawVerticalLine: false,
-                              getDrawingHorizontalLine: (_) => FlLine(color: const Color(0xFFF1F5F9), strokeWidth: 1)),
+                              getDrawingHorizontalLine: (_) => FlLine(color: context.neutralBgColor, strokeWidth: 1)),
                           borderData: FlBorderData(show: false),
                           titlesData: FlTitlesData(show: false),
                           lineBarsData: [LineChartBarData(
@@ -297,16 +322,34 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
                 const SizedBox(height: 24),
 
                 // List
-                const Text('VACCINATION RECORDS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.8)),
+                Text('VACCINATION RECORDS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: context.textSecondary, letterSpacing: 0.8)),
                 const SizedBox(height: 10),
                 if (rows.isEmpty)
-                  _emptyState('No vaccination records found')
-                else
-                  ...rows.map((r) => _vaccineRow(r)),
-                const SizedBox(height: 20),
+                  const EmptyStateWidget(
+                    icon: Icons.vaccines_outlined,
+                    title: 'No Vaccination Data',
+                    subtitle: 'Vaccination statistics and compliance rates will appear here.',
+                  ),
+                if (_data['detail_truncated'] == true)
+                  ReportTruncationNote(
+                    shown: (rows as List).length,
+                    total: _data['detail_total'],
+                    onExport: _export,
+                  ),
               ]),
             )),
+            // Record rows are built as they scroll into view (a busy month can
+            // hold thousands of rows); same row widget as before.
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+              sliver: SliverList.builder(
+                itemCount: (rows as List).length,
+                itemBuilder: (context, i) => _vaccineRow(rows[i]),
+              ),
+            ),
+          ],
         ],
+      ),
       ),
     );
   }
@@ -314,7 +357,7 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
   Widget _statCard(String title, String value, IconData icon, Color color, Color bg) {
     return Expanded(child: Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14),
+      decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(14),
           boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8, offset: const Offset(0, 2))]),
       child: Row(children: [
         Container(width: 42, height: 42, decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
@@ -322,7 +365,7 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
         const SizedBox(width: 10),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: color)),
-          Text(title, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+          Text(title, style: TextStyle(fontSize: 11, color: context.textSecondary)),
         ])),
       ]),
     ));
@@ -334,7 +377,7 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12),
+      decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(12),
           boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 6, offset: const Offset(0, 2))]),
       child: Row(children: [
         Container(width: 44, height: 44,
@@ -343,13 +386,13 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(r['vaccine_name'] ?? 'Unknown',
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Color(0xFF0F172A))),
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: context.textPrimary)),
           const SizedBox(height: 2),
           Text('${r['cow_tag'] ?? '—'} · Block: ${r['block_name'] ?? '—'}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+              style: TextStyle(fontSize: 12, color: context.textSecondary)),
           const SizedBox(height: 2),
           Text('Disease: ${r['disease'] ?? '—'}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+              style: TextStyle(fontSize: 12, color: context.textSecondary)),
         ])),
         Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Container(
@@ -364,7 +407,7 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
           Text(_fmtDate(r['date']),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
+            style: TextStyle(fontSize: 11, color: context.textSecondary)),
         ])),
       ]),
     );
@@ -373,13 +416,6 @@ class _VaccinationReportScreenState extends State<VaccinationReportScreen> {
   Widget _emptyChart() => const Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
     Icon(Icons.bar_chart_rounded, size: 40, color: Color(0xFFCBD5E1)),
     SizedBox(height: 8), Text('No chart data', style: TextStyle(color: Color(0xFF94A3B8))),
-  ]));
-
-  Widget _emptyState(String msg) => Container(padding: const EdgeInsets.symmetric(vertical: 32),
-      alignment: Alignment.center, child: Column(children: [
-    const Icon(Icons.inbox_rounded, size: 48, color: Color(0xFFCBD5E1)),
-    const SizedBox(height: 12),
-    Text(msg, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14)),
   ]));
 
   void _showSnack(String msg) =>

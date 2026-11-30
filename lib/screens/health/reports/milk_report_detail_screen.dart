@@ -1,7 +1,11 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import '../../../services/report_service.dart';
+import 'package:calviq/utils/app_theme.dart';
+import 'package:calviq/widgets/custom_date_range_picker.dart';
+import '../../../widgets/empty_state.dart';
+import '../../../widgets/export_sheet.dart';
 
 class MilkReportDetailScreen extends StatefulWidget {
   const MilkReportDetailScreen({super.key});
@@ -26,18 +30,30 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
 
   Future<void> _load() async {
     setState(() => _isLoading = true);
-    final r = await ReportService.fetchMilkReport(
-      filter: _filter,
-      startDate: _customStart != null ? DateFormat('yyyy-MM-dd').format(_customStart!) : null,
-      endDate:   _customEnd   != null ? DateFormat('yyyy-MM-dd').format(_customEnd!)   : null,
-    );
-    if (mounted) setState(() { _data = r; _isLoading = false; });
+    try {
+      final r = await ReportService.fetchMilkReport(
+        filter: _filter,
+        startDate: _filter == 'custom' && _customStart != null ? DateFormat('yyyy-MM-dd').format(_customStart!) : null,
+        endDate:   _filter == 'custom' && _customEnd   != null ? DateFormat('yyyy-MM-dd').format(_customEnd!)   : null,
+      );
+      if (mounted) setState(() { _data = r; });
+    } catch (_) {
+      if (mounted) setState(() { _data = {}; });
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   Map<String, dynamic> get _summary => (_data['summary'] as Map<String, dynamic>?) ?? {};
   List<dynamic>        get _daily   => (_data['daily_data'] as List?) ?? [];
   List<dynamic>        get _rows    => (_data['data'] as List?) ?? [];
   List<dynamic>        get _fc      => (_data['forecast'] as List?) ?? [];
+  bool                 get _truncated => _data['detail_truncated'] == true;
+
+  void _export([List<String> types = const ['milk_entries', 'bulk_tank', 'cow_scc']]) {
+    final range = exportRangeForFilter(_filter, _customStart, _customEnd);
+    showExportSheet(context, reportTypes: types, start: range.start, end: range.end);
+  }
 
   double _n(dynamic v) => double.tryParse(v?.toString() ?? '0') ?? 0;
 
@@ -79,18 +95,11 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
   // ── Timeline picker ───────────────────────────────────────────────────
   Future<void> _pickCustomRange() async {
     final now = DateTime.now();
-    final range = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2020),
-      lastDate: now,
-      initialDateRange: DateTimeRange(
-        start: _customStart ?? now.subtract(const Duration(days: 30)),
-        end:   _customEnd   ?? now,
-      ),
-      builder: (ctx, child) => Theme(
-        data: Theme.of(ctx).copyWith(colorScheme: const ColorScheme.light(primary: Color(0xFF14532D))),
-        child: child!,
-      ),
+    final range = await showCustomDateRangePicker(
+      context,
+      initialStart: _customStart ?? now.subtract(const Duration(days: 30)),
+      initialEnd:   _customEnd   ?? now,
+      accentColor:  _blue,
     );
     if (range != null) {
       setState(() { _filter = 'custom'; _customStart = range.start; _customEnd = range.end; });
@@ -101,7 +110,7 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       body: SafeArea(child: Column(children: [
         _appBar(),
         _timeline(),
@@ -109,7 +118,11 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF3B82F6)))
           : _data.isEmpty
             ? _empty()
-            : _body(),
+            : RefreshIndicator(
+                onRefresh: _load,
+                color: const Color(0xFF166634),
+                child: _body(),
+              ),
         ),
       ])),
     );
@@ -117,17 +130,17 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
 
   // ── App bar ───────────────────────────────────────────────────────────
   Widget _appBar() => Container(
-    color: Colors.white,
+    color: context.cardColor,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
     child: Row(children: [
       IconButton(onPressed: () => Navigator.pop(context),
         icon: const Icon(Icons.arrow_back, size: 20), padding: EdgeInsets.zero,
         constraints: const BoxConstraints(minWidth: 36, minHeight: 36)),
-      const Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
         Text('Milk Production Report',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: context.textPrimary)),
         Text('Production trends & forecast',
-          style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+          style: TextStyle(fontSize: 11, color: context.textSecondary)),
       ])),
       IconButton(
         onPressed: () => setState(() => _showForecast = !_showForecast),
@@ -136,12 +149,18 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
         tooltip: _showForecast ? 'Hide forecast' : 'Show forecast',
         constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
       ),
+      IconButton(
+        onPressed: _export,
+        icon: const Icon(Icons.file_download_outlined, size: 20),
+        tooltip: 'Export',
+        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+      ),
     ]),
   );
 
   // ── Timeline selector ─────────────────────────────────────────────────
   Widget _timeline() => Container(
-    color: Colors.white,
+    color: context.cardColor,
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -164,7 +183,7 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: active ? _blue : const Color(0xFFF1F5F9),
+          color: active ? _blue : context.neutralBgColor,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(label, style: TextStyle(
@@ -184,7 +203,7 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: active ? _blue : const Color(0xFFF1F5F9),
+          color: active ? _blue : context.neutralBgColor,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: active ? _blue : const Color(0xFFCBD5E1)),
         ),
@@ -200,7 +219,7 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
   }
 
   // ── Body ──────────────────────────────────────────────────────────────
-  Widget _body() => ListView(padding: const EdgeInsets.all(16), children: [
+  Widget _body() => ListView(padding: const EdgeInsets.all(16), physics: const AlwaysScrollableScrollPhysics(), children: [
     _summaryCards(),
     const SizedBox(height: 16),
     _chartCard(),
@@ -209,6 +228,7 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
       _forecastCard(),
     ],
     const SizedBox(height: 16),
+    if (_truncated) _truncatedNote(),
     _tableCard(),
     const SizedBox(height: 24),
   ]);
@@ -226,9 +246,9 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
     child: Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(
@@ -238,7 +258,7 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
         ),
         const SizedBox(height: 8),
         Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: color)),
-        Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+        Text(label, style: TextStyle(fontSize: 11, color: context.textSecondary)),
       ]),
     ),
   );
@@ -255,15 +275,15 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
       ),
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Expanded(child: Text('Production Trend',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)))),
+          Expanded(child: Text('Production Trend',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.textPrimary))),
           if (_showForecast) _legendDot(_forecast, 'Forecast'),
           const SizedBox(width: 12),
           _legendDot(_blue, 'Actual'),
@@ -274,20 +294,20 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
           minY: 0, maxY: maxY * 1.2,
           gridData: FlGridData(
             show: true,
-            getDrawingHorizontalLine: (_) => FlLine(color: const Color(0xFFF1F5F9), strokeWidth: 1),
-            getDrawingVerticalLine: (_) => FlLine(color: const Color(0xFFF1F5F9), strokeWidth: 1),
+            getDrawingHorizontalLine: (_) => FlLine(color: context.neutralBgColor, strokeWidth: 1),
+            getDrawingVerticalLine: (_) => FlLine(color: context.neutralBgColor, strokeWidth: 1),
           ),
-          borderData: FlBorderData(show: true, border: Border.all(color: const Color(0xFFE5E7EB))),
+          borderData: FlBorderData(show: true, border: Border.all(color: context.borderColor)),
           titlesData: FlTitlesData(
             leftTitles: AxisTitles(sideTitles: SideTitles(
               showTitles: true, reservedSize: 38,
               getTitlesWidget: (v, _) => Text('${v.toInt()}L',
-                style: const TextStyle(fontSize: 9, color: Color(0xFF6B7280))),
+                style: TextStyle(fontSize: 9, color: context.textSecondary)),
             )),
             bottomTitles: AxisTitles(sideTitles: SideTitles(
               showTitles: true, reservedSize: 24, interval: (totalPoints / 5).ceilToDouble().clamp(1, 999),
               getTitlesWidget: (v, _) => Text(_dayLabel(v.toInt()),
-                style: const TextStyle(fontSize: 9, color: Color(0xFF6B7280))),
+                style: TextStyle(fontSize: 9, color: context.textSecondary)),
             )),
             topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
             rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -328,7 +348,7 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
   Widget _legendDot(Color color, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
     Container(width: 12, height: 3, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
     const SizedBox(width: 4),
-    Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+    Text(label, style: TextStyle(fontSize: 11, color: context.textSecondary)),
   ]);
 
   // ── Forecast insight card ─────────────────────────────────────────────
@@ -355,14 +375,14 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
             child: const Icon(Icons.auto_graph, color: Color(0xFF8B5CF6), size: 18),
           ),
           const SizedBox(width: 10),
-          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('14-Day Forecast', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF8B5CF6))),
-            Text('Based on 30-day rolling average', style: TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('14-Day Forecast', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF8B5CF6))),
+            Text('Based on 30-day rolling average', style: TextStyle(fontSize: 11, color: context.textSecondary)),
           ])),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: isUp ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
+              color: isUp ? context.successBorderColor : context.errorBgColor,
               borderRadius: BorderRadius.circular(20),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -388,7 +408,7 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
           isUp
             ? 'Production is trending upward. Maintain current feeding regime to achieve the forecast.'
             : 'Production may decline slightly. Review cow nutrition and monitor herd health.',
-          style: const TextStyle(fontSize: 12, color: Color(0xFF374151), height: 1.5),
+          style: TextStyle(fontSize: 12, color: context.textPrimary, height: 1.5),
         ),
       ]),
     );
@@ -397,37 +417,54 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
   Widget _forecastStat(String label, String value) => Column(
     crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF8B5CF6))),
-      Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280))),
+      Text(label, style: TextStyle(fontSize: 10, color: context.textSecondary)),
     ],
+  );
+
+  // ── Detail cap note (server returns the latest 1,000 per-cow rows) ────
+  Widget _truncatedNote() => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(children: [
+      Icon(Icons.info_outline, size: 16, color: context.textSecondary),
+      const SizedBox(width: 6),
+      Expanded(child: Text(
+        'Showing the latest ${NumberFormat.decimalPattern().format((_data['detail_limit'] as num?) ?? 1000)} entries — export for the full data',
+        style: TextStyle(fontSize: 12, color: context.textSecondary))),
+      TextButton(
+        onPressed: () => _export(const ['milk_entries']),
+        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 32)),
+        child: const Text('Export'),
+      ),
+    ]),
   );
 
   // ── Data table ────────────────────────────────────────────────────────
   Widget _tableCard() => Container(
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.cardColor,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFFE5E7EB)),
+      border: Border.all(color: context.borderColor),
     ),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
         child: Row(children: [
-          const Expanded(child: Text('Daily Records',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)))),
+          Expanded(child: Text('Daily Records',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.textPrimary))),
           Text('${_rows.length} entries',
-            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+            style: TextStyle(fontSize: 12, color: context.textSecondary)),
         ]),
       ),
       const SizedBox(height: 8),
       Container(
-        color: const Color(0xFFF8FAFC),
+        color: context.bgColor,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Row(children: const [
-          Expanded(flex: 2, child: Text('Cow', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF374151)))),
-          Expanded(flex: 2, child: Text('Date', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF374151)))),
-          Expanded(child: Text('Morn.', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF374151)))),
-          Expanded(child: Text('Eve.', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF374151)))),
-          Expanded(child: Text('Total', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF374151)))),
+        child: Row(children: [
+          Expanded(flex: 2, child: Text('Cow', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.textPrimary))),
+          Expanded(flex: 2, child: Text('Date', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.textPrimary))),
+          Expanded(child: Text('Morn.', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.textPrimary))),
+          Expanded(child: Text('Eve.', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.textPrimary))),
+          Expanded(child: Text('Total', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.textPrimary))),
         ]),
       ),
       const Divider(height: 1),
@@ -443,9 +480,9 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(children: [
               Expanded(flex: 2, child: Text(r['cow_name']?.toString() ?? '—',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)))),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: context.textPrimary))),
               Expanded(flex: 2, child: Text(_fmtDate(r['date']?.toString()),
-                style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)))),
+                style: TextStyle(fontSize: 12, color: context.textSecondary))),
               Expanded(child: Text('${_n(r['morning']).toStringAsFixed(1)}L',
                 textAlign: TextAlign.right,
                 style: const TextStyle(fontSize: 12, color: Color(0xFF3B82F6)))),
@@ -455,7 +492,7 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
               Expanded(child: Text('${total.toStringAsFixed(1)}L',
                 textAlign: TextAlign.right,
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
-                  color: isHigh ? const Color(0xFF16A34A) : const Color(0xFF1E293B)))),
+                  color: isHigh ? const Color(0xFF16A34A) : context.textPrimary))),
             ]),
           );
         },
@@ -475,9 +512,9 @@ class _MilkReportDetailScreenState extends State<MilkReportDetailScreen> {
     catch (_) { return d; }
   }
 
-  Widget _empty() => const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-    Icon(Icons.water_drop_outlined, size: 48, color: Color(0xFFCBD5E1)),
-    SizedBox(height: 12),
-    Text('No milk data for this period', style: TextStyle(color: Color(0xFF64748B))),
-  ]));
+  Widget _empty() => const EmptyStateWidget(
+    icon: Icons.water_drop_outlined,
+    title: 'No Milk Report Data',
+    subtitle: 'Milk production trends for the selected period will appear here.',
+  );
 }

@@ -1,4 +1,4 @@
-// lib/screens/herd/enhanced_cow_profile_screen.dart
+﻿// lib/screens/herd/enhanced_cow_profile_screen.dart
 //
 // DAIRYPRO V2 — Enhanced Cow Profile (Slide 4 Complete)
 // REPLACES: lib/screens/cow_profile_screen.dart
@@ -16,25 +16,28 @@
 //   Action sheets  — showLifecycleActions, showReproductionActions, showBcsScoring,
 //                     showMovementLog
 
-import 'package:dfms/models/cow_model.dart';
-import 'package:dfms/screens/add_cow_screen.dart';
-import 'package:dfms/screens/health/add_treatment_screen.dart';
-import 'package:dfms/screens/health/report_issue_screen.dart';
-import 'package:dfms/screens/herd/event_timeline_widget.dart';
-import 'package:dfms/screens/herd/herd_action_sheets.dart';
-import 'package:dfms/screens/herd/lifecycle_action_sheet.dart';
-import 'package:dfms/screens/herd/repro_kpi_widget.dart';
-import 'package:dfms/screens/herd/reproduction_action_sheet.dart';
-import 'package:dfms/services/cow_api_service.dart';
-import 'package:dfms/services/cow_operation_service.dart';
-import 'package:dfms/services/cow_profile_service.dart';
-import 'package:dfms/utils/constants.dart';
-import 'package:dfms/widgets/note_dialog.dart';
-import 'package:dfms/widgets/photo_capture_widget.dart';
+import 'package:calviq/models/cow_model.dart';
+import 'package:calviq/screens/add_cow_screen.dart';
+import 'package:calviq/screens/health/add_treatment_screen.dart';
+import 'package:calviq/screens/health/report_issue_screen.dart';
+import 'package:calviq/screens/herd/event_timeline_widget.dart';
+import 'package:calviq/screens/herd/herd_action_sheets.dart';
+import 'package:calviq/screens/herd/lifecycle_action_sheet.dart';
+import 'package:calviq/screens/herd/repro_kpi_widget.dart';
+import 'package:calviq/screens/herd/reproduction_action_sheet.dart';
+import 'package:calviq/services/cow_api_service.dart';
+import 'package:calviq/services/cow_operation_service.dart';
+import 'package:calviq/services/cow_profile_service.dart';
+import 'package:calviq/utils/app_theme.dart';
+import 'package:calviq/utils/constants.dart';
+import 'package:calviq/widgets/empty_state.dart';
+import 'package:calviq/widgets/note_dialog.dart';
+import 'package:calviq/widgets/photo_capture_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 
 class EnhancedCowProfileScreen extends StatefulWidget {
@@ -58,21 +61,28 @@ class _EnhancedCowProfileScreenState
   final GlobalKey _pageKey = GlobalKey();
 
   // Existing tabs
+  // Tabs show only the newest rows; the *Total fields hold the full count
+  // (server `include_total`), so headers keep showing "(N)" for all records.
   List<Map<String, dynamic>> _milkRecords = [];
+  int _milkTotal = 0;
   bool _milkLoading = true;
   List<Map<String, dynamic>> _healthRecords = [];
+  int _healthTotal = 0;
   bool _healthLoading = true;
   List<Map<String, dynamic>> _feedRecords = [];
+  int _feedTotal = 0;
   bool _feedLoading = true;
   List<Map<String, dynamic>> _blocks = [];
 
   // New V2 data
   Map<String, dynamic>? _lineage;
   List<ReproductionRecord> _reproHistory = [];
+  int _reproTotal = 0;
   bool _reproLoading = true;
   List<BcsRecord> _bcsHistory = [];
   bool _bcsLoading = true;
   List<Map<String, dynamic>> _movementHistory = [];
+  int _movementTotal = 0;
   bool _movementLoading = true;
 
   String _activeTab = 'overview';
@@ -122,9 +132,7 @@ class _EnhancedCowProfileScreenState
       } else {
         // Fallback to legacy endpoint
         final response = await CowProfileService.getCow(widget.cowId);
-        final raw = response.containsKey('data')
-            ? response['data'] as Map<String, dynamic>
-            : response;
+        final raw = response as Map<String, dynamic>;
         if (mounted) setState(() { _cow = _parseLegacy(raw); _loading = false; });
       }
       // Fire all secondary fetches
@@ -215,23 +223,36 @@ class _EnhancedCowProfileScreenState
     if (mounted) setState(() {});
   }
 
+  // Each tab shows at most _recentLimit rows → request only those (+ total).
+  static const int _recentLimit = 20;
+  static const int _movementLimit = 10;
+
   Future<void> _fetchMilkRecords() async {
-    try { _milkRecords = await CowProfileService.getMilkRecords(widget.cowId); } catch (_) {}
+    try {
+      final r = await CowProfileService.getRecentMilkRecords(widget.cowId, limit: _recentLimit);
+      _milkRecords = r.rows;
+      _milkTotal = r.total;
+    } catch (_) {}
     if (mounted) setState(() => _milkLoading = false);
   }
 
   Future<void> _fetchHealthRecords() async {
+    if (_cow == null || _cow!['tag'] == 'N/A') return;
     try {
-      if (_cow != null) {
-        // getHealthRecords takes TAG, not ID
-        _healthRecords = await CowProfileService.getHealthRecords(_cow!['tag']);
-      }
+      // getHealthRecords takes TAG, not ID
+      final r = await CowProfileService.getRecentHealthRecords(_cow!['tag'], limit: _recentLimit);
+      _healthRecords = r.rows;
+      _healthTotal = r.total;
     } catch (_) {}
     if (mounted) setState(() => _healthLoading = false);
   }
 
   Future<void> _fetchFeedRecords() async {
-    try { _feedRecords = await CowProfileService.getFeedRecords(widget.cowId); } catch (_) {}
+    try {
+      final r = await CowProfileService.getRecentFeedRecords(widget.cowId, limit: _recentLimit);
+      _feedRecords = r.rows;
+      _feedTotal = r.total;
+    } catch (_) {}
     if (mounted) setState(() => _feedLoading = false);
   }
 
@@ -241,7 +262,11 @@ class _EnhancedCowProfileScreenState
   }
 
   Future<void> _fetchReproHistory() async {
-    try { _reproHistory = await CowApiService.getReproductionHistory(widget.cowId); } catch (_) {}
+    try {
+      final r = await CowProfileService.getRecentReproductionRecords(widget.cowId, limit: _recentLimit);
+      _reproHistory = r.rows.map((j) => ReproductionRecord.fromJson(j)).toList();
+      _reproTotal = r.total;
+    } catch (_) {}
     if (mounted) setState(() => _reproLoading = false);
   }
 
@@ -251,7 +276,11 @@ class _EnhancedCowProfileScreenState
   }
 
   Future<void> _fetchMovementHistory() async {
-    try { _movementHistory = await CowApiService.getMovementHistory(widget.cowId); } catch (_) {}
+    try {
+      final r = await CowProfileService.getRecentMovements(widget.cowId, limit: _movementLimit);
+      _movementHistory = r.rows;
+      _movementTotal = r.total;
+    } catch (_) {}
     if (mounted) setState(() => _movementLoading = false);
   }
 
@@ -277,8 +306,8 @@ class _EnhancedCowProfileScreenState
       case 'dry': return const Color(0xFFF59E0B);
       case 'calf': return const Color(0xFF3B82F6);
       case 'sick': return const Color(0xFFDC2626);
-      case 'open': return const Color(0xFF6B7280);
-      default: return const Color(0xFF6B7280);
+      case 'open': return context.textSecondary;
+      default: return context.textSecondary;
     }
   }
 
@@ -294,11 +323,11 @@ class _EnhancedCowProfileScreenState
   Widget build(BuildContext context) {
     final hp = MediaQuery.of(context).size.width > 800 ? 32.0 : 16.0;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       body: SafeArea(child: RepaintBoundary(key: _pageKey, child: _loading
         ? const Center(child: CircularProgressIndicator(color: Color(0xFF166534)))
         : _cow == null
-          ? Center(child: Text('Cow not found', style: TextStyle(color: AppColors.textSecondary)))
+          ? Center(child: Text('cow_profile_not_found'.tr(), style: TextStyle(color: context.textSecondary)))
           : Column(children: [
               _buildAppBar(hp),
               const Divider(height: 1, color: Color(0xFFE7E5E4)),
@@ -320,7 +349,7 @@ class _EnhancedCowProfileScreenState
   }
 
   // ─── app bar ───
-  Widget _buildAppBar(double hp) => Container(color: Colors.white,
+  Widget _buildAppBar(double hp) => Container(color: context.cardColor,
     padding: EdgeInsets.symmetric(horizontal: hp, vertical: 8),
     child: Row(children: [
       SizedBox(width: 48, height: 48, child: IconButton(onPressed: () => context.pop(),
@@ -328,7 +357,7 @@ class _EnhancedCowProfileScreenState
       Expanded(child: Center(child: Text(_cow?['tag'] ?? '',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: _rf(18), fontWeight: FontWeight.w600, color: AppColors.textPrimary)))),
+        style: TextStyle(fontSize: _rf(18), fontWeight: FontWeight.w600, color: context.textPrimary)))),
       SizedBox(width: 48, height: 48, child: IconButton(onPressed: _showMenuOptions,
         icon: const Icon(Icons.more_vert, size: 20), padding: EdgeInsets.zero)),
     ]));
@@ -339,7 +368,7 @@ class _EnhancedCowProfileScreenState
     final sc = _statusColor(status);
     final tag = _cow!['tag']?.toString() ?? '';
     return Container(padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
+      decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE7E5E4))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -352,10 +381,10 @@ class _EnhancedCowProfileScreenState
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(tag,
               maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: _rf(18), fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+              style: TextStyle(fontSize: _rf(18), fontWeight: FontWeight.w700, color: context.textPrimary)),
             Text('${_cow!['breed']} • ${_cow!['serial'] ?? ''}',
               maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: _rf(13), color: AppColors.textSecondary)),
+              style: TextStyle(fontSize: _rf(13), color: context.textSecondary)),
           ])),
           Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(color: sc.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
@@ -365,10 +394,10 @@ class _EnhancedCowProfileScreenState
         ]),
         const SizedBox(height: 14),
         Row(children: [
-          _chip('Lactation', '${_cow!['lactation'] ?? 0}'),
+          _chip('cow_profile_stat_lactation'.tr(), '${_cow!['lactation'] ?? 0}'),
           _chip('DIM', _cow!['days_in_milk']?.toString() ?? '—'),
           _chip('BCS', _cow!['current_bcs']?.toString() ?? '—'),
-          _chip('Block', _blockName(_cow!['block_id'])),
+          _chip('add_cow_block'.tr(), _blockName(_cow!['block_id'])),
         ]),
         // Lineage
         if (_lineage != null || _cow!['dam_tag'] != null || _cow!['sire_tag'] != null) ...[
@@ -386,24 +415,24 @@ class _EnhancedCowProfileScreenState
           const SizedBox(height: 8),
           Wrap(spacing: 12, children: [
             if (_cow!['eid_tag'] != null) Text('EID: ${_cow!['eid_tag']}',
-              style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+              style: TextStyle(fontSize: 11, color: context.textSecondary)),
             if (_cow!['national_id'] != null) Text('NID: ${_cow!['national_id']}',
-              style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+              style: TextStyle(fontSize: 11, color: context.textSecondary)),
           ]),
         ],
       ]));
   }
 
   Widget _chip(String label, String val) => Expanded(child: Column(children: [
-    Text(val, style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-    Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+    Text(val, style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: context.textPrimary)),
+    Text(label, style: TextStyle(fontSize: 11, color: context.textSecondary)),
   ]));
 
   Widget _idChip(String label, String val) => Container(
     margin: const EdgeInsets.only(right: 8),
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(color: const Color(0xFFF3F4F6), borderRadius: BorderRadius.circular(6)),
-    child: Text('$label: $val', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B))));
+    decoration: BoxDecoration(color: context.neutralBgColor, borderRadius: BorderRadius.circular(6)),
+    child: Text('$label: $val', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: context.textSecondary)));
 
   // ─── quick actions ───
   Widget _quickActions() => SingleChildScrollView(scrollDirection: Axis.horizontal,
@@ -447,14 +476,14 @@ class _EnhancedCowProfileScreenState
         child: Container(margin: const EdgeInsets.only(right: 8),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: on ? AppColors.primary : Colors.white,
+            color: on ? AppColors.primary : context.cardColor,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: on ? AppColors.primary : const Color(0xFFE2E8F0))),
+            border: Border.all(color: on ? AppColors.primary : context.borderColor)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(t.icon, size: 14, color: on ? Colors.white : AppColors.textSecondary),
+            Icon(t.icon, size: 14, color: on ? Colors.white : context.textSecondary),
             const SizedBox(width: 6),
             Text(t.label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600,
-              color: on ? Colors.white : AppColors.textSecondary)),
+              color: on ? Colors.white : context.textSecondary)),
           ])));
     }).toList()));
 
@@ -474,19 +503,19 @@ class _EnhancedCowProfileScreenState
 
   // ════════════ OVERVIEW ════════════
   Widget _overviewTab() => _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Text('Details', style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+    Text('cow_profile_basic_info'.tr(), style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: context.textPrimary)),
     const SizedBox(height: 12),
-    _row('Tag Number', _cow!['tag']),
-    _row('Serial Number', _cow!['serial']),
-    _row('Breed', _cow!['breed']),
-    _row('Age', _cow!['age_months'] != null ? '${_cow!['age_months']} months' : _cow!['age']),
-    _row('Lactation Count', '${_cow!['lactation']}'),
-    _row('Block', _blockName(_cow!['block_id'])),
+    _row('add_cow_tag_number'.tr(), _cow!['tag']),
+    _row('add_cow_serial_number'.tr(), _cow!['serial']),
+    _row('add_cow_breed'.tr(), _cow!['breed']),
+    _row('add_cow_age'.tr(), _cow!['age_months'] != null ? '${_cow!['age_months']} months' : _cow!['age']),
+    _row('add_cow_lactation_count'.tr(), '${_cow!['lactation']}'),
+    _row('add_cow_block'.tr(), _blockName(_cow!['block_id'])),
     _row('Paddock', _cow!['current_paddock']),
     _row('Herd Group', _cow!['herd_group']),
-    if (_cow!['pregnancy_month'] != null) _row('Pregnancy', _cow!['pregnancy_month']),
+    if (_cow!['pregnancy_month'] != null) _row('add_cow_pregnancy_month'.tr(), _cow!['pregnancy_month']),
     if (_cow!['delivery_date'] != null) _row('Last Calving', _fmt(_cow!['delivery_date'])),
-    if (_cow!['expected_delivery_date'] != null) _row('Expected Calving', _fmt(_cow!['expected_delivery_date'])),
+    if (_cow!['expected_delivery_date'] != null) _row('add_cow_expected_delivery'.tr(), _fmt(_cow!['expected_delivery_date'])),
     if (_cow!['days_in_milk'] != null) _row('Days In Milk', '${_cow!['days_in_milk']}'),
     if (_cow!['days_open'] != null) _row('Days Open', '${_cow!['days_open']}'),
     if (_cow!['days_to_calving'] != null) _row('Days To Calving', '${_cow!['days_to_calving']}'),
@@ -494,27 +523,27 @@ class _EnhancedCowProfileScreenState
     if (_cow!['color_markings'] != null) _row('Markings', _cow!['color_markings']),
     if (_cow!['notes'] != null && _cow!['notes'].toString().isNotEmpty) ...[
       const Divider(height: 24),
-      Text('Notes', style: TextStyle(fontSize: _rf(14), fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+      Text('add_cow_notes'.tr(), style: TextStyle(fontSize: _rf(14), fontWeight: FontWeight.w600, color: context.textPrimary)),
       const SizedBox(height: 6),
-      Text(_cow!['notes'].toString(), style: TextStyle(fontSize: _rf(13), color: AppColors.textSecondary)),
+      Text(_cow!['notes'].toString(), style: TextStyle(fontSize: _rf(13), color: context.textSecondary)),
     ],
     if (_cow!['insurance_purchase_date'] != null || _cow!['insurance_expiry_date'] != null) ...[
       const Divider(height: 24),
-      Text('Insurance', style: TextStyle(fontSize: _rf(14), fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+      Text('Insurance', style: TextStyle(fontSize: _rf(14), fontWeight: FontWeight.w600, color: context.textPrimary)),
       const SizedBox(height: 6),
-      if (_cow!['insurance_purchase_date'] != null) _row('Purchased', _fmt(_cow!['insurance_purchase_date'])),
+      if (_cow!['insurance_purchase_date'] != null) _row('add_cow_purchase_date'.tr(), _fmt(_cow!['insurance_purchase_date'])),
       if (_cow!['insurance_expiry_date'] != null) _row('Expires', _fmt(_cow!['insurance_expiry_date'])),
       if (_cow!['claim_value'] != null) _row('Claim Value', '₹${_cow!['claim_value']}'),
       if (_cow!['premium_value'] != null) _row('Premium', '₹${_cow!['premium_value']}'),
     ],
     if (_cow!['purchaseArea'] != null && _cow!['purchaseArea'].toString().isNotEmpty) ...[
       const Divider(height: 24),
-      Text('Purchase', style: TextStyle(fontSize: _rf(14), fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+      Text('Purchase', style: TextStyle(fontSize: _rf(14), fontWeight: FontWeight.w600, color: context.textPrimary)),
       const SizedBox(height: 6),
-      if (_cow!['raw_purchase_date'] != null) _row('Date', _fmt(_cow!['raw_purchase_date'])),
-      _row('Area', _cow!['purchaseArea']),
-      if (_cow!['sellerName'].toString().isNotEmpty) _row('Seller', _cow!['sellerName']),
-      if (_cow!['sellerContact'].toString().isNotEmpty) _row('Contact', _cow!['sellerContact']),
+      if (_cow!['raw_purchase_date'] != null) _row('add_cow_purchase_date'.tr(), _fmt(_cow!['raw_purchase_date'])),
+      _row('add_cow_purchase_area'.tr(), _cow!['purchaseArea']),
+      if (_cow!['sellerName'].toString().isNotEmpty) _row('add_cow_seller_name'.tr(), _cow!['sellerName']),
+      if (_cow!['sellerContact'].toString().isNotEmpty) _row('add_cow_seller_contact'.tr(), _cow!['sellerContact']),
     ],
     const Divider(height: 24),
     PhotoCaptureWidget(recordType: 'cows', recordId: widget.cowId),
@@ -529,22 +558,22 @@ class _EnhancedCowProfileScreenState
       if (_lineage != null && _lineage!['offspring'] is List)
         Padding(padding: const EdgeInsets.only(top: 8),
           child: Text('Offspring: ${(_lineage!['offspring'] as List).length}',
-            style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)))),
+            style: TextStyle(fontSize: 13, color: context.textSecondary))),
     ]),
     const SizedBox(height: 12),
     _section('Location & Movement', [
       _row('Paddock', _cow!['current_paddock']),
       _row('Shed', _cow!['current_shed']),
-      _row('Block', _blockName(_cow!['block_id'])),
+      _row('add_cow_block'.tr(), _blockName(_cow!['block_id'])),
       _row('Herd Group', _cow!['herd_group']),
     ]),
     const SizedBox(height: 12),
     _section('Identification', [
-      _row('Tag', _cow!['tag']),
+      _row('add_cow_tag_number'.tr(), _cow!['tag']),
       if (_cow!['eid_tag'] != null) _row('EID Tag', _cow!['eid_tag']),
       if (_cow!['national_id'] != null) _row('National ID', _cow!['national_id']),
       if (_cow!['current_weight_kg'] != null) _row('Current Weight', '${_cow!['current_weight_kg']} kg'),
-      if (_cow!['birth_date'] != null) _row('Birth Date', _fmt(_cow!['birth_date'])),
+      if (_cow!['birth_date'] != null) _row('add_cow_dob'.tr(), _fmt(_cow!['birth_date'])),
       if (_cow!['color_markings'] != null) _row('Markings', _cow!['color_markings']),
     ]),
     const SizedBox(height: 12),
@@ -552,13 +581,13 @@ class _EnhancedCowProfileScreenState
     _movementLoading
       ? const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()))
       : _movementHistory.isEmpty ? const SizedBox()
-        : _section('Recent Movements (${_movementHistory.length})',
+        : _section('Recent Movements ($_movementTotal)',
             _movementHistory.take(10).map((m) => Padding(padding: const EdgeInsets.only(bottom: 6),
               child: Row(children: [
                 const Icon(Icons.swap_horiz, size: 14, color: Color(0xFF14B8A6)),
                 const SizedBox(width: 8),
                 Expanded(child: Text('→ ${m['to_paddock'] ?? m['to_shed'] ?? m['to_block'] ?? 'Unknown'}',
-                  style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)))),
+                  style: TextStyle(fontSize: 13, color: context.textPrimary))),
                 Text(_fmt(m['movement_date'] ?? m['created_at']),
                   style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
               ]))).toList()),
@@ -573,18 +602,22 @@ class _EnhancedCowProfileScreenState
       _row('Last Service', _fmt(_cow!['last_service_date'])),
       _row('Service Bull', _cow!['last_service_bull']),
       _row('Service Count', '${_cow!['service_count'] ?? 0}'),
-      _row('Pregnant', _cow!['pregnancy_confirmed'] == true ? 'Yes' : 'No'),
-      if (_cow!['pregnancy_month'] != null) _row('Pregnancy Month', _cow!['pregnancy_month']),
-      if (_cow!['expected_delivery_date'] != null) _row('Expected Calving', _fmt(_cow!['expected_delivery_date'])),
+      _row('Pregnant', _cow!['pregnancy_confirmed'] == true ? 'common_yes'.tr() : 'common_no'.tr()),
+      if (_cow!['pregnancy_month'] != null) _row('add_cow_pregnancy_month'.tr(), _cow!['pregnancy_month']),
+      if (_cow!['expected_delivery_date'] != null) _row('add_cow_expected_delivery'.tr(), _fmt(_cow!['expected_delivery_date'])),
       if (_cow!['days_open'] != null) _row('Days Open', '${_cow!['days_open']}'),
     ]),
     const SizedBox(height: 12),
     _reproLoading
       ? const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()))
-      : _reproHistory.isEmpty ? _empty('No reproduction records yet')
+      : _reproHistory.isEmpty ? const EmptyStateWidget(
+          icon: Icons.favorite_outline_rounded,
+          title: 'No Breeding Records',
+          subtitle: 'Breeding and reproductive history for this cow will appear here.',
+        )
         : _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Reproduction History (${_reproHistory.length})',
-              style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+            Text('Reproduction History ($_reproTotal)',
+              style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: context.textPrimary)),
             const SizedBox(height: 12),
             ..._reproHistory.take(20).map(_reproRow),
           ])),
@@ -596,25 +629,25 @@ class _EnhancedCowProfileScreenState
     final c = r.recordType == 'heat_detection' ? const Color(0xFFEF4444)
         : r.recordType.contains('service') ? const Color(0xFF3B82F6)
         : r.recordType.contains('pregnancy') ? const Color(0xFF7C3AED)
-        : r.recordType == 'calving' ? const Color(0xFF059669) : const Color(0xFF6B7280);
+        : r.recordType == 'calving' ? const Color(0xFF059669) : context.textSecondary;
     return Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(color: context.bgColor, borderRadius: BorderRadius.circular(8)),
       child: Row(children: [
         Container(width: 8, height: 8, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(4))),
         const SizedBox(width: 10),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(r.recordType.replaceAll('_', ' ').toUpperCase(),
             style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c)),
-          if (r.bullCode != null) Text('Bull: ${r.bullCode}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-          if (r.technician != null) Text('Tech: ${r.technician}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-          if (r.pregResult != null) Text('Result: ${r.pregResult}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+          if (r.bullCode != null) Text('Bull: ${r.bullCode}', style: TextStyle(fontSize: 11, color: context.textSecondary)),
+          if (r.technician != null) Text('Tech: ${r.technician}', style: TextStyle(fontSize: 11, color: context.textSecondary)),
+          if (r.pregResult != null) Text('Result: ${r.pregResult}', style: TextStyle(fontSize: 11, color: context.textSecondary)),
         ])),
         Text(DateFormat('dd MMM yy').format(r.eventDate), style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
       ]));
   }
 
   Widget _bcsSection() => _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Text('Body Condition Score', style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+    Text('Body Condition Score', style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: context.textPrimary)),
     const SizedBox(height: 8),
     if (_cow!['current_bcs'] != null) ...[
       Row(children: [
@@ -630,7 +663,7 @@ class _EnhancedCowProfileScreenState
     if (_bcsLoading)
       const Center(child: Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator()))
     else if (_bcsHistory.isEmpty)
-      Text('No BCS history', style: TextStyle(color: AppColors.textSecondary, fontSize: 13))
+      Text('No BCS history', style: TextStyle(color: context.textSecondary, fontSize: 13))
     else ...[
       SizedBox(height: 60, child: Row(crossAxisAlignment: CrossAxisAlignment.end,
         children: _bcsHistory.take(12).toList().reversed.map((b) {
@@ -650,27 +683,31 @@ class _EnhancedCowProfileScreenState
   // ════════════ MILK ════════════
   Widget _milkTab() {
     if (_milkLoading) return _loader();
-    if (_milkRecords.isEmpty) return _empty('No milk records found');
+    if (_milkRecords.isEmpty) return const EmptyStateWidget(
+      icon: Icons.water_drop_outlined,
+      title: 'No Milk Records',
+      subtitle: 'Milk production records for this cow will appear here.',
+    );
     return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Milk Records (${_milkRecords.length})',
-        style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+      Text('Milk Records ($_milkTotal)',
+        style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: context.textPrimary)),
       const SizedBox(height: 12),
       ..._milkRecords.take(20).map((r) {
-        final morning = r['morning'] ?? r['morning_quantity'] ?? 0;
-        final evening = r['evening'] ?? r['evening_quantity'] ?? 0;
-        final total = (morning is num ? morning : 0) + (evening is num ? evening : 0);
+        final morning = num.tryParse(r['morning_milk']?.toString() ?? '') ?? 0;
+        final evening = num.tryParse(r['evening_milk']?.toString() ?? '') ?? 0;
+        final total = num.tryParse(r['total_milk']?.toString() ?? '') ?? (morning + evening);
         return Container(margin: const EdgeInsets.only(bottom: 6), padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(color: context.bgColor, borderRadius: BorderRadius.circular(8)),
           child: Row(children: [
             const Icon(Icons.water_drop, size: 16, color: Color(0xFF3B82F6)),
             const SizedBox(width: 8),
             Expanded(child: Text(_fmt(r['entry_date'] ?? r['date']),
-              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)))),
-            Text('AM: ${morning}L', style: const TextStyle(fontSize: 12, color: Color(0xFF059669))),
+              style: TextStyle(fontSize: 13, color: context.textSecondary))),
+            Text('AM: ${morning.toStringAsFixed(1)}L', style: const TextStyle(fontSize: 12, color: Color(0xFF059669))),
             const SizedBox(width: 8),
-            Text('PM: ${evening}L', style: const TextStyle(fontSize: 12, color: Color(0xFF3B82F6))),
+            Text('PM: ${evening.toStringAsFixed(1)}L', style: const TextStyle(fontSize: 12, color: Color(0xFF3B82F6))),
             const SizedBox(width: 8),
-            Text('${total}L', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+            Text('${total.toStringAsFixed(1)}L', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: context.textPrimary)),
           ]));
       }),
     ]));
@@ -679,22 +716,26 @@ class _EnhancedCowProfileScreenState
   // ════════════ HEALTH ════════════
   Widget _healthTab() {
     if (_healthLoading) return _loader();
-    if (_healthRecords.isEmpty) return _empty('No health records found');
+    if (_healthRecords.isEmpty) return const EmptyStateWidget(
+      icon: Icons.health_and_safety_outlined,
+      title: 'No Health Records',
+      subtitle: 'Health events and treatments for this cow will appear here.',
+    );
     return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Health Records (${_healthRecords.length})',
-        style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+      Text('Health Records ($_healthTotal)',
+        style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: context.textPrimary)),
       const SizedBox(height: 12),
       ..._healthRecords.take(20).map((r) => Container(
         margin: const EdgeInsets.only(bottom: 6), padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(color: context.bgColor, borderRadius: BorderRadius.circular(8)),
         child: Row(children: [
           const Icon(Icons.medical_services, size: 16, color: Color(0xFFDC2626)),
           const SizedBox(width: 8),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(r['diagnosis']?.toString() ?? 'Treatment',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E293B))),
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.textPrimary)),
             Text(r['medication_name']?.toString() ?? '',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+              style: TextStyle(fontSize: 12, color: context.textSecondary)),
           ])),
           Text(_fmt(r['treatment_date']), style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
         ]))),
@@ -704,49 +745,48 @@ class _EnhancedCowProfileScreenState
   // ════════════ FEED ════════════
   Widget _feedTab() {
     if (_feedLoading) return _loader();
-    if (_feedRecords.isEmpty) return _empty('No feed records found');
+    if (_feedRecords.isEmpty) return const EmptyStateWidget(
+      icon: Icons.grass_outlined,
+      title: 'No Feed Records',
+      subtitle: 'Feed consumption records for this cow will appear here.',
+    );
     return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Feed Records (${_feedRecords.length})',
-        style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+      Text('Feed Records ($_feedTotal)',
+        style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: context.textPrimary)),
       const SizedBox(height: 12),
       ..._feedRecords.take(20).map((r) => Container(
         margin: const EdgeInsets.only(bottom: 6), padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(color: context.bgColor, borderRadius: BorderRadius.circular(8)),
         child: Row(children: [
           const Icon(Icons.restaurant, size: 16, color: Color(0xFFF59E0B)),
           const SizedBox(width: 8),
           Expanded(child: Text(r['feed_type']?.toString() ?? r['item_name']?.toString() ?? 'Feed',
-            style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)))),
+            style: TextStyle(fontSize: 13, color: context.textPrimary))),
           Text('${r['quantity'] ?? r['amount'] ?? ''}',
-            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+            style: TextStyle(fontSize: 12, color: context.textSecondary)),
         ]))),
     ]));
   }
 
   // ════════════ SHARED WIDGETS ════════════
   Widget _card(Widget child) => Container(padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12),
+    decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(12),
       border: Border.all(color: const Color(0xFFE7E5E4))), child: child);
 
   Widget _section(String title, List<Widget> children) => _card(Column(
     crossAxisAlignment: CrossAxisAlignment.start,
-    children: [Text(title, style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+    children: [Text(title, style: TextStyle(fontSize: _rf(15), fontWeight: FontWeight.w700, color: context.textPrimary)),
       const SizedBox(height: 10), ...children]));
 
   Widget _row(String label, dynamic value) {
     final v = value?.toString() ?? '—';
     return Padding(padding: const EdgeInsets.only(bottom: 8),
       child: Row(children: [
-        SizedBox(width: 130, child: Text(label, style: TextStyle(fontSize: _rf(13), color: AppColors.textSecondary))),
+        SizedBox(width: 130, child: Text(label, style: TextStyle(fontSize: _rf(13), color: context.textSecondary))),
         Expanded(child: Text(v == 'null' || v.isEmpty ? '—' : v,
-          style: TextStyle(fontSize: _rf(13), fontWeight: FontWeight.w600, color: AppColors.textPrimary))),
+          style: TextStyle(fontSize: _rf(13), fontWeight: FontWeight.w600, color: context.textPrimary))),
       ]));
   }
-
-  Widget _empty(String msg) => Container(padding: const EdgeInsets.all(30),
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: const Color(0xFFE7E5E4))),
-    child: Center(child: Text(msg, style: TextStyle(color: AppColors.textSecondary, fontSize: _rf(14)))));
 
   Widget _loader() => const Center(child: Padding(padding: EdgeInsets.all(30), child: CircularProgressIndicator()));
 
@@ -760,7 +800,7 @@ class _EnhancedCowProfileScreenState
 
   void _deleteCowWithNote() {
     showDialog(context: context, builder: (ctx) => NoteDialog(
-      title: 'Delete Cow', action: 'Delete', cowTag: _cow?['tag'] ?? '',
+      title: 'cow_profile_delete'.tr(), action: 'common_delete'.tr(), cowTag: _cow?['tag'] ?? '',
       onConfirm: (note) async {
         Navigator.pop(ctx);
         try {
@@ -773,32 +813,32 @@ class _EnhancedCowProfileScreenState
           await CowOperationService.deleteCow(widget.cowId);
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Cow deleted'), backgroundColor: Color(0xFF10B981)));
+              SnackBar(content: Text('cow_profile_delete_success'.tr(args: [_cow?['tag'] ?? ''])), backgroundColor: const Color(0xFF10B981)));
             context.pop();
           }
         } catch (e) {
           if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Failed: $e'), backgroundColor: const Color(0xFFDC2626)));
+            SnackBar(content: Text('cow_profile_delete_failed'.tr(args: [e.toString()])), backgroundColor: const Color(0xFFDC2626)));
         }
       }));
   }
 
   void _moveToBlockWithNote() {
     if (_blocks.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No blocks loaded')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('cow_profile_no_blocks'.tr())));
       return;
     }
     showDialog(context: context, builder: (ctx) {
       String? selectedBlock;
       return StatefulBuilder(builder: (ctx, setDlg) => AlertDialog(
-        title: const Text('Move to Block'),
+        title: Text('cow_profile_move_title'.tr()),
         content: DropdownButtonFormField<String>(
-          value: selectedBlock, hint: const Text('Select block'),
+          value: selectedBlock, hint: Text('cow_profile_select_block'.tr()),
           items: _blocks.map((b) => DropdownMenuItem(
             value: b['id']?.toString(), child: Text(b['block_name'] ?? 'Unknown'))).toList(),
           onChanged: (v) => setDlg(() => selectedBlock = v)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('common_cancel'.tr())),
           ElevatedButton(
             onPressed: selectedBlock == null ? null : () async {
               Navigator.pop(ctx);
@@ -807,13 +847,13 @@ class _EnhancedCowProfileScreenState
                 await CowOperationService.moveCowToBlock(widget.cowId, selectedBlock!);
                 _fullRefresh();
                 if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Moved successfully'), backgroundColor: Color(0xFF10B981)));
+                  SnackBar(content: Text('cow_profile_moved_success'.tr(args: [_cow?['tag'] ?? ''])), backgroundColor: const Color(0xFF10B981)));
               } catch (e) {
                 if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Failed: $e'), backgroundColor: const Color(0xFFDC2626)));
+                  SnackBar(content: Text('cow_profile_move_failed'.tr(args: [e.toString()])), backgroundColor: const Color(0xFFDC2626)));
               }
             },
-            child: const Text('Move')),
+            child: Text('common_move'.tr())),
         ]));
     });
   }
@@ -834,24 +874,24 @@ class _EnhancedCowProfileScreenState
 
   // ════════════ MENU ════════════
   void _showMenuOptions() {
-    showModalBottomSheet(context: context, backgroundColor: Colors.white,
+    showModalBottomSheet(context: context, backgroundColor: context.cardColor,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       isScrollControlled: true,
       builder: (context) => DraggableScrollableSheet(
         expand: false, initialChildSize: 0.65, minChildSize: 0.3, maxChildSize: 0.9,
         builder: (context, scrollController) => Container(
-          decoration: const BoxDecoration(borderRadius: BorderRadius.vertical(top: Radius.circular(20)), color: Colors.white),
+          decoration: BoxDecoration(borderRadius: const BorderRadius.vertical(top: Radius.circular(20)), color: context.cardColor),
           child: Column(children: [
             Center(child: Container(width: 40, height: 4, margin: const EdgeInsets.only(top: 8, bottom: 16),
-              decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)))),
-            Text('Cow Options', style: TextStyle(fontSize: _rf(18), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+              decoration: BoxDecoration(color: context.borderColor, borderRadius: BorderRadius.circular(2)))),
+            Text('cow_profile_options'.tr(), style: TextStyle(fontSize: _rf(18), fontWeight: FontWeight.w700, color: context.textPrimary)),
             const SizedBox(height: 4),
-            Text('Actions for ${_cow?['tag'] ?? 'Cow'}',
-              style: TextStyle(fontSize: _rf(14), color: const Color(0xFF64748B))),
+            Text('cow_profile_move_subtitle'.tr(args: [_cow?['tag'] ?? '']),
+              style: TextStyle(fontSize: _rf(14), color: context.textSecondary)),
             const SizedBox(height: 20),
             Expanded(child: ListView(controller: scrollController,
               padding: const EdgeInsets.symmetric(horizontal: 20), children: [
-              _mOpt(Icons.edit, 'Edit Profile', () { Navigator.pop(context); _editCowProfile(); }),
+              _mOpt(Icons.edit, 'cow_profile_edit'.tr(), () { Navigator.pop(context); _editCowProfile(); }),
               const SizedBox(height: 8),
               _mOpt(Icons.sync_alt, 'Lifecycle Event', () { Navigator.pop(context);
                 showLifecycleActions(context, cowId: widget.cowId, cowTag: _cow!['tag'],
@@ -873,21 +913,21 @@ class _EnhancedCowProfileScreenState
                   cowTag: _cow!['tag']).then((r) { if (r == true) _fullRefresh(); });
               }, color: const Color(0xFFF59E0B)),
               const SizedBox(height: 8),
-              _mOpt(Icons.domain, 'Move to Block', () { Navigator.pop(context); _moveToBlockWithNote(); }),
+              _mOpt(Icons.domain, 'cow_profile_move_block'.tr(), () { Navigator.pop(context); _moveToBlockWithNote(); }),
               const SizedBox(height: 8),
-              _mOpt(Icons.medical_services, 'Add Health Record', () { Navigator.pop(context); _addHealthRecord(); }),
+              _mOpt(Icons.medical_services, 'cow_profile_add_health'.tr(), () { Navigator.pop(context); _addHealthRecord(); }),
               const SizedBox(height: 8),
-              _mOpt(Icons.flag, 'Report Issue', () { Navigator.pop(context); _reportIssue(); }),
+              _mOpt(Icons.flag, 'cow_profile_report_issue'.tr(), () { Navigator.pop(context); _reportIssue(); }),
               const SizedBox(height: 8),
-              _mOpt(Icons.delete, 'Delete Cow', () { Navigator.pop(context); _deleteCowWithNote(); },
+              _mOpt(Icons.delete, 'cow_profile_delete'.tr(), () { Navigator.pop(context); _deleteCowWithNote(); },
                 color: const Color(0xFFEF4444)),
             ])),
             Padding(padding: const EdgeInsets.all(20), child: SizedBox(width: double.infinity,
               child: OutlinedButton(onPressed: () => Navigator.pop(context),
                 style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14),
-                  side: const BorderSide(color: Color(0xFFE2E8F0)),
+                  side: BorderSide(color: context.borderColor),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-                child: Text('Cancel', style: TextStyle(color: const Color(0xFF64748B),
+                child: Text('common_cancel'.tr(), style: TextStyle(color: context.textSecondary,
                   fontWeight: FontWeight.w600, fontSize: _rf(14)))))),
           ]))));
   }
@@ -895,14 +935,14 @@ class _EnhancedCowProfileScreenState
   Widget _mOpt(IconData ic, String lbl, VoidCallback fn, {Color color = const Color(0xFF3B82F6)}) =>
     Material(color: Colors.transparent, child: InkWell(onTap: fn, borderRadius: BorderRadius.circular(12),
       child: Container(padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0))),
+        decoration: BoxDecoration(color: context.bgColor, borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: context.borderColor)),
         child: Row(children: [
           Container(width: 36, height: 36,
             decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
             child: Icon(ic, color: color, size: 18)),
           const SizedBox(width: 12),
-          Text(lbl, style: TextStyle(fontSize: _rf(14), fontWeight: FontWeight.w500, color: AppColors.textPrimary)),
+          Text(lbl, style: TextStyle(fontSize: _rf(14), fontWeight: FontWeight.w500, color: context.textPrimary)),
         ]))));
 
 }

@@ -30,7 +30,24 @@ class EquipmentService {
     await ApiClient.delete('/equipment/$id');
   }
 
+  static Future<List<Map<String, dynamic>>> getOverdueEquipment() async {
+    try {
+      final r = await ApiClient.get('/equipment/overdue');
+      return (r as List? ?? []).cast<Map<String, dynamic>>();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Paginated list endpoint for PaginatedListController (sorted by name).
+  static const String equipmentEndpoint = '/equipment';
+
   // ── Maintenance Logs ────────────────────────────────────────────────────────
+
+  /// Paginated maintenance-log endpoint (newest first) for
+  /// PaginatedListController: one equipment's logs, or all logs.
+  static String maintenanceLogsEndpoint({String? equipmentId}) =>
+      equipmentId != null ? '/equipment/$equipmentId/maintenance' : '/maintenance';
 
   /// If [equipmentId] is provided, returns logs for that equipment only.
   /// Otherwise returns all maintenance logs across all equipment.

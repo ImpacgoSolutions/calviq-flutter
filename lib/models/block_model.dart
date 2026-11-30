@@ -18,8 +18,8 @@ class Block {
 
   factory Block.fromJson(Map<String, dynamic> json) {
     return Block(
-      id: json['id'] as String,
-      name: json['block_name'] as String,
+      id: json['id']?.toString() ?? '',
+      name: json['block_name']?.toString() ?? '',
       animalCount: _toInt(json['animal_count']),
       capacity: _toInt(json['capacity']),
     );

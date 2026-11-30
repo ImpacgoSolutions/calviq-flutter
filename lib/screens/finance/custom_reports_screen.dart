@@ -1,7 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../services/finance_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
 
 class CustomReportsScreen extends StatefulWidget {
   const CustomReportsScreen({super.key});
@@ -35,22 +38,21 @@ class _CustomReportsScreenState extends State<CustomReportsScreen> {
     final hasData = _n(kpis['total_income']) > 0 || _n(kpis['total_expense']) > 0;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white, elevation: 0,
-        leading: IconButton(icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)), onPressed: () => Navigator.pop(context)),
-        title: Text('Custom Reports', style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+        backgroundColor: context.surfaceColor, elevation: 0,
+        leading: IconButton(icon: Icon(Icons.arrow_back, color: context.textPrimary), onPressed: () => Navigator.pop(context)),
+        title: Text('finance_custom_reports'.tr(), style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: context.textPrimary)),
         centerTitle: true,
         actions: [
           DropdownButton<int>(
             value: _months,
             underline: const SizedBox(),
-            style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B), fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: 13, color: context.textPrimary, fontWeight: FontWeight.w600),
             items: [1, 3, 6, 12].map((m) => DropdownMenuItem(value: m, child: Text('${m}mo'))).toList(),
             onChanged: (v) { setState(() => _months = v!); _load(); },
           ),
           const SizedBox(width: 4),
-          IconButton(icon: const Icon(Icons.refresh, color: Color(0xFFDC2626)), onPressed: _load),
           if (!_loading && hasData)
             IconButton(
               icon: const Icon(Icons.share, color: Color(0xFFDC2626)),
@@ -61,19 +63,26 @@ class _CustomReportsScreenState extends State<CustomReportsScreen> {
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: Color(0xFFDC2626)))
-          : SingleChildScrollView(
+          : RefreshIndicator(
+              onRefresh: _load,
+              color: const Color(0xFF166634),
+              child: SingleChildScrollView(
               padding: EdgeInsets.all(hp),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 _purposeBanner(),
                 const SizedBox(height: 20),
                 if (!hasData)
-                  _noDataCard()
+                  const EmptyStateWidget(
+                    icon: Icons.bar_chart_rounded,
+                    title: 'No Custom Reports',
+                    subtitle: "Create custom reports to analyse your farm's performance and data.",
+                  )
                 else ...[
                   _headerCard(kpis),
                   const SizedBox(height: 20),
                   Text('KEY PERFORMANCE INDICATORS',
                       style: TextStyle(fontSize: _rfs(11), fontWeight: FontWeight.w600,
-                          color: const Color(0xFF64748B), letterSpacing: 0.5)),
+                          color: context.textSecondary, letterSpacing: 0.5)),
                   const SizedBox(height: 12),
                   _kpiGrid(kpis, vsPrev),
                   const SizedBox(height: 20),
@@ -82,26 +91,25 @@ class _CustomReportsScreenState extends State<CustomReportsScreen> {
                 const SizedBox(height: 20),
               ]),
             ),
+          ),
     );
   }
 
   Widget _purposeBanner() {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(12),
+      decoration: BoxDecoration(color: context.errorBgColor, borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFFFCA5A5))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           const Icon(Icons.dashboard_customize, color: Color(0xFFDC2626), size: 16),
           const SizedBox(width: 8),
-          Text('What is this report?',
+          Text('finance_how_to_use_title'.tr(),
               style: TextStyle(fontSize: _rfs(13), fontWeight: FontWeight.w700, color: const Color(0xFF7F1D1D))),
         ]),
         const SizedBox(height: 8),
         Text(
-          'This dashboard pulls all your financial data together into one summary. '
-          'Select the period (1 month, 3 months, 6 months, or 12 months) and tap the Share button to copy a formatted text report.\n\n'
-          'Share with your bank manager, accountant, or financial advisor via WhatsApp or Email.',
+          'finance_how_to_use_body'.tr(),
           style: TextStyle(fontSize: _rfs(12), color: const Color(0xFF7F1D1D), height: 1.5),
         ),
       ]),
@@ -132,9 +140,9 @@ class _CustomReportsScreenState extends State<CustomReportsScreen> {
             style: const TextStyle(fontSize: 11, color: Colors.white70)),
         const SizedBox(height: 16),
         Wrap(spacing: 10, runSpacing: 8, children: [
-          _headerStat('Total Income', '₹${income.toInt()}'),
-          _headerStat('Total Expenses', '₹${expense.toInt()}'),
-          _headerStat('Net Profit', '₹${net.toInt()}'),
+          _headerStat('finance_income_month'.tr(), '₹${income.toInt()}'),
+          _headerStat('finance_expenses_month'.tr(), '₹${expense.toInt()}'),
+          _headerStat('finance_net_profit'.tr(), '₹${net.toInt()}'),
           _headerStat('Gross Margin', '${margin.toStringAsFixed(1)}%'),
         ]),
       ]),
@@ -157,7 +165,7 @@ class _CustomReportsScreenState extends State<CustomReportsScreen> {
     final cards = [
       _KpiDef('Revenue per Cow', '₹${_n(kpis['revenue_per_cow']).toInt()}', Icons.person, const Color(0xFF166534),
           'Total income ÷ number of active cows'),
-      _KpiDef('Cost per Cow', '₹${_n(kpis['cost_per_cow']).toInt()}', Icons.pets, const Color(0xFFDC2626),
+      _KpiDef('finance_cost_per_cow'.tr(), '₹${_n(kpis['cost_per_cow']).toInt()}', Icons.pets, const Color(0xFFDC2626),
           'Total expenses ÷ number of active cows'),
       _KpiDef('Net per Cow', '₹${_n(kpis['net_per_cow']).toInt()}', Icons.savings, const Color(0xFF0891B2),
           'Net profit ÷ number of active cows'),
@@ -186,14 +194,14 @@ class _CustomReportsScreenState extends State<CustomReportsScreen> {
   Widget _kpiCard(_KpiDef k) {
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0))),
+      decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: context.borderColor)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(k.icon, color: k.color, size: 18),
         const SizedBox(height: 8),
-        Text(k.value, style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+        Text(k.value, style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: context.textPrimary)),
         const SizedBox(height: 2),
-        Text(k.label, style: TextStyle(fontSize: _rfs(11), color: const Color(0xFF64748B))),
+        Text(k.label, style: TextStyle(fontSize: _rfs(11), color: context.textSecondary)),
         const SizedBox(height: 2),
         Text(k.desc, style: TextStyle(fontSize: _rfs(9), color: const Color(0xFF94A3B8)), maxLines: 1, overflow: TextOverflow.ellipsis),
       ]),
@@ -212,13 +220,13 @@ class _CustomReportsScreenState extends State<CustomReportsScreen> {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           icon: const Icon(Icons.copy),
-          label: Text('Copy Report to Clipboard', style: TextStyle(fontSize: _rfs(15), fontWeight: FontWeight.w600)),
+          label: Text('finance_report_btn'.tr(), style: TextStyle(fontSize: _rfs(15), fontWeight: FontWeight.w600)),
         ),
       ),
       const SizedBox(height: 8),
       Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: const Color(0xFFF0FDF4), borderRadius: BorderRadius.circular(10)),
+        decoration: BoxDecoration(color: context.successBgColor, borderRadius: BorderRadius.circular(10)),
         child: Row(children: [
           const Icon(Icons.check_circle_outline, color: Color(0xFF166534), size: 16),
           const SizedBox(width: 8),
@@ -229,27 +237,6 @@ class _CustomReportsScreenState extends State<CustomReportsScreen> {
         ]),
       ),
     ]);
-  }
-
-  Widget _noDataCard() {
-    return Container(
-      padding: const EdgeInsets.all(28), alignment: Alignment.center,
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0))),
-      child: Column(children: [
-        Container(width: 72, height: 72, decoration: BoxDecoration(color: const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(36)),
-            child: const Icon(Icons.dashboard_customize_outlined, size: 36, color: Color(0xFFDC2626))),
-        const SizedBox(height: 16),
-        Text('No financial data recorded yet', style: TextStyle(fontSize: _rfs(15), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
-        const SizedBox(height: 8),
-        Text(
-          'To generate a report, first record your income and expenses in "Income & Expense Tracking". '
-          'Even a few weeks of data will produce useful KPIs.',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: _rfs(13), color: const Color(0xFF64748B), height: 1.5),
-        ),
-      ]),
-    );
   }
 
   void _copyReport(Map kpis, Map vsPrev) {
@@ -291,10 +278,10 @@ class _CustomReportsScreenState extends State<CustomReportsScreen> {
     buf.writeln('=================================');
 
     Clipboard.setData(ClipboardData(text: buf.toString()));
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('Report copied! Paste in WhatsApp or Email to share.'),
-      backgroundColor: Color(0xFF166534),
-      duration: Duration(seconds: 4),
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('common_success'.tr()),
+      backgroundColor: const Color(0xFF166534),
+      duration: const Duration(seconds: 4),
     ));
   }
 }

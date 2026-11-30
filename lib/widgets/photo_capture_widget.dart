@@ -1,8 +1,9 @@
-import 'dart:io';
+﻿import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/photo_service.dart';
+import '../utils/app_theme.dart';
 
 class PhotoCaptureWidget extends StatefulWidget {
   final String recordType;
@@ -19,6 +20,7 @@ class PhotoCaptureWidget extends StatefulWidget {
 }
 
 class _PhotoCaptureWidgetState extends State<PhotoCaptureWidget> {
+  static const double _thumbSize = 90;
   List<Map<String, dynamic>> _photos = [];
   bool _loading = true;
 
@@ -69,12 +71,12 @@ class _PhotoCaptureWidgetState extends State<PhotoCaptureWidget> {
             Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
             const SizedBox(height: 16),
             ListTile(
-              leading: const CircleAvatar(backgroundColor: Color(0xFFDCFCE7), child: Icon(Icons.camera_alt, color: Color(0xFF16A34A))),
+              leading: CircleAvatar(backgroundColor: context.successBorderColor, child: const Icon(Icons.camera_alt, color: Color(0xFF16A34A))),
               title: const Text('Take Photo', style: TextStyle(fontWeight: FontWeight.w600)),
               onTap: () { Navigator.pop(context); _addPhoto(ImageSource.camera); },
             ),
             ListTile(
-              leading: const CircleAvatar(backgroundColor: Color(0xFFDBEAFE), child: Icon(Icons.photo_library, color: Color(0xFF2563EB))),
+              leading: CircleAvatar(backgroundColor: context.infoBgColor, child: const Icon(Icons.photo_library, color: Color(0xFF2563EB))),
               title: const Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w600)),
               onTap: () { Navigator.pop(context); _addPhoto(ImageSource.gallery); },
             ),
@@ -116,8 +118,8 @@ class _PhotoCaptureWidgetState extends State<PhotoCaptureWidget> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text('Photos & Documents',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF374151))),
+            Text('Photos & Documents',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.textPrimary)),
             TextButton.icon(
               onPressed: _showSourceDialog,
               icon: const Icon(Icons.add_a_photo, size: 16),
@@ -132,9 +134,9 @@ class _PhotoCaptureWidgetState extends State<PhotoCaptureWidget> {
           Container(
             height: 72,
             decoration: BoxDecoration(
-              color: const Color(0xFFF9FAFB),
+              color: context.cardColor,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFE5E7EB), style: BorderStyle.solid),
+              border: Border.all(color: context.borderColor, style: BorderStyle.solid),
             ),
             child: Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -154,6 +156,12 @@ class _PhotoCaptureWidgetState extends State<PhotoCaptureWidget> {
               separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (_, i) {
                 final photo = _photos[i];
+                // Decode thumbnails near their on-screen size instead of the
+                // full camera resolution (aspect ratio kept; the 2x headroom
+                // keeps BoxFit.cover sharp for 16:9 / 4:3 photos). The full-
+                // size viewer below still decodes the original.
+                final decodeSize =
+                    (_thumbSize * 2 * MediaQuery.devicePixelRatioOf(context)).round();
                 final path = photo['local_path'] as String;
                 return GestureDetector(
                   onLongPress: () => _confirmDelete(photo),
@@ -161,9 +169,16 @@ class _PhotoCaptureWidgetState extends State<PhotoCaptureWidget> {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: Stack(children: [
-                      Image.file(File(path), width: 90, height: 90, fit: BoxFit.cover,
+                      Image(
+                          image: ResizeImage(
+                            FileImage(File(path)),
+                            width: decodeSize,
+                            height: decodeSize,
+                            policy: ResizeImagePolicy.fit,
+                          ),
+                          width: _thumbSize, height: _thumbSize, fit: BoxFit.cover,
                           errorBuilder: (_, __, ___) => Container(
-                            width: 90, height: 90, color: Colors.grey.shade200,
+                            width: _thumbSize, height: _thumbSize, color: Colors.grey.shade200,
                             child: const Icon(Icons.broken_image, color: Colors.grey),
                           )),
                       if ((photo['uploaded'] as int?) == 0)

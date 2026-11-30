@@ -115,7 +115,7 @@ class TermsConditionsScreen extends StatelessWidget {
               SizedBox(height: 20),
 
               Text(
-                "© 2026 Impacgo Solutions Pvt Ltd.\nAll rights reserved.",
+                "© 2026 CALVIQ Pvt Ltd.\nAll rights reserved.",
                 style: TextStyle(
                   fontSize: 12,
                   color: Color(0xFF6B7280),

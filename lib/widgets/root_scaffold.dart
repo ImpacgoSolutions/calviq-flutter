@@ -1,8 +1,8 @@
-// widgets/root_scaffold.dart
+﻿// widgets/root_scaffold.dart
 import 'package:flutter/material.dart';
-import 'package:dfms/widgets/bottom_nav.dart';
-import 'package:dfms/services/subscription_service.dart';
-import 'package:dfms/widgets/subscription_expired_popup.dart';
+import 'package:calviq/widgets/bottom_nav.dart';
+import 'package:calviq/services/subscription_service.dart';
+import 'package:calviq/widgets/subscription_expired_popup.dart';
 
 class RootScaffold extends StatefulWidget {
   final Widget child;

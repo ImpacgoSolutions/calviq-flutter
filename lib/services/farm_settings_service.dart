@@ -48,7 +48,7 @@ class FarmSettingsService {
       final r = await ApiClient.put('/milk/milking-sessions', {
         'milking_sessions': sessionIds,
       });
-      if (r is Map && r['success'] == true) {
+      if (r != null) {
         _cachedSessions = null; // invalidate — next fetch will be fresh
         return true;
       }

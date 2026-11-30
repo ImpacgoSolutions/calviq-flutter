@@ -37,17 +37,12 @@ class HealthService {
       throw Exception("Failed to save health entry: $e");
     }
   }
-  // Add this to the existing HealthManagementService class
-static Future<Map<String, dynamic>> fetchVaccinationById(String id) async {
+
+  static Future<Map<String, dynamic>> fetchVaccinationById(String id) async {
   try {
     final response = await ApiClient.get('/vaccinations/$id');
-    if (response is Map<String, dynamic>) {
-      return response;
-    } else if (response is Map && response.containsKey('data')) {
-      return Map<String, dynamic>.from(response['data']);
-    } else {
-      throw Exception('Unexpected response format');
-    }
+    if (response is Map<String, dynamic>) return response;
+    throw Exception('Unexpected vaccination format');
   } catch (e) {
     throw Exception('Failed to load vaccination details: $e');
   }

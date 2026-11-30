@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class RootScaffold extends StatefulWidget {
   final Widget child;
@@ -45,12 +46,12 @@ class _RootScaffoldState extends State<RootScaffold> {
     // Extract just the path without query parameters
     final uri = Uri.parse(location);
     final path = uri.path;
-    
+
     int index = _routes.indexOf(path);
     if (index == -1) {
       index = 0; // Default to home if path not found
     }
-    
+
     if (_selectedIndex != index) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         setState(() {
@@ -73,11 +74,11 @@ class _RootScaffoldState extends State<RootScaffold> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: widget.child,
-      bottomNavigationBar: _buildBottomNavigationBar(),
+      bottomNavigationBar: _buildBottomNavigationBar(context),
     );
   }
 
-  Widget _buildBottomNavigationBar() {
+  Widget _buildBottomNavigationBar(BuildContext context) {
     return Container(
       height: 70,
       decoration: BoxDecoration(
@@ -96,9 +97,9 @@ class _RootScaffoldState extends State<RootScaffold> {
           // Curved background with notch for center button
           CustomPaint(
             size: Size(MediaQuery.of(context).size.width, 70),
-            painter: _CurvedNavPainter(),
+            painter: _CurvedNavPainter(context.cardColor, context.borderColor),
           ),
-          
+
           // Navigation items
           Container(
             padding: const EdgeInsets.only(bottom: 6),
@@ -106,19 +107,19 @@ class _RootScaffoldState extends State<RootScaffold> {
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 // First two items
-                _buildNavItem(0, Icons.home, 'Home'),
-                _buildNavItem(1, Icons.pets, 'Cows'),
-                
+                _buildNavItem(context, 0, Icons.home, 'Home'),
+                _buildNavItem(context, 1, Icons.pets, 'Cows'),
+
                 // Spacer for center button
                 Container(width: 56),
-                
+
                 // Last two items
-                _buildNavItem(2, Icons.favorite, 'Health'),
-                _buildNavItem(3, Icons.menu, 'More'),
+                _buildNavItem(context, 2, Icons.favorite, 'Health'),
+                _buildNavItem(context, 3, Icons.menu, 'More'),
               ],
             ),
           ),
-          
+
           // Center button
           Positioned(
             top: 4,
@@ -131,7 +132,7 @@ class _RootScaffoldState extends State<RootScaffold> {
 
   Widget _buildCenterButton(int index, IconData icon, String label) {
     final isActive = _selectedIndex == index;
-    
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _onItemTapped(index),
@@ -164,9 +165,9 @@ class _RootScaffoldState extends State<RootScaffold> {
     );
   }
 
-  Widget _buildNavItem(int index, IconData icon, String label) {
+  Widget _buildNavItem(BuildContext context, int index, IconData icon, String label) {
     final isActive = _selectedIndex == index;
-    
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _onItemTapped(index),
@@ -196,7 +197,7 @@ class _RootScaffoldState extends State<RootScaffold> {
               ),
             ),
             const SizedBox(height: 2),
-            
+
             // Label
             Text(
               label,
@@ -205,11 +206,11 @@ class _RootScaffoldState extends State<RootScaffold> {
                 fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
                 color: isActive
                     ? const Color(0xFF166534)
-                    : const Color(0xFF64748B),
+                    : context.textSecondary,
                 height: 1.1,
               ),
             ),
-            
+
             // Active indicator
             if (isActive)
               Container(
@@ -230,26 +231,30 @@ class _RootScaffoldState extends State<RootScaffold> {
 
 // Custom painter for curved navigation bar with more subtle curve
 class _CurvedNavPainter extends CustomPainter {
+  final Color navColor;
+  final Color borderColor;
+  const _CurvedNavPainter(this.navColor, this.borderColor);
+
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white
+      ..color = navColor
       ..style = PaintingStyle.fill;
-    
+
     final path = Path();
-    
+
     // Start from bottom-left
     path.moveTo(0, size.height);
-    
+
     // Line to start of curve on left side
     path.lineTo(0, 12);
-    
+
     // Left curve (more subtle)
     path.quadraticBezierTo(0, 0, 12, 0);
-    
+
     // Line to center-left notch start
     path.lineTo(size.width / 2 - 36, 0);
-    
+
     // Center notch (more subtle for the circular button)
     path.quadraticBezierTo(
       size.width / 2 - 24, 0,
@@ -263,27 +268,27 @@ class _CurvedNavPainter extends CustomPainter {
       size.width / 2 + 24, 0,
       size.width / 2 + 36, 0,
     );
-    
+
     // Line to right curve start
     path.lineTo(size.width - 12, 0);
-    
+
     // Right curve (more subtle)
     path.quadraticBezierTo(size.width, 0, size.width, 12);
-    
+
     // Line to bottom-right
     path.lineTo(size.width, size.height);
-    
+
     // Close the path
     path.close();
-    
+
     canvas.drawPath(path, paint);
-    
+
     // Add a subtle top border
     final borderPaint = Paint()
-      ..color = const Color(0xFFF1F5F9)
+      ..color = borderColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
-    
+
     canvas.drawPath(path, borderPaint);
   }
 

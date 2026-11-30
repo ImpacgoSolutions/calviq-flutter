@@ -1,5 +1,6 @@
-import 'package:dfms/models/inventory_item.dart';
-import 'package:dfms/services/auth/api_client.dart';
+﻿import 'package:calviq/models/inventory_item.dart';
+import 'package:calviq/services/auth/api_client.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/dashboard_models.dart';
 
@@ -24,11 +25,7 @@ class DashboardService {
         'totalAnimals': response['totalAnimals'] ?? 0,
       };
     } catch (e) {
-      return {
-        'totalCows': 0,
-        'totalCalves': 0,
-        'totalAnimals': 0,
-      };
+      throw Exception('Failed to load animal counts: $e');
     }
   }
 
@@ -87,9 +84,11 @@ class DashboardService {
   }
 
   // ✅ Uses ApiClient (authenticated)
-  static Future<List<InventoryItem>> getInventory() async {
+  /// [lowStockOnly]: only items below their minimum (server-side filter, same
+  /// rule as the dashboard's low-stock alert) instead of the whole inventory.
+  static Future<List<InventoryItem>> getInventory({bool lowStockOnly = false}) async {
     try {
-      final r = await ApiClient.get("/inventory");
+      final r = await ApiClient.get(lowStockOnly ? "/inventory?low_stock=true" : "/inventory");
       if (r is! List) return [];
       return r.whereType<Map<String, dynamic>>().map((e) => InventoryItem.fromJson(e)).toList();
     } catch (_) {
@@ -127,6 +126,8 @@ class DashboardService {
     try {
       await ApiClient.put("/notifications/read/$notificationId", {});
     } catch (e) {
+      debugPrint('Notification error: $e');
+      rethrow;
     }
   }
 
@@ -136,6 +137,8 @@ class DashboardService {
     try {
       await ApiClient.delete("/notifications/clear/$userId");
     } catch (e) {
+      debugPrint('Notification error: $e');
+      rethrow;
     }
   }
 

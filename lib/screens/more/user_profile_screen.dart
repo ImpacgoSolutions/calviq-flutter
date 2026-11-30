@@ -1,10 +1,12 @@
-// lib/screens/more/user_profile_screen.dart
+﻿// lib/screens/more/user_profile_screen.dart
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import '../../services/auth/api_client.dart';
 import '../../services/auth/auth_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class UserProfileScreen extends StatefulWidget {
   const UserProfileScreen({super.key});
@@ -97,8 +99,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Future<void> _updateProfile(String name, String email) async {
     if (!_isAdmin) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text("Only admin can update profiles"),
+        SnackBar(
+            content: Text("Only admin can update profiles".tr()),
             backgroundColor: Colors.red),
       );
       return;
@@ -126,8 +128,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text("Profile updated successfully"),
+          SnackBar(
+              content: Text("Profile updated successfully".tr()),
               backgroundColor: Colors.green),
         );
       }
@@ -137,8 +139,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
               content: Text(e.toString().contains("already exists")
-                  ? "Email or username already taken"
-                  : "Update failed"),
+                  ? "Email or username already taken".tr()
+                  : "common_failed".tr()),
               backgroundColor: Colors.red),
         );
       }
@@ -150,8 +152,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       String currentPassword, String newPassword) async {
     if (newPassword.length < 6) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text("New password must be at least 6 characters"),
+        SnackBar(
+            content: Text("New password must be at least 6 characters".tr()),
             backgroundColor: Colors.red),
       );
       return;
@@ -165,8 +167,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text("Password changed successfully"),
+          SnackBar(
+              content: Text("Password changed successfully".tr()),
               backgroundColor: Colors.green),
         );
       }
@@ -176,8 +178,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
               content: Text(e.toString().contains("incorrect")
-                  ? "Current password is incorrect"
-                  : "Server error"),
+                  ? "Current password is incorrect".tr()
+                  : "Server error".tr()),
               backgroundColor: Colors.red),
         );
       }
@@ -192,32 +194,32 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       context: context,
       builder: (_) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Edit Profile'),
+        title: Text('cow_profile_edit'.tr()),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: nameController,
-              decoration: const InputDecoration(labelText: "Full Name"),
+              decoration: InputDecoration(labelText: "Full Name".tr()),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: emailController,
-              decoration: const InputDecoration(labelText: "Email"),
+              decoration: InputDecoration(labelText: "Email".tr()),
             ),
           ],
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text("Cancel")),
+              child: Text("common_cancel".tr())),
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(context);
               await _updateProfile(
                   nameController.text.trim(), emailController.text.trim());
             },
-            child: const Text("Save"),
+            child: Text("common_save".tr()),
           ),
         ],
       ),
@@ -232,35 +234,35 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       context: context,
       builder: (_) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Change Password'),
+        title: Text('Change Password'.tr()),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: currentController,
               obscureText: true,
-              decoration: const InputDecoration(labelText: "Current Password"),
+              decoration: InputDecoration(labelText: "Current Password".tr()),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: newController,
               obscureText: true,
-              decoration: const InputDecoration(
-                  labelText: "New Password (min 6 chars)"),
+              decoration: InputDecoration(
+                  labelText: "New Password (min 6 chars)".tr()),
             ),
           ],
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text("Cancel")),
+              child: Text("common_cancel".tr())),
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(context);
               await _changePassword(
                   currentController.text.trim(), newController.text.trim());
             },
-            child: const Text("Update"),
+            child: Text("common_update".tr()),
           ),
         ],
       ),
@@ -270,7 +272,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : Column(
@@ -297,8 +299,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                           icon: const Icon(Icons.arrow_back,
                               color: Colors.white)),
                       const SizedBox(width: 12),
-                      const Text('My Profile',
-                          style: TextStyle(
+                      Text('more_profile'.tr(),
+                          style: const TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w700,
                               color: Colors.white)),
@@ -306,7 +308,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   ),
                 ),
                 Expanded(
-                  child: SingleChildScrollView(
+                  child: RefreshIndicator(
+                    onRefresh: _fetchUserProfile,
+                    color: const Color(0xFF166634),
+                    child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(20),
                     child: Column(
                       children: [
@@ -337,17 +343,17 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                         const SizedBox(height: 24),
                         _buildInfoItem(
                             icon: Icons.person_outline,
-                            label: "Full Name",
+                            label: "Full Name".tr(),
                             value: _userData['name']),
                         const SizedBox(height: 16),
                         _buildInfoItem(
                             icon: Icons.email_outlined,
-                            label: "Email Address",
+                            label: "Email Address".tr(),
                             value: _userData['email']),
                         const SizedBox(height: 16),
                         _buildInfoItem(
                             icon: Icons.work_outline,
-                            label: "Role",
+                            label: "Role".tr(),
                             value: _userData['role'],
                             valueColor: const Color(0xFF166534)),
                         const SizedBox(height: 30),
@@ -355,17 +361,18 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                         if (_isAdmin) ...[
                           _buildActionButton(
                               icon: Icons.edit_outlined,
-                              label: "Edit Profile",
+                              label: "cow_profile_edit".tr(),
                               onTap: _showEditProfileDialog),
                           const SizedBox(height: 12),
                         ],
                         // Password change is self-service (always visible)
                         _buildActionButton(
                             icon: Icons.lock_outline,
-                            label: "Change Password",
+                            label: "Change Password".tr(),
                             onTap: _showChangePasswordDialog),
                       ],
                     ),
+                  ),
                   ),
                 ),
               ],
@@ -377,14 +384,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       {required IconData icon,
       required String label,
       required String value,
-      Color valueColor = const Color(0xFF1E293B)}) {
+      Color? valueColor}) {
     return Row(
       children: [
         Container(
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
+                color: context.iconBoxColor,
                 borderRadius: BorderRadius.circular(12)),
             child: Icon(icon, size: 20)),
         const SizedBox(width: 16),
@@ -394,13 +401,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             children: [
               Text(label,
                   style:
-                      const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                      TextStyle(fontSize: 12, color: context.textSecondary)),
               const SizedBox(height: 4),
               Text(value,
                   style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
-                      color: valueColor)),
+                      color: valueColor ?? context.textPrimary)),
             ],
           ),
         ),
@@ -414,7 +421,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       required VoidCallback onTap}) {
     return Container(
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFFE7E5E4))),
       child: InkWell(

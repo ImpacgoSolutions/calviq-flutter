@@ -1,8 +1,15 @@
+﻿import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:dfms/widgets/cow_tag_autocomplete.dart';
-import 'package:dfms/widgets/staff_dropdown.dart';
+import 'package:calviq/widgets/cow_tag_autocomplete.dart';
+import 'package:calviq/widgets/staff_dropdown.dart';
+import 'package:calviq/widgets/ocr_dialog_button.dart';
+import 'package:calviq/widgets/animal_picker_scanner.dart';
 import '../../services/breeding_service.dart';
+import '../../services/paginated_list_controller.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
 
 class InseminationLogScreen extends StatefulWidget {
   const InseminationLogScreen({super.key});
@@ -12,99 +19,117 @@ class InseminationLogScreen extends StatefulWidget {
 }
 
 class _InseminationLogScreenState extends State<InseminationLogScreen> {
-  List<Map<String, dynamic>> _events = [];
-  bool _loading = true;
+  // Server-side pagination: records are loaded 50 at a time as the user
+  // scrolls; the outcome filter and the cow-tag search are applied by the server.
+  final _list = PaginatedListController(endpoint: '/insemination');
+  Timer? _searchDebounce;
   String _filter = 'all';
   final TextEditingController _searchCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _load();
-    _searchCtrl.addListener(() => setState(() {}));
+    _list.addListener(_onListChanged);
+    _searchCtrl.addListener(_onSearchChanged);
+    _list.setFilters(_serverFilters()); // first page
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _list.removeListener(_onListChanged);
+    _list.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final outcome = _filter == 'all' ? null : _filter;
-    final data = await BreedingService.getInseminations(outcome: outcome);
-    if (!mounted) return;
-    setState(() {
-      _events = data;
-      _loading = false;
-    });
+  void _onListChanged() {
+    if (mounted) setState(() {});
   }
 
-  List<Map<String, dynamic>> get _filtered {
-    final query = _searchCtrl.text.trim().toLowerCase();
-    if (query.isEmpty) return _events;
-    return _events.where((e) {
-      final tag = (e['cow_tag'] ?? '').toString().toLowerCase();
-      return tag.contains(query);
-    }).toList();
+  /// Reloads page 1 keeping the current filter/search (pull-to-refresh and
+  /// after add / update / delete).
+  Future<void> _load() => _list.refresh();
+
+  // `outcome` (legacy exact filter, as BreedingService.getInseminations sent)
+  // and `cow_tag` (server: case-insensitive contains — same as the old
+  // client-side tag search).
+  Map<String, String?> _serverFilters() => {
+        'outcome': _filter == 'all' ? null : _filter,
+        'cow_tag': _searchCtrl.text.trim(),
+      };
+
+  void _applyFilters() => _list.setFilters(_serverFilters());
+
+  String _lastSearch = '';
+  void _onSearchChanged() {
+    final q = _searchCtrl.text.trim();
+    setState(() {}); // clear-icon visibility
+    if (q == _lastSearch) return;
+    _lastSearch = q;
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 400), _applyFilters);
   }
+
+  // Search + filter now happen on the server (applied before paging).
+  List<Map<String, dynamic>> get _filtered => _list.items;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'AI / Insemination Log',
+        title: Text(
+          'breeding_insemination'.tr(),
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
         centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Color(0xFF7C3AED)),
-            onPressed: _load,
-          ),
-        ],
+        actions: const [],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddEventDialog,
         backgroundColor: const Color(0xFF7C3AED),
         icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text(
-          'Log Event',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+        label: Text(
+          'common_record'.tr(),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
         ),
       ),
       body: Column(
         children: [
           _buildFiltersAndSearch(),
           Expanded(
-            child: _loading
+            child: !_list.hasStarted || (_list.isLoading && _filtered.isEmpty)
                 ? const Center(
                     child: CircularProgressIndicator(
                       color: Color(0xFF7C3AED),
                     ),
                   )
                 : _filtered.isEmpty
-                    ? _emptyState()
+                    ? (_list.hasError ? _buildError() : _emptyState())
                     : RefreshIndicator(
                         color: const Color(0xFF7C3AED),
                         onRefresh: _load,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                          itemCount: _filtered.length,
-                          itemBuilder: (_, i) => _eventCard(_filtered[i]),
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: _list.onScroll,
+                          child: ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            itemCount: _filtered.length + (_list.hasNext || _list.hasError ? 1 : 0),
+                            itemBuilder: (_, i) => i < _filtered.length
+                                ? _eventCard(_filtered[i])
+                                : _buildListFooter(),
+                          ),
                         ),
                       ),
           ),
@@ -113,16 +138,53 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
     );
   }
 
+  // ─── Pagination footer / error ──────────────────────────────────────────────
+
+  /// Spinner while the next page loads; a retry link if it failed.
+  Widget _buildListFooter() {
+    if (_list.hasError) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: _list.retry,
+            icon: const Icon(Icons.refresh, size: 18, color: Color(0xFF7C3AED)),
+            label: Text('common_failed'.tr(), style: const TextStyle(color: Color(0xFF7C3AED))),
+          ),
+        ),
+      );
+    }
+    // Trigger the next page if the list is shorter than the screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _list.loadMore());
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox(width: 22, height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF7C3AED))),
+      ),
+    );
+  }
+
+  Widget _buildError() => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off, size: 40, color: Color(0xFF94A3B8)),
+          const SizedBox(height: 8),
+          Text('common_failed'.tr(), style: TextStyle(fontSize: 14, color: context.textSecondary)),
+          const SizedBox(height: 8),
+          TextButton(onPressed: _list.retry, child: const Text('Retry')),
+        ]),
+      );
+
   Widget _buildFiltersAndSearch() {
     final filters = [
-      ('all', 'All'),
-      ('pending', 'Pending'),
-      ('confirmed_pregnant', 'Confirmed Pregnant'),
-      ('not_pregnant', 'Not Pregnant'),
+      ('all', 'cow_list_filter_all'.tr()),
+      ('pending', 'dashboard_active'.tr()),
+      ('confirmed_pregnant', 'herd_pregnant'.tr()),
+      ('not_pregnant', 'herd_open'.tr()),
     ];
 
     return Container(
-      color: Colors.white,
+      color: context.cardColor,
       child: Column(
         children: [
           SizedBox(
@@ -140,20 +202,20 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: selected ? Colors.white : const Color(0xFF64748B),
+                        color: selected ? Colors.white : context.textSecondary,
                       ),
                     ),
                     selected: selected,
                     onSelected: (_) {
                       setState(() => _filter = f.$1);
-                      _load();
+                      _applyFilters(); // resets to page 1 on the server
                     },
                     selectedColor: const Color(0xFF7C3AED),
-                    backgroundColor: const Color(0xFFF1F5F9),
+                    backgroundColor: context.neutralBgColor,
                     checkmarkColor: Colors.white,
                     showCheckmark: false,
                     side: BorderSide(
-                      color: selected ? const Color(0xFF7C3AED) : const Color(0xFFE2E8F0),
+                      color: selected ? const Color(0xFF7C3AED) : context.borderColor,
                     ),
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                   ),
@@ -166,7 +228,7 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
             child: TextField(
               controller: _searchCtrl,
               decoration: InputDecoration(
-                hintText: 'Search by cow tag…',
+                hintText: 'health_search_hint'.tr(),
                 hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
                 prefixIcon: const Icon(Icons.search, color: Color(0xFF94A3B8), size: 20),
                 suffixIcon: _searchCtrl.text.isNotEmpty
@@ -177,16 +239,16 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                       )
                     : null,
                 filled: true,
-                fillColor: const Color(0xFFF8FAFC),
+                fillColor: context.inputFillColor,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  borderSide: BorderSide(color: context.borderColor),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  borderSide: BorderSide(color: context.borderColor),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
@@ -205,8 +267,8 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
     final method = event['method']?.toString();
     final cowTag = event['cow_tag']?.toString() ?? '?';
     final insemDate = event['insemination_date']?.toString();
-    final bullSemen = event['bull_semen']?.toString();
-    final technician = event['technician']?.toString();
+    final bullSemen = event['bull_ref']?.toString();
+    final technician = event['technician_name']?.toString();
     final id = event['id']?.toString() ?? '';
 
     Color iconColor;
@@ -216,17 +278,17 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
     switch (outcome) {
       case 'confirmed_pregnant':
         iconColor = const Color(0xFF16A34A);
-        iconBg = const Color(0xFFDCFCE7);
+        iconBg = context.successBorderColor;
         iconData = Icons.check_circle_outline;
         break;
       case 'not_pregnant':
         iconColor = const Color(0xFFDC2626);
-        iconBg = const Color(0xFFFEE2E2);
+        iconBg = context.errorBgColor;
         iconData = Icons.cancel_outlined;
         break;
       default:
         iconColor = const Color(0xFFD97706);
-        iconBg = const Color(0xFFFEF3C7);
+        iconBg = context.warningBgColor;
         iconData = Icons.schedule;
     }
 
@@ -235,7 +297,7 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: BorderSide(color: context.borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -261,10 +323,10 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                       Expanded(
                         child: Text(
                           'Cow: $cowTag',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF1E293B),
+                            color: context.textPrimary,
                           ),
                         ),
                       ),
@@ -275,7 +337,7 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                     const SizedBox(height: 3),
                     Text(
                       _fmtDate(insemDate),
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 12, color: context.textSecondary),
                     ),
                   ],
                   const SizedBox(height: 6),
@@ -285,9 +347,9 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                     children: [
                       _methodChip(method),
                       if (bullSemen != null && bullSemen.isNotEmpty)
-                        _infoChip(Icons.male, bullSemen, const Color(0xFF7C3AED), const Color(0xFFEDE9FE)),
+                        _infoChip(Icons.male, bullSemen, const Color(0xFF7C3AED), context.purpleBgColor),
                       if (technician != null && technician.isNotEmpty)
-                        _infoChip(Icons.person_outline, technician, const Color(0xFF2563EB), const Color(0xFFDBEAFE)),
+                        _infoChip(Icons.person_outline, technician, const Color(0xFF2563EB), context.infoBgColor),
                     ],
                   ),
                 ],
@@ -301,7 +363,7 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                   onPressed: () => _showUpdateOutcomeDialog(event),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
-                  tooltip: 'Update Outcome',
+                  tooltip: 'common_update'.tr(),
                 ),
                 const SizedBox(height: 8),
                 IconButton(
@@ -309,7 +371,7 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                   onPressed: () => _deleteEvent(id),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
-                  tooltip: 'Delete',
+                  tooltip: 'common_delete'.tr(),
                 ),
               ],
             ),
@@ -325,15 +387,15 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
     switch (outcome) {
       case 'confirmed_pregnant':
         color = const Color(0xFF16A34A);
-        bg = const Color(0xFFDCFCE7);
+        bg = context.successBorderColor;
         break;
       case 'not_pregnant':
         color = const Color(0xFFDC2626);
-        bg = const Color(0xFFFEE2E2);
+        bg = context.errorBgColor;
         break;
       default:
         color = const Color(0xFFD97706);
-        bg = const Color(0xFFFEF3C7);
+        bg = context.warningBgColor;
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -350,7 +412,7 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: isNatural ? const Color(0xFFECFDF5) : const Color(0xFFEFF6FF),
+        color: isNatural ? context.mintBgColor : context.infoBgColor,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
@@ -383,44 +445,16 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
   }
 
   Widget _emptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(40),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEDE9FE),
-                borderRadius: BorderRadius.circular(40),
-              ),
-              child: const Icon(Icons.biotech_outlined, size: 40, color: Color(0xFF7C3AED)),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'No insemination events',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Tap "Log Event" to record an AI or natural service event.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.5),
-            ),
-          ],
-        ),
-      ),
+    return const EmptyStateWidget(
+      icon: Icons.science_outlined,
+      title: 'No Insemination Records',
+      subtitle: 'AI and natural service breeding records will be logged here.',
     );
   }
 
   void _showAddEventDialog() {
     String cowTag = '';
+    String? ocrCowTag;   // pre-fill for CowTagAutocomplete via initialValue
     String technician = '';
     final bullSemenCtrl = TextEditingController();
     final notesCtrl = TextEditingController();
@@ -432,16 +466,49 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSt) => AlertDialog(
-          title: const Text(
-            'Log Insemination Event',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+          title: Text(
+            'breeding_insemination'.tr(),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: context.textPrimary),
           ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                OcrDialogButton(
+                  type: 'insemination',
+                  color: const Color(0xFF7C3AED),
+                  onExtracted: (f) => setSt(() {
+                    if (f['cow_tag'] != null) {
+                      ocrCowTag = f['cow_tag'];
+                      cowTag    = f['cow_tag']!;
+                    }
+                    if (f['bull_semen'] != null) bullSemenCtrl.text = f['bull_semen']!;
+                    if (f['technician'] != null) technician = f['technician']!;
+                    if (f['insemination_date'] != null) {
+                      try {
+                        final d = DateFormat('dd/MM/yyyy').parseStrict(f['insemination_date']!);
+                        dateValue = DateFormat('yyyy-MM-dd').format(d);
+                        dateCtrl.text = f['insemination_date']!;
+                      } catch (_) {}
+                    }
+                  }),
+                ),
+                const SizedBox(height: 10),
                 CowTagAutocomplete(
-                  onSelected: (tag) => cowTag = tag,
+                  key: ValueKey(ocrCowTag ?? ''),
+                  initialValue: ocrCowTag,
+                  onSelected: (tag) => setSt(() { cowTag = tag; ocrCowTag = tag; }),
+                  onQrScan: () async {
+                    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+                      MaterialPageRoute(builder: (_) => const AnimalPickerScanner()),
+                    );
+                    if (result != null) {
+                      final tag = result['tag_number']?.toString() ?? '';
+                      setSt(() { cowTag = tag; ocrCowTag = tag; });
+                      return tag;
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 10),
                 InkWell(
@@ -463,7 +530,7 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                     child: TextField(
                       controller: dateCtrl,
                       decoration: InputDecoration(
-                        labelText: 'Date*',
+                        labelText: 'health_date'.tr(),
                         border: const OutlineInputBorder(),
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
@@ -475,15 +542,15 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: method,
-                  decoration: const InputDecoration(
-                    labelText: 'Method',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: 'breeding_insemination'.tr(),
+                    border: const OutlineInputBorder(),
                     isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                   ),
-                  items: const [
-                    DropdownMenuItem(value: 'ai', child: Text('Artificial Insemination')),
-                    DropdownMenuItem(value: 'natural', child: Text('Natural Service')),
+                  items: [
+                    DropdownMenuItem(value: 'ai', child: Text('breeding_insemination'.tr())),
+                    DropdownMenuItem(value: 'natural', child: Text('breeding_bull_management'.tr())),
                   ],
                   onChanged: (v) => setSt(() => method = v ?? 'ai'),
                 ),
@@ -491,19 +558,19 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                 _tf(bullSemenCtrl, 'Bull / Semen (optional)'),
                 const SizedBox(height: 10),
                 StaffDropdown(
-                  label: 'Technician',
-                  onChanged: (name) => technician = name ?? '',
+                  label: 'health_vet_by'.tr(),
+                  onChanged: (name) => technician = name,
                   includeNoneOption: true,
                 ),
                 const SizedBox(height: 10),
-                _tf(notesCtrl, 'Notes (optional)'),
+                _tf(notesCtrl, 'health_notes'.tr()),
               ],
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text('common_cancel'.tr()),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -517,21 +584,27 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                   'cow_tag': cowTag,
                   'insemination_date': dateValue,
                   'method': method,
-                  'bull_semen': bullSemenCtrl.text.trim().isEmpty ? null : bullSemenCtrl.text.trim(),
-                  'technician': technician.isEmpty ? null : technician,
+                  'bull_ref': bullSemenCtrl.text.trim().isEmpty ? null : bullSemenCtrl.text.trim(),
+                  'technician_name': technician.isEmpty ? null : technician,
                   'notes': notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
                   'outcome': 'pending',
                 });
                 if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Pregnancy check task created for 60 days from now'),
-                    backgroundColor: Color(0xFF16A34A),
-                  ),
-                );
+                // Auto-calculate expected calving date (gestation ≈ 280 days)
+                String calvingMsg = '';
+                try {
+                  final insemDt = DateTime.parse(dateValue);
+                  final calvingDt = insemDt.add(const Duration(days: 280));
+                  calvingMsg = '  •  Expected calving: ${DateFormat('dd MMM yyyy').format(calvingDt)}';
+                } catch (_) {}
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text('Insemination saved.$calvingMsg'),
+                  backgroundColor: const Color(0xFF16A34A),
+                  duration: Duration(seconds: calvingMsg.isEmpty ? 2 : 6),
+                ));
                 _load();
               },
-              child: const Text('Save'),
+              child: Text('common_save'.tr()),
             ),
           ],
         ),
@@ -552,9 +625,9 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSt) => AlertDialog(
-          title: const Text(
-            'Update Outcome',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+          title: Text(
+            'common_update'.tr(),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: context.textPrimary),
           ),
           content: SingleChildScrollView(
             child: Column(
@@ -562,16 +635,16 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
               children: [
                 DropdownButtonFormField<String>(
                   value: outcome,
-                  decoration: const InputDecoration(
-                    labelText: 'Outcome',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: 'breeding_reproduction'.tr(),
+                    border: const OutlineInputBorder(),
                     isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                   ),
-                  items: const [
-                    DropdownMenuItem(value: 'pending', child: Text('Pending')),
-                    DropdownMenuItem(value: 'confirmed_pregnant', child: Text('Confirmed Pregnant')),
-                    DropdownMenuItem(value: 'not_pregnant', child: Text('Not Pregnant')),
+                  items: [
+                    DropdownMenuItem(value: 'pending', child: Text('dashboard_active'.tr())),
+                    DropdownMenuItem(value: 'confirmed_pregnant', child: Text('herd_pregnant'.tr())),
+                    DropdownMenuItem(value: 'not_pregnant', child: Text('herd_open'.tr())),
                   ],
                   onChanged: (v) => setSt(() => outcome = v ?? 'pending'),
                 ),
@@ -595,7 +668,7 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                     child: TextField(
                       controller: checkDateCtrl,
                       decoration: InputDecoration(
-                        labelText: 'Pregnancy Check Date (optional)',
+                        labelText: 'breeding_pregnancy_scan'.tr(),
                         border: const OutlineInputBorder(),
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
@@ -605,14 +678,14 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                _tf(notesCtrl, 'Notes (optional)'),
+                _tf(notesCtrl, 'health_notes'.tr()),
               ],
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text('common_cancel'.tr()),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -630,7 +703,7 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
                 if (!mounted) return;
                 _load();
               },
-              child: const Text('Update'),
+              child: Text('common_update'.tr()),
             ),
           ],
         ),
@@ -642,16 +715,16 @@ class _InseminationLogScreenState extends State<InseminationLogScreen> {
     final ok = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Delete Event'),
-            content: const Text('Remove this insemination record? This cannot be undone.'),
+            title: Text('common_delete'.tr()),
+            content: Text('Remove this insemination record? This cannot be undone.'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+                child: Text('common_cancel'.tr()),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Delete', style: TextStyle(color: Color(0xFFDC2626))),
+                child: Text('common_delete'.tr(), style: const TextStyle(color: Color(0xFFDC2626))),
               ),
             ],
           ),

@@ -1,8 +1,12 @@
-import 'package:dfms/services/auth/api_client.dart';
-import 'package:dfms/services/farm_settings_service.dart';
-import 'package:dfms/utils/constants.dart';
+﻿import 'package:calviq/services/auth/api_client.dart';
+import 'package:calviq/services/farm_settings_service.dart';
+import 'package:calviq/utils/app_theme.dart';
+import 'package:calviq/utils/constants.dart';
+import 'package:calviq/widgets/animal_picker_scanner.dart';
+import 'package:calviq/widgets/animal_search_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 class DailyEntryScreen extends StatefulWidget {
   const DailyEntryScreen({Key? key}) : super(key: key);
@@ -120,9 +124,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
         });
       }
     });
-    _fetchCows();
     _fetchBlocks();
-    _fetchCalves();
     _fetchInventoryItems();
     _loadFarmSessions();
   }
@@ -139,66 +141,60 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
   // ================================
   // DATA FETCHING
   // ================================
-  Future<void> _fetchCows() async {
-    setState(() => _isLoadingCows = true);
-    try {
-      final response = await ApiClient.get(ApiConstants.cows);
-      final List<dynamic> data = response is List
-          ? response
-          : (response is Map ? (response['data'] as List? ?? []) : []);
-      setState(() {
-        _cows = data
-            .map((cow) => {
-                  'id': cow['id']?.toString() ?? '',
-                  'tag_number': cow['tag_number']?.toString() ?? 'N/A',
-                  'serial_number': cow['serial_number']?.toString() ?? 'N/A',
-                  'breed': cow['breed']?.toString() ?? 'Unknown',
-                  'block_id': cow['block_id']?.toString() ?? '',
-                  'status': cow['status']?.toString() ?? 'Active',
-                })
-            .toList();
-      });
-    } catch (_) {
-      _showSnackBar('Network error loading cows');
-    } finally {
-      setState(() => _isLoadingCows = false);
-    }
-  }
+  // Animals are picked from a server-side search sheet (30 at a time) instead
+  // of downloading the whole herd into a dropdown. Picked / scanned animals
+  // are kept in _cows / _calves for display and for the save (block_id).
+  static Map<String, dynamic> _mapCowRow(Map<String, dynamic> cow) => {
+        'id': cow['id']?.toString() ?? '',
+        'tag_number': cow['tag_number']?.toString() ?? 'N/A',
+        'serial_number': cow['serial_number']?.toString() ?? 'N/A',
+        'breed': cow['breed']?.toString() ?? 'Unknown',
+        'block_id': cow['block_id']?.toString() ?? '',
+        'status': cow['status']?.toString() ?? 'Active',
+      };
 
-  Future<void> _fetchCalves() async {
-    setState(() => _isLoadingCalves = true);
-    try {
-      final response = await ApiClient.get(ApiConstants.calves);
-      final List<dynamic> data = response is List
-          ? response
-          : (response is Map ? (response['data'] as List? ?? []) : []);
-      setState(() {
-        _calves = data
-            .map((calf) => {
-                  'id': calf['id']?.toString() ?? '',
-                  'tag_number': calf['tag_number']?.toString() ?? 'N/A',
-                  'serial_number': calf['serial_number']?.toString() ?? 'N/A',
-                  'breed': calf['breed']?.toString() ?? 'Calf',
-                  'block_id': calf['block_id']?.toString() ?? '',
-                  'status': calf['status']?.toString() ?? 'Active',
-                  'isCalf': true,
-                })
-            .toList();
-      });
-    } catch (_) {
-      // Calves endpoint is optional
-    } finally {
-      setState(() => _isLoadingCalves = false);
-    }
+  static Map<String, dynamic> _mapCalfRow(Map<String, dynamic> calf) => {
+        'id': calf['id']?.toString() ?? '',
+        'tag_number': calf['tag_number']?.toString() ?? 'N/A',
+        'serial_number': calf['serial_number']?.toString() ?? 'N/A',
+        'breed': calf['breed']?.toString() ?? 'Calf',
+        'block_id': calf['block_id']?.toString() ?? '',
+        'status': calf['status']?.toString() ?? 'Active',
+        'isCalf': true,
+      };
+
+  Future<void> _openAnimalPicker({required bool includeCalves}) async {
+    final picked = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (_) => AnimalSearchSheet(
+        includeCalves: includeCalves,
+        selectedId: _selectedCow,
+        mapCow: _mapCowRow,
+        mapCalf: _mapCalfRow,
+        displayName: _getAnimalDisplayName,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final id = picked['id']?.toString() ?? '';
+    if (id.isEmpty) return;
+    setState(() {
+      if (picked['isCalf'] == true) {
+        if (_calves.every((c) => c['id'] != id)) _calves.add(picked);
+      } else {
+        if (_cows.every((c) => c['id'] != id)) _cows.add(picked);
+      }
+      _selectedCow = id;
+    });
   }
 
   Future<void> _fetchBlocks() async {
     setState(() => _isLoadingBlocks = true);
     try {
       final response = await ApiClient.get(ApiConstants.blocks);
-      final List<dynamic> data = response is List
-          ? response
-          : (response is Map ? (response['data'] as List? ?? []) : []);
+      final List<dynamic> data = response is List ? response : [];
       setState(() {
         _blocks = data
             .map((b) => {
@@ -209,7 +205,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
             .toList();
       });
     } catch (_) {
-      _showSnackBar('Error loading blocks');
+      _showSnackBar('dashboard_failed_to_load'.tr());
     } finally {
       setState(() => _isLoadingBlocks = false);
     }
@@ -219,9 +215,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
     setState(() => _isLoadingInventory = true);
     try {
       final response = await ApiClient.get(ApiConstants.inventory);
-      final List<dynamic> data = response is List
-          ? response
-          : (response is Map ? (response['data'] as List? ?? response['items'] as List? ?? []) : []);
+      final List<dynamic> data = response is List ? response : [];
       setState(() {
         _inventoryItems = data
             .map((item) => {
@@ -238,7 +232,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
         }
       });
     } catch (_) {
-      _showSnackBar('Error loading inventory items');
+      _showSnackBar('dashboard_failed_to_load'.tr());
     } finally {
       setState(() => _isLoadingInventory = false);
     }
@@ -273,7 +267,8 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
     final cards = <Widget>[];
     for (int i = 0; i < _farmSessions.length; i++) {
       final session = _farmSessions[i];
-      final meta = _sessionMeta[session.id]!;
+      final meta = _sessionMeta[session.id];
+      if (meta == null) continue;
       double value;
       void Function(double) onChanged;
       switch (session.id) {
@@ -291,9 +286,14 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
           onChanged = (v) => setState(() => _eveningMilk = v);
       }
       if (i > 0) cards.add(const SizedBox(width: 8));
+      final sessionLabel = session.id == 'morning'
+          ? 'entry_morning'.tr()
+          : session.id == 'midday'
+              ? 'entry_midday'.tr()
+              : 'entry_evening'.tr();
       cards.add(Expanded(
         child: _buildInputCard(
-          label: '${meta.label} (L)',
+          label: '$sessionLabel (L)',
           value: value,
           icon: meta.icon,
           color: meta.color,
@@ -306,6 +306,34 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
   }
 
   List<Map<String, dynamic>> get _feedAnimals => [..._cows, ..._calves];
+
+  Future<void> _scanAnimalQR() async {
+    final result = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(builder: (_) => const AnimalPickerScanner()),
+    );
+    if (result == null || !mounted) return;
+    final id = result['id']?.toString() ?? '';
+    if (id.isEmpty) return;
+    final isCalf = result['is_calf'] == true;
+    final animalEntry = {
+      'id': id,
+      'tag_number': result['tag_number']?.toString() ?? 'N/A',
+      'serial_number': 'N/A',
+      'breed': result['breed']?.toString() ?? 'Unknown',
+      'block_id': result['block_id']?.toString() ?? '',
+      'status': result['status']?.toString() ?? 'Active',
+      'isCalf': isCalf,
+    };
+    setState(() {
+      if (isCalf) {
+        if (_calves.every((c) => c['id'] != id)) _calves.add(animalEntry);
+      } else {
+        if (_cows.every((c) => c['id'] != id)) _cows.add(animalEntry);
+      }
+      _selectedCow = id;
+    });
+  }
 
   String _getAnimalDisplayName(Map<String, dynamic> animal) {
     String tag = animal['tag_number'] ?? 'N/A';
@@ -327,7 +355,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       body: SafeArea(
         bottom: false,
         child: Center(
@@ -366,7 +394,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Daily Entry',
+            'entry_title'.tr(),
             style: TextStyle(
                 fontSize: _responsiveFontSize(24),
                 fontWeight: FontWeight.w700,
@@ -374,7 +402,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
           ),
           const SizedBox(height: 8),
           Text(
-            'Log milk production and feed consumption',
+            'entry_subtitle'.tr(),
             style: TextStyle(
                 fontSize: _responsiveFontSize(14),
                 color: Colors.white.withOpacity(0.9),
@@ -421,21 +449,21 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
 
   Widget _buildTabBar() {
     return Container(
-      color: Colors.white,
+      color: context.surfaceColor,
       child: TabBar(
         controller: _tabController,
         labelColor: const Color(0xFF14532D),
-        unselectedLabelColor: const Color(0xFF6B7280),
+        unselectedLabelColor: context.textSecondary,
         indicatorColor: const Color(0xFF14532D),
         indicatorSize: TabBarIndicatorSize.tab,
         indicatorWeight: 3,
         labelStyle: TextStyle(
             fontSize: _responsiveFontSize(14), fontWeight: FontWeight.w600),
-        tabs: const [
-          Tab(icon: Icon(Icons.water_drop, size: 20), text: 'Milk Production'),
+        tabs: [
+          Tab(icon: const Icon(Icons.water_drop, size: 20), text: 'entry_milk_production'.tr()),
           Tab(
-              icon: Icon(Icons.agriculture, size: 20),
-              text: 'Feed Consumption'),
+              icon: const Icon(Icons.agriculture, size: 20),
+              text: 'entry_feed_consumption'.tr()),
         ],
       ),
     );
@@ -459,7 +487,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
         children: [
           Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.cardColor,
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
@@ -487,9 +515,9 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
   Widget _buildMilkInputSection() {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: context.bgColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB), width: 1),
+        border: Border.all(color: context.borderColor, width: 1),
       ),
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -501,7 +529,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                 width: 28,
                 height: 28,
                 decoration: BoxDecoration(
-                    color: const Color(0xFFDBEAFE),
+                    color: context.infoBgColor,
                     borderRadius: BorderRadius.circular(14)),
                 child: const Center(
                   child: Text('1',
@@ -512,11 +540,11 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                 ),
               ),
               const SizedBox(width: 8),
-              Text('Milk Production',
+              Text('entry_milk_production'.tr(),
                   style: TextStyle(
                       fontSize: _responsiveFontSize(15),
                       fontWeight: FontWeight.w700,
-                      color: const Color(0xFF1E293B))),
+                      color: context.textPrimary)),
             ],
           ),
           const SizedBox(height: 12),
@@ -534,18 +562,18 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.cardColor,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFE5E7EB), width: 1),
+              border: Border.all(color: context.borderColor, width: 1),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Daily Total',
+                Text('entry_daily_total'.tr(),
                     style: TextStyle(
                         fontSize: _responsiveFontSize(13),
                         fontWeight: FontWeight.w600,
-                        color: Colors.grey[700])),
+                        color: context.textSecondary)),
                 Text('${_configuredTotal.toStringAsFixed(1)} L',
                     style: TextStyle(
                         fontSize: _responsiveFontSize(16),
@@ -559,9 +587,15 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFF0FDF4),
+              color: context.isDark
+                  ? const Color(0xFF15803D).withValues(alpha: 0.12)
+                  : context.successBgColor,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFDCFCE7), width: 1.5),
+              border: Border.all(
+                  color: context.isDark
+                      ? const Color(0xFF15803D).withValues(alpha: 0.26)
+                      : context.successBorderColor,
+                  width: 1.5),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -570,14 +604,16 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                   Container(
                     width: 28, height: 28,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFDCFCE7),
+                      color: context.isDark
+                          ? const Color(0xFF15803D).withValues(alpha: 0.2)
+                          : context.successBorderColor,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Icon(Icons.science_outlined,
                         size: 16, color: Color(0xFF15803D)),
                   ),
                   const SizedBox(width: 8),
-                  Text('Quality Metrics (Optional)',
+                  Text('entry_quality_metrics'.tr(),
                       style: TextStyle(
                           fontSize: _responsiveFontSize(13),
                           fontWeight: FontWeight.w700,
@@ -587,24 +623,135 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                 Row(children: [
                   Expanded(child: _buildQualityField(
                       ctrl: _sccCtrl,
-                      label: 'SCC (cells/mL)',
-                      hint: 'e.g. 150000',
+                      label: 'entry_scc'.tr(),
+                      hint: 'entry_scc_hint'.tr(),
                       isInt: true)),
                   const SizedBox(width: 8),
                   Expanded(child: _buildQualityField(
                       ctrl: _fatCtrl,
-                      label: 'Fat %',
-                      hint: 'e.g. 3.8')),
+                      label: 'entry_fat'.tr(),
+                      hint: 'entry_fat_hint'.tr())),
                   const SizedBox(width: 8),
                   Expanded(child: _buildQualityField(
                       ctrl: _proteinCtrl,
-                      label: 'Protein %',
-                      hint: 'e.g. 3.2')),
+                      label: 'entry_protein'.tr(),
+                      hint: 'entry_protein_hint'.tr())),
                 ]),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  // ── Copy yesterday's feed ────────────────────────────────────────────────
+  bool _copyingYesterday = false;
+
+  Future<void> _copyYesterdayFeed() async {
+    if (_selectedCow.isEmpty) {
+      _showSnackBar('Select an animal first');
+      return;
+    }
+    setState(() => _copyingYesterday = true);
+    try {
+      final data = await ApiClient.get('/feed/last?cowId=$_selectedCow');
+      if (data == null) {
+        _showSnackBar('No previous feed entry found');
+        return;
+      }
+      final entry = data as Map<String, dynamic>;
+      setState(() {
+        void _set(String key, String session, double val) {
+          _feedValues[key]?[session] = val;
+        }
+        double _d(dynamic v) => (v == null) ? 0.0 : double.tryParse(v.toString()) ?? 0.0;
+
+        _set('dry_grass',  'morning', _d(entry['morning_dry_grass']));
+        _set('dry_grass',  'evening', _d(entry['evening_dry_grass']));
+        _set('green_grass','morning', _d(entry['morning_green_grass']));
+        _set('green_grass','evening', _d(entry['evening_green_grass']));
+        _set('rm',         'morning', _d(entry['morning_rm']));
+        _set('rm',         'evening', _d(entry['evening_rm']));
+        _set('maize',      'morning', _d(entry['morning_maize']));
+        _set('maize',      'evening', _d(entry['evening_maize']));
+        _set('protein',    'morning', _d(entry['morning_protein']));
+        _set('protein',    'evening', _d(entry['evening_protein']));
+        _set('oil_cakes',  'morning', _d(entry['morning_oil_cakes']));
+        _set('oil_cakes',  'evening', _d(entry['evening_oil_cakes']));
+        _set('mineral',    'morning', _d(entry['morning_mineral']));
+        _set('mineral',    'evening', _d(entry['evening_mineral']));
+        _set('salts',      'morning', _d(entry['morning_salts']));
+        _set('salts',      'evening', _d(entry['evening_salts']));
+
+        _singleFeedValues['calcium']    = _d(entry['calcium']);
+        _singleFeedValues['magnesium']  = _d(entry['magnesium']);
+        _singleFeedValues['jaggery']    = _d(entry['jaggery']);
+        _singleFeedValues['mustard_oil']= _d(entry['mustard_oil']);
+
+        // dynamic inventory items
+        final dynamicItems = (entry['dynamic_feeds'] as List? ?? []);
+        for (final item in dynamicItems) {
+          final id = item['inventoryItemId']?.toString() ?? '';
+          if (id.isEmpty) continue;
+          _inventoryQty.putIfAbsent(id, () => {'morning': 0.0, 'evening': 0.0});
+          _inventoryQty[id]!['morning'] = _d(item['morning']);
+          _inventoryQty[id]!['evening'] = _d(item['evening']);
+        }
+      });
+      _showSnackBar('Yesterday\'s feed copied — adjust if needed');
+    } catch (_) {
+      _showSnackBar('Could not load previous feed entry');
+    } finally {
+      if (mounted) setState(() => _copyingYesterday = false);
+    }
+  }
+
+  Widget _buildCopyYesterdayButton() {
+    final canCopy = _selectedCow.isNotEmpty;
+    return GestureDetector(
+      onTap: (canCopy && !_copyingYesterday) ? _copyYesterdayFeed : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: canCopy
+              ? const Color(0xFFF59E0B).withValues(alpha: 0.1)
+              : const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+              color: canCopy
+                  ? const Color(0xFFF59E0B).withValues(alpha: 0.4)
+                  : context.borderColor),
+        ),
+        child: Row(children: [
+          _copyingYesterday
+              ? const SizedBox(
+                  width: 16, height: 16,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Color(0xFFF59E0B)))
+              : Icon(Icons.copy_all_rounded,
+                  size: 16,
+                  color: canCopy
+                      ? const Color(0xFFF59E0B)
+                      : context.textSecondary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              canCopy
+                  ? 'Copy yesterday\'s feed values'
+                  : 'Select an animal to copy yesterday\'s feed',
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: canCopy
+                      ? const Color(0xFFB45309)
+                      : context.textSecondary),
+            ),
+          ),
+          if (canCopy)
+            Icon(Icons.arrow_forward_ios_rounded,
+                size: 12, color: const Color(0xFFF59E0B)),
+        ]),
       ),
     );
   }
@@ -617,7 +764,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
         children: [
           Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.cardColor,
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
@@ -637,7 +784,9 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                   _buildSameFeedToggle(),
                   const SizedBox(height: 20),
                   _buildCowSelectionCard(),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
+                  _buildCopyYesterdayButton(),
+                  const SizedBox(height: 8),
                   _buildAllFeedSections(),
                 ],
               ),
@@ -651,9 +800,15 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
   Widget _buildSameFeedToggle() {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
+        color: context.isDark
+            ? const Color(0xFF15803D).withValues(alpha: 0.12)
+            : context.successBgColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFDCFCE7), width: 1.5),
+        border: Border.all(
+            color: context.isDark
+                ? const Color(0xFF15803D).withValues(alpha: 0.26)
+                : context.successBorderColor,
+            width: 1.5),
       ),
       padding: const EdgeInsets.all(12),
       child: Row(
@@ -682,8 +837,8 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
               children: [
                 Text(
                   _sameFeedForAllCows
-                      ? 'Same feed for all cows in selected block'
-                      : 'Individual cow feed entry',
+                      ? 'entry_same_feed_all'.tr()
+                      : 'entry_individual_cow'.tr(),
                   style: TextStyle(
                       fontSize: _responsiveFontSize(14),
                       fontWeight: FontWeight.w600,
@@ -691,11 +846,11 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                 ),
                 Text(
                   _sameFeedForAllCows
-                      ? 'Apply this feed data to all cows in the selected block'
-                      : 'Select individual cow for feed entry',
+                      ? 'entry_apply_block'.tr()
+                      : 'entry_select_individual'.tr(),
                   style: TextStyle(
                       fontSize: _responsiveFontSize(12),
-                      color: Colors.grey[600]),
+                      color: context.textSecondary),
                 ),
               ],
             ),
@@ -714,7 +869,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
       children: [
         // ── Static feed items (DB columns) ──────────────────────────────────
         _buildSectionHeader(
-            'Morning & Evening Feed', Icons.grass, const Color(0xFF16A34A)),
+            'entry_feed_morning_evening'.tr(), Icons.grass, const Color(0xFF16A34A)),
         const SizedBox(height: 12),
         ..._feedValues.entries.map((entry) {
           final key = entry.key;
@@ -726,7 +881,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
 
         // ── Supplement columns ───────────────────────────────────────────────
         _buildSectionHeader(
-            'Supplements & Additives', Icons.science, const Color(0xFF7C3AED)),
+            'entry_supplements'.tr(), Icons.science, const Color(0xFF7C3AED)),
         const SizedBox(height: 12),
         ..._singleFeedValues.entries.map((entry) {
           final key = entry.key;
@@ -743,14 +898,14 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
         else if (_inventoryItems.isNotEmpty) ...[
           const SizedBox(height: 24),
           _buildSectionHeader(
-              'Inventory Items', Icons.inventory_2, const Color(0xFF16A34A)),
+              'entry_inventory_items'.tr(), Icons.inventory_2, const Color(0xFF16A34A)),
           const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
-              'Items added from your inventory',
+              'entry_inventory_subtitle'.tr(),
               style: TextStyle(
-                  fontSize: _responsiveFontSize(12), color: Colors.grey[500]),
+                  fontSize: _responsiveFontSize(12), color: context.textSecondary),
             ),
           ),
           ..._inventoryItems
@@ -783,7 +938,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
               style: TextStyle(
                   fontSize: _responsiveFontSize(15),
                   fontWeight: FontWeight.w700,
-                  color: const Color(0xFF1E293B))),
+                  color: context.textPrimary)),
         ),
       ],
     );
@@ -802,13 +957,13 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
               style: TextStyle(
                   fontSize: _responsiveFontSize(13),
                   fontWeight: FontWeight.w600,
-                  color: const Color(0xFF374151))),
+                  color: context.textPrimary)),
           const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
                 child: _buildInputCard(
-                  label: 'Morning',
+                  label: 'entry_morning'.tr(),
                   value: morning,
                   icon: Icons.wb_twilight,
                   unit: 'kg',
@@ -821,7 +976,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
               const SizedBox(width: 8),
               Expanded(
                 child: _buildInputCard(
-                  label: 'Evening',
+                  label: 'entry_evening'.tr(),
                   value: evening,
                   icon: Icons.nightlight,
                   unit: 'kg',
@@ -849,7 +1004,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
               style: TextStyle(
                   fontSize: _responsiveFontSize(13),
                   fontWeight: FontWeight.w600,
-                  color: const Color(0xFF374151))),
+                  color: context.textPrimary)),
           const SizedBox(height: 6),
           SizedBox(
             width: double.infinity,
@@ -891,18 +1046,18 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                     style: TextStyle(
                         fontSize: _responsiveFontSize(13),
                         fontWeight: FontWeight.w600,
-                        color: const Color(0xFF374151))),
+                        color: context.textPrimary)),
               ),
               // Stock badge — same green palette as the app
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFDCFCE7),
+                  color: context.successBorderColor,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: const Color(0xFFBBF7D0)),
                 ),
                 child: Text(
-                  'Stock: $stock $unit',
+                  'entry_stock'.tr(args: ['$stock $unit']),
                   style: TextStyle(
                       fontSize: _responsiveFontSize(10),
                       color: const Color(0xFF15803D),
@@ -916,7 +1071,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
             children: [
               Expanded(
                 child: _buildInputCard(
-                  label: 'Morning',
+                  label: 'entry_morning'.tr(),
                   value: morning,
                   icon: Icons.wb_twilight,
                   unit: unit,
@@ -929,7 +1084,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
               const SizedBox(width: 8),
               Expanded(
                 child: _buildInputCard(
-                  label: 'Evening',
+                  label: 'entry_evening'.tr(),
                   value: evening,
                   icon: Icons.nightlight,
                   unit: unit,
@@ -956,14 +1111,20 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
+        color: context.isDark
+            ? const Color(0xFF15803D).withValues(alpha: 0.12)
+            : context.successBgColor,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFDCFCE7), width: 1),
+        border: Border.all(
+            color: context.isDark
+                ? const Color(0xFF15803D).withValues(alpha: 0.26)
+                : context.successBorderColor,
+            width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Feed Summary',
+          Text('entry_feed_summary'.tr(),
               style: TextStyle(
                   fontSize: _responsiveFontSize(13),
                   fontWeight: FontWeight.w700,
@@ -985,7 +1146,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                   Text(label,
                       style: TextStyle(
                           fontSize: _responsiveFontSize(12),
-                          color: Colors.grey[700])),
+                          color: context.textSecondary)),
                   Text('${total.toStringAsFixed(2)} kg',
                       style: TextStyle(
                           fontSize: _responsiveFontSize(13),
@@ -1009,7 +1170,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                   Text(label,
                       style: TextStyle(
                           fontSize: _responsiveFontSize(12),
-                          color: Colors.grey[700])),
+                          color: context.textSecondary)),
                   Text('${entry.value.toStringAsFixed(2)} kg',
                       style: TextStyle(
                           fontSize: _responsiveFontSize(13),
@@ -1035,7 +1196,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                   Text(item['name'] as String,
                       style: TextStyle(
                           fontSize: _responsiveFontSize(12),
-                          color: Colors.grey[700])),
+                          color: context.textSecondary)),
                   Text('${total.toStringAsFixed(2)} $unit',
                       style: TextStyle(
                           fontSize: _responsiveFontSize(13),
@@ -1050,11 +1211,11 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Total',
+              Text('herd_total'.tr(),
                   style: TextStyle(
                       fontSize: _responsiveFontSize(13),
                       fontWeight: FontWeight.w700,
-                      color: Colors.grey[800])),
+                      color: context.textPrimary)),
               Text(
                   '${(staticTotal + suppTotal + invTotal).toStringAsFixed(2)} kg',
                   style: TextStyle(
@@ -1079,9 +1240,15 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
 
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
+        color: context.isDark
+            ? const Color(0xFF15803D).withValues(alpha: 0.12)
+            : context.successBgColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFDCFCE7), width: 1.5),
+        border: Border.all(
+            color: context.isDark
+                ? const Color(0xFF15803D).withValues(alpha: 0.26)
+                : context.successBorderColor,
+            width: 1.5),
       ),
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -1104,22 +1271,22 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('SELECT ANIMAL',
+                    Text('entry_select_animal'.tr(),
                         style: TextStyle(
                             fontSize: _responsiveFontSize(10),
                             fontWeight: FontWeight.w700,
-                            color: Colors.grey[600],
+                            color: context.textSecondary,
                             letterSpacing: 0.5)),
                     const SizedBox(height: 2),
                     Text(
                       isMilkTab
-                          ? 'Select cow for milk entry'
+                          ? 'entry_select_animal_subtitle'.tr()
                           : _sameFeedForAllCows
-                              ? 'Feed will apply to all cows in selected block'
-                              : 'Select individual animal for feed entry',
+                              ? 'entry_apply_block'.tr()
+                              : 'entry_select_individual'.tr(),
                       style: TextStyle(
                           fontSize: _responsiveFontSize(12),
-                          color: Colors.grey[700]),
+                          color: context.textSecondary),
                     ),
                   ],
                 ),
@@ -1135,66 +1302,61 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
             const SizedBox(height: 12),
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.cardColor,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE5E7EB), width: 1),
+                border: Border.all(color: context.borderColor, width: 1),
               ),
               child: Row(
                 children: [
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: _selectedCow.isEmpty ? null : _selectedCow,
-                          isExpanded: true,
-                          hint: Text(
-                            isLoading ? 'Loading...' : 'Select animal...',
-                            style: TextStyle(
-                                fontSize: _responsiveFontSize(14),
-                                color: const Color(0xFF6B7280),
-                                overflow: TextOverflow.ellipsis),
-                          ),
-                          items: [
-                            const DropdownMenuItem(
-                              value: '',
-                              child: Text('Select animal...',
-                                  style: TextStyle(
-                                      color: Color(0xFF6B7280), fontSize: 14)),
+                      child: Builder(builder: (context) {
+                        final selected = animalList.firstWhere(
+                            (a) => a['id'] == _selectedCow,
+                            orElse: () => const <String, dynamic>{});
+                        return InkWell(
+                          onTap: () => _openAnimalPicker(includeCalves: !isMilkTab),
+                          child: SizedBox(
+                            height: 48,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    selected.isEmpty
+                                        ? 'entry_select_animal_placeholder'.tr()
+                                        : _getAnimalDisplayName(selected),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: selected.isEmpty
+                                        ? TextStyle(
+                                            fontSize: _responsiveFontSize(14),
+                                            color: context.textSecondary)
+                                        : TextStyle(
+                                            fontSize: _responsiveFontSize(14),
+                                            fontWeight: FontWeight.w500,
+                                            color: context.textPrimary),
+                                  ),
+                                ),
+                                Icon(Icons.arrow_drop_down,
+                                    color: context.textSecondary, size: 20),
+                              ],
                             ),
-                            ...animalList
-                                .map<DropdownMenuItem<String>>((animal) {
-                              return DropdownMenuItem<String>(
-                                value: animal['id'] ?? '',
-                                child: Text(_getAnimalDisplayName(animal),
-                                    style: TextStyle(
-                                        fontSize: _responsiveFontSize(14),
-                                        fontWeight: FontWeight.w500),
-                                    overflow: TextOverflow.ellipsis),
-                              );
-                            }),
-                          ],
-                          onChanged: (value) =>
-                              setState(() => _selectedCow = value ?? ''),
-                          icon: const Icon(Icons.arrow_drop_down,
-                              color: Color(0xFF6B7280), size: 20),
-                          dropdownColor: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
+                          ),
+                        );
+                      }),
                     ),
                   ),
                   Container(
                       width: 1,
                       height: 24,
-                      color: const Color(0xFFE5E7EB),
+                      color: context.borderColor,
                       margin: const EdgeInsets.symmetric(vertical: 8)),
                   SizedBox(
                     width: 40,
                     child: IconButton(
-                      onPressed: () => print('Scan QR code'),
-                      icon: const Icon(Icons.qr_code_scanner,
-                          color: Color(0xFF6B7280), size: 20),
+                      onPressed: _scanAnimalQR,
+                      icon: Icon(Icons.qr_code_scanner,
+                          color: context.textSecondary, size: 20),
                       padding: EdgeInsets.zero,
                     ),
                   ),
@@ -1207,7 +1369,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
               _selectedBlock.isEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text('Please select a block above',
+              child: Text('entry_please_select_block'.tr(),
                   style: TextStyle(
                       fontSize: _responsiveFontSize(12),
                       color: Colors.orange[700],
@@ -1221,9 +1383,15 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
   Widget _buildBlockSelectionCard() {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFF0F9FF),
+        color: context.isDark
+            ? const Color(0xFF0EA5E9).withValues(alpha: 0.12)
+            : context.skyBgColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE0F2FE), width: 1.5),
+        border: Border.all(
+            color: context.isDark
+                ? const Color(0xFF0EA5E9).withValues(alpha: 0.26)
+                : context.skyBgColor,
+            width: 1.5),
       ),
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -1246,17 +1414,17 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('SELECT BLOCK',
+                    Text('entry_select_block'.tr(),
                         style: TextStyle(
                             fontSize: _responsiveFontSize(10),
                             fontWeight: FontWeight.w700,
-                            color: Colors.grey[600],
+                            color: context.textSecondary,
                             letterSpacing: 0.5)),
                     const SizedBox(height: 2),
-                    Text('Select farm block for bulk feed entry',
+                    Text('entry_select_block_subtitle'.tr(),
                         style: TextStyle(
                             fontSize: _responsiveFontSize(12),
-                            color: Colors.grey[700])),
+                            color: context.textSecondary)),
                   ],
                 ),
               ),
@@ -1270,9 +1438,9 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
           const SizedBox(height: 12),
           Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.cardColor,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFE5E7EB), width: 1),
+              border: Border.all(color: context.borderColor, width: 1),
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1281,18 +1449,18 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                   value: _selectedBlock.isEmpty ? null : _selectedBlock,
                   isExpanded: true,
                   hint: Text(
-                    _isLoadingBlocks ? 'Loading blocks...' : 'Select block...',
+                    _isLoadingBlocks ? 'entry_loading'.tr() : 'entry_select_block_placeholder'.tr(),
                     style: TextStyle(
                         fontSize: _responsiveFontSize(14),
-                        color: const Color(0xFF6B7280),
+                        color: context.textSecondary,
                         overflow: TextOverflow.ellipsis),
                   ),
                   items: [
-                    const DropdownMenuItem(
+                    DropdownMenuItem(
                       value: '',
-                      child: Text('Select block...',
+                      child: Text('entry_select_block_placeholder'.tr(),
                           style: TextStyle(
-                              color: Color(0xFF6B7280), fontSize: 14)),
+                              color: context.textSecondary, fontSize: 14)),
                     ),
                     ..._blocks.map<DropdownMenuItem<String>>((block) {
                       return DropdownMenuItem<String>(
@@ -1307,9 +1475,9 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                   ],
                   onChanged: (value) =>
                       setState(() => _selectedBlock = value ?? ''),
-                  icon: const Icon(Icons.arrow_drop_down,
-                      color: Color(0xFF6B7280), size: 20),
-                  dropdownColor: Colors.white,
+                  icon: Icon(Icons.arrow_drop_down,
+                      color: context.textSecondary, size: 20),
+                  dropdownColor: context.cardColor,
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
@@ -1326,7 +1494,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                 return Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                      'This feed will be applied to ALL cows in $blockName',
+                      'entry_bulk_feed_note'.tr(args: [blockName ?? '']),
                       style: TextStyle(
                           fontSize: _responsiveFontSize(12),
                           color: Colors.green[700],
@@ -1349,9 +1517,9 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE5E7EB), width: 1),
+        border: Border.all(color: context.borderColor, width: 1),
       ),
       child: Column(
         children: [
@@ -1441,7 +1609,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                   style: TextStyle(
                     fontSize: _responsiveFontSize(20),
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFF111827),
+                    color: context.textPrimary,
                     height: 1.2,
                   ),
                   textAlign: TextAlign.center,
@@ -1450,7 +1618,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                 Text(unit,
                     style: TextStyle(
                         fontSize: _responsiveFontSize(11),
-                        color: Colors.grey[600])),
+                        color: context.textSecondary)),
               ],
             ),
           ),
@@ -1472,7 +1640,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
             style: TextStyle(
                 fontSize: _responsiveFontSize(11),
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFF374151))),
+                color: context.textPrimary)),
         const SizedBox(height: 4),
         TextField(
           controller: ctrl,
@@ -1488,15 +1656,15 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
             hintStyle: const TextStyle(
                 fontSize: 12, color: Color(0xFFD1D5DB)),
             filled: true,
-            fillColor: Colors.white,
+            fillColor: context.inputFillColor,
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+                borderSide: BorderSide(color: context.borderColor)),
             enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+                borderSide: BorderSide(color: context.borderColor)),
             focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
                 borderSide: const BorderSide(
@@ -1505,7 +1673,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
           style: TextStyle(
               fontSize: _responsiveFontSize(13),
               fontWeight: FontWeight.w600,
-              color: const Color(0xFF111827)),
+              color: context.textPrimary),
         ),
       ],
     );
@@ -1515,7 +1683,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
     return Container(
       padding: EdgeInsets.all(_horizontalPadding),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.surfaceColor,
         boxShadow: [
           BoxShadow(
               color: Colors.black.withOpacity(0.1),
@@ -1545,7 +1713,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                 children: [
                   const Icon(Icons.save, size: 18),
                   const SizedBox(width: 8),
-                  Text('Save Daily Entry',
+                  Text('entry_save'.tr(),
                       style: TextStyle(
                           fontSize: _responsiveFontSize(15),
                           fontWeight: FontWeight.w700)),
@@ -1561,18 +1729,17 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
   void _saveEntry() async {
     if (_tabController.index == 0) {
       if (_selectedCow.isEmpty) {
-        _showSnackBar('Please select a cow first');
+        _showSnackBar('entry_please_select_cow'.tr());
         return;
       }
       await _saveMilkProduction();
     } else {
       if (_sameFeedForAllCows && _selectedBlock.isEmpty) {
-        _showSnackBar('Please select a block for bulk feed entry');
+        _showSnackBar('entry_please_select_block'.tr());
         return;
       }
       if (!_sameFeedForAllCows && _selectedCow.isEmpty) {
-        _showSnackBar(
-            'Please select an animal or enable "Same feed for all cows"');
+        _showSnackBar('entry_please_select_either'.tr());
         return;
       }
       await _saveFeedConsumption();
@@ -1602,14 +1769,14 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
       final result = await ApiClient.post('/milk', payload);
       _clearForm(isMilk: true);
       if (result is Map && result['queued'] == true) {
-        _showSnackBar('Saved offline — will sync when reconnected');
+        _showSnackBar('entry_saved_offline'.tr());
       } else {
-        _showSuccessDialog('Milk production entry saved successfully!', isMilk: true);
+        _showSuccessDialog('entry_milk_saved'.tr(), isMilk: true);
       }
     } catch (e) {
-      _showSnackBar('Failed to save milk production');
+      _showSnackBar('entry_milk_failed'.tr());
     } finally {
-      setState(() => _isSaving = false);
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -1633,7 +1800,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
               .firstWhere((c) => c['id'] == _selectedCow, orElse: () => {});
         }
         if (selectedAnimal.isEmpty || selectedAnimal['block_id'] == null) {
-          _showSnackBar('Selected animal not found or missing block');
+          _showSnackBar('entry_no_blocks_cached'.tr());
           setState(() => _isSaving = false);
           return;
         }
@@ -1693,14 +1860,14 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
       final result = await ApiClient.post('/feed', payload);
       _clearForm(isMilk: false);
       if (result is Map && result['queued'] == true) {
-        _showSnackBar('Saved offline — will sync when reconnected');
+        _showSnackBar('entry_saved_offline'.tr());
       } else {
-        _showSuccessDialog('Feed consumption entry saved successfully!', isMilk: false);
+        _showSuccessDialog('entry_feed_saved'.tr(), isMilk: false);
       }
     } catch (e) {
-      _showSnackBar('Failed to save feed consumption');
+      _showSnackBar('entry_feed_failed'.tr());
     } finally {
-      setState(() => _isSaving = false);
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -1737,7 +1904,7 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: context.cardColor,
         surfaceTintColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         content: Column(
@@ -1747,30 +1914,30 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
               width: 70,
               height: 70,
               decoration: BoxDecoration(
-                  color: const Color(0xFFDCFCE7),
+                  color: context.successBorderColor,
                   borderRadius: BorderRadius.circular(35)),
               child:
                   const Icon(Icons.check, color: Color(0xFF15803D), size: 36),
             ),
             const SizedBox(height: 16),
-            const Text('Entry Saved!',
+            Text('entry_saved_title'.tr(),
                 style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E293B))),
+                    color: context.textPrimary)),
             const SizedBox(height: 8),
             Text(message,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                     fontSize: _responsiveFontSize(13),
-                    color: Colors.grey[600])),
+                    color: context.textSecondary)),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close',
-                style: TextStyle(
+            child: Text('common_close'.tr(),
+                style: const TextStyle(
                     color: Color(0xFF14532D), fontWeight: FontWeight.w600)),
           ),
           ElevatedButton(
@@ -1786,8 +1953,8 @@ class _DailyEntryScreenState extends State<DailyEntryScreen>
                   borderRadius: BorderRadius.circular(10)),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),
-            child: const Text('Add Another',
-                style: TextStyle(
+            child: Text('entry_add_another'.tr(),
+                style: const TextStyle(
                     color: Colors.white, fontWeight: FontWeight.w600)),
           ),
         ],

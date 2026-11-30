@@ -29,16 +29,14 @@ class StaffMember {
 
   factory StaffMember.fromJson(Map<String, dynamic> json) {
     return StaffMember(
-      id: json['id'].toString(),
+      id: json['id']?.toString() ?? '',
       email: json['email'] ?? '',
       username: json['username'] ?? '',
       role: json['role'] ?? 'staff',
       isActive: json['is_active'] ?? true,
-      createdAt: json['created_at'] != null 
-          ? DateTime.parse(json['created_at']) 
-          : DateTime.now(),
-      updatedAt: json['updated_at'] != null 
-          ? DateTime.parse(json['updated_at']) 
+      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
+      updatedAt: json['updated_at'] != null
+          ? DateTime.tryParse(json['updated_at']?.toString() ?? '')
           : null,
     );
   }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'auth/api_client.dart';
 
 class AttendanceService {
@@ -6,7 +6,8 @@ class AttendanceService {
     try {
       final q = date != null ? '?date=$date' : '';
       final r = await ApiClient.get('/staff/attendance$q');
-      return r is Map<String, dynamic> ? r : {'data': [], 'date': date};
+      // ApiClient extracts 'data' from {success:true, data:[...]} — r is the List
+      return {'data': r is List ? r : [], 'date': date};
     } catch (_) {
       return {'data': [], 'date': date};
     }

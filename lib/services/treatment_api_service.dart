@@ -68,6 +68,28 @@ class TreatmentApiService {
     }
   }
 
+  /// Herd-wide treatment counts for the summary tiles, computed by the server
+  /// (three count-only requests) so they stay correct while the list itself
+  /// is loaded page by page.
+  static Future<Map<String, int>> getTreatmentCounts() async {
+    Future<int> count(String filter) async {
+      try {
+        // getRaw: ApiClient.get would strip the `pagination` block
+        final r = await ApiClient.getRaw('/treatments?limit=1&include_total=true$filter');
+        if (r is Map && r['pagination'] is Map) {
+          return ((r['pagination'] as Map)['total_records'] as num?)?.toInt() ?? 0;
+        }
+      } catch (_) {}
+      return 0;
+    }
+    final res = await Future.wait([
+      count(''),
+      count('&requires_followup=true'),
+      count('&withdrawal_active=true'),
+    ]);
+    return {'total': res[0], 'followup': res[1], 'withdrawal': res[2]};
+  }
+
   static Future<List<Map<String, dynamic>>> getFollowUpTreatments() async {
     try {
       final r = await ApiClient.get('/treatments/followups');

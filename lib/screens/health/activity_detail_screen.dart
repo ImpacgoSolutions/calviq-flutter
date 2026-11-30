@@ -1,8 +1,8 @@
-// lib/screens/health/activity_detail_screen.dart
+﻿// lib/screens/health/activity_detail_screen.dart
 
 import 'package:flutter/material.dart';
-import '../../utils/constants.dart';
 import '../../models/health_models.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class ActivityDetailScreen extends StatelessWidget {
   final Activity activity;
@@ -12,21 +12,21 @@ class ActivityDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
 
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
           activity.title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
+            color: context.textPrimary,
           ),
         ),
       ),
@@ -41,9 +41,9 @@ class ActivityDetailScreen extends StatelessWidget {
             /// Activity Header
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.cardColor,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: context.borderColor),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.05),
@@ -84,10 +84,10 @@ class ActivityDetailScreen extends StatelessWidget {
 
                             Text(
                               activity.title,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
+                                color: context.textPrimary,
                               ),
                             ),
 
@@ -95,9 +95,9 @@ class ActivityDetailScreen extends StatelessWidget {
 
                             Text(
                               activity.time,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
-                                color: AppColors.textSecondary,
+                                color: context.textSecondary,
                               ),
                             ),
                           ],
@@ -133,16 +133,16 @@ class ActivityDetailScreen extends StatelessWidget {
 
                   Row(
                     children: [
-                      const Icon(Icons.info,
-                          size: 16, color: AppColors.textSecondary),
+                      Icon(Icons.info,
+                          size: 16, color: context.textSecondary),
                       const SizedBox(width: 8),
 
                       Expanded(
                         child: Text(
                           activity.details,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
-                            color: AppColors.textPrimary,
+                            color: context.textPrimary,
                           ),
                         ),
                       ),
@@ -157,9 +157,9 @@ class ActivityDetailScreen extends StatelessWidget {
             /// Additional Details
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.cardColor,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: context.borderColor),
               ),
 
               padding: const EdgeInsets.all(20),
@@ -168,28 +168,29 @@ class ActivityDetailScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
 
-                  const Text(
+                  Text(
                     'Additional Information',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      color: context.textPrimary,
                     ),
                   ),
 
                   const SizedBox(height: 12),
 
-                  _buildDetailItem('Recorded By', 'Dr. Smith'),
+                  _buildDetailItem(context, 'Recorded By', 'Dr. Smith'),
                   const SizedBox(height: 8),
 
                   _buildDetailItem(
-                      'Location', 'Main Barn - Veterinary Room'),
+                      context, 'Location', 'Main Barn - Veterinary Room'),
                   const SizedBox(height: 8),
 
-                  _buildDetailItem('Follow-up Required', 'No'),
+                  _buildDetailItem(context, 'Follow-up Required', 'No'),
                   const SizedBox(height: 8),
 
                   _buildDetailItem(
+                    context,
                     'Notes',
                     'Procedure completed successfully. No complications observed.',
                   ),
@@ -202,17 +203,17 @@ class ActivityDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildDetailItem(String label, String value) {
+  Widget _buildDetailItem(BuildContext context, String label, String value) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
 
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
+            color: context.textPrimary,
           ),
         ),
 
@@ -220,9 +221,9 @@ class ActivityDetailScreen extends StatelessWidget {
 
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
-            color: AppColors.textSecondary,
+            color: context.textSecondary,
           ),
         ),
       ],

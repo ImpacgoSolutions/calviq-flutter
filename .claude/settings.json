@@ -5,7 +5,7 @@
       "PowerShell(Get-Item *)",
       "PowerShell(Get-Content *)",
       "PowerShell($lines = Get-Content *)",
-      "PowerShell($line = (Get-Content *)",
+      "PowerShell($line = Get-Content *)",
       "PowerShell($content = Get-Content *)"
     ],
     "deny": []

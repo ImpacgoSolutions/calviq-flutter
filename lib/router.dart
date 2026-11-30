@@ -1,4 +1,4 @@
-// import 'package:CFMS/screens/health/reports/reports_more_menu_screen.dart';
+﻿// import 'package:CFMS/screens/health/reports/reports_more_menu_screen.dart';
 // import 'package:CFMS/screens/more/LicenseScreen.dart';
 // import 'package:CFMS/screens/more/privacy_policy_screen.dart';
 // //import 'package:CFMS/screens/more/reports_screen.dart';
@@ -362,128 +362,130 @@
 //     ),
 //   ],
 // );
-import 'package:dfms/screens/health/reports/reports_more_menu_screen.dart';
-import 'package:dfms/screens/health/reports/resolve_issue_screen.dart';
-import 'package:dfms/screens/more/LicenseScreen.dart';
-import 'package:dfms/screens/more/privacy_policy_screen.dart';
-import 'package:dfms/screens/more/terms_conditions_screen.dart';
-import 'package:dfms/screens/more/user_profile_screen.dart';
+import 'package:calviq/screens/health/reports/reports_more_menu_screen.dart';
+import 'package:calviq/screens/health/reports/resolve_issue_screen.dart';
+import 'package:calviq/screens/more/LicenseScreen.dart';
+import 'package:calviq/screens/more/privacy_policy_screen.dart';
+import 'package:calviq/screens/more/terms_conditions_screen.dart';
+import 'package:calviq/screens/more/user_profile_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:dfms/screens/login.dart';
-import 'package:dfms/screens/dashboard_screen.dart';
-import 'package:dfms/screens/milk_logging_screen.dart';
-import 'package:dfms/screens/inventoryscreen.dart';
-import 'package:dfms/screens/block_management_screen.dart';
-import 'package:dfms/screens/cow_list_screen.dart';
-import 'package:dfms/screens/daily_entry_screen.dart';
-import 'package:dfms/screens/health_management_screen.dart';
-import 'package:dfms/screens/more_menu_screen.dart';
-import 'package:dfms/screens/add_cow_screen.dart';
-import 'package:dfms/screens/add_calf_screen.dart';
-import 'package:dfms/screens/more/add_staff_screen.dart';
+import 'package:calviq/screens/login.dart';
+import 'package:calviq/screens/dashboard_screen.dart';
+import 'package:calviq/screens/milk_logging_screen.dart';
+import 'package:calviq/screens/inventoryscreen.dart';
+import 'package:calviq/screens/block_management_screen.dart';
+import 'package:calviq/screens/cow_list_screen.dart';
+import 'package:calviq/screens/daily_entry_screen.dart';
+import 'package:calviq/screens/health_management_screen.dart';
+import 'package:calviq/screens/more_menu_screen.dart';
+import 'package:calviq/screens/add_cow_screen.dart';
+import 'package:calviq/screens/add_calf_screen.dart';
+import 'package:calviq/screens/more/add_staff_screen.dart';
 
 // Health screens
-import 'package:dfms/screens/health/report_issue_screen.dart';
-import 'package:dfms/screens/health/add_treatment_screen.dart';
-import 'package:dfms/screens/health/vaccination_schedule_screen.dart';
-import 'package:dfms/screens/health/task_detail_screen.dart';
-import 'package:dfms/screens/health/activity_detail_screen.dart';
-import 'package:dfms/screens/health/vet_visit_screen.dart';
-import 'package:dfms/screens/health/health_issues_screen.dart';
-import 'package:dfms/screens/health/treatment_history_screen.dart';
+import 'package:calviq/screens/health/report_issue_screen.dart';
+import 'package:calviq/screens/health/add_treatment_screen.dart';
+import 'package:calviq/screens/health/vaccination_schedule_screen.dart';
+import 'package:calviq/screens/health/task_detail_screen.dart';
+import 'package:calviq/screens/health/activity_detail_screen.dart';
+import 'package:calviq/screens/health/vet_visit_screen.dart';
+import 'package:calviq/screens/health/health_issues_screen.dart';
+import 'package:calviq/screens/health/treatment_history_screen.dart';
 
 // More screens
-import 'package:dfms/screens/more/block_management_screen.dart' as more_screens;
-import 'package:dfms/screens/more/inventory_stock_screen.dart';
-import 'package:dfms/screens/more/staff_management_screen.dart';
-import 'package:dfms/screens/more/settings_screen.dart';
-import 'package:dfms/screens/more/qr_scanner_screen.dart';
-import 'package:dfms/screens/more/help_center_screen.dart';
-import 'package:dfms/screens/more/about_screen.dart';
+import 'package:calviq/screens/more/block_management_screen.dart' as more_screens;
+import 'package:calviq/screens/more/inventory_stock_screen.dart';
+import 'package:calviq/screens/more/subscription_expired_screen.dart';
+import 'package:calviq/screens/more/staff_management_screen.dart';
+import 'package:calviq/screens/more/settings_screen.dart';
+import 'package:calviq/screens/more/qr_scanner_screen.dart';
+import 'package:calviq/screens/more/help_center_screen.dart';
+import 'package:calviq/screens/more/about_screen.dart';
+import 'package:calviq/screens/more/delete_account_screen.dart';
 
 // Report screen (with 7 reports)
-//import 'package:DFMS/screens/health/reports_more_screen.dart';
+//import 'package:calviq/screens/health/reports_more_screen.dart';
 
 // Models & widgets
-import 'package:dfms/models/health_models.dart';
-import 'package:dfms/widgets/root_scaffold.dart';
-import 'package:dfms/screens/more/add_inventory_item_screen.dart';
-import 'package:dfms/services/auth/auth_service.dart';
+import 'package:calviq/models/health_models.dart';
+import 'package:calviq/widgets/root_scaffold.dart';
+import 'package:calviq/screens/more/add_inventory_item_screen.dart';
+import 'package:calviq/services/auth/auth_service.dart';
 
-import 'package:dfms/screens/herd/herd_dashboard_screen.dart';
-import 'package:dfms/screens/herd/enhanced_cow_profile_screen.dart';
-import 'package:dfms/screens/herd/enhanced_calf_profile_screen.dart';
-import 'package:dfms/screens/herd/alerts_screen.dart';
-import 'package:dfms/screens/herd/reproduction_screen.dart';
-import 'package:dfms/screens/milk/milk_dashboard_screen.dart';
-import 'package:dfms/screens/milk/lactation_curve_screen.dart';
-import 'package:dfms/screens/milk/bulk_tank_screen.dart';
-import 'package:dfms/screens/milk/milk_quality_screen.dart';
-import 'package:dfms/screens/milk/yield_vs_cost_screen.dart';
+import 'package:calviq/screens/herd/herd_dashboard_screen.dart';
+import 'package:calviq/screens/herd/enhanced_cow_profile_screen.dart';
+import 'package:calviq/screens/herd/enhanced_calf_profile_screen.dart';
+import 'package:calviq/screens/herd/alerts_screen.dart';
+import 'package:calviq/screens/herd/reproduction_screen.dart';
+import 'package:calviq/screens/milk/milk_dashboard_screen.dart';
+import 'package:calviq/screens/milk/lactation_curve_screen.dart';
+import 'package:calviq/screens/milk/bulk_tank_screen.dart';
+import 'package:calviq/screens/milk/milk_quality_screen.dart';
+import 'package:calviq/screens/milk/yield_vs_cost_screen.dart';
 
 // Feed & Nutrition screens
-import 'package:dfms/screens/feed/feed_nutrition_screen.dart';
-import 'package:dfms/screens/feed/tmr_ration_screen.dart';
-import 'package:dfms/screens/feed/pasture_management_screen.dart';
-import 'package:dfms/screens/feed/feed_inventory_screen.dart';
-import 'package:dfms/screens/feed/feed_cost_screen.dart';
-import 'package:dfms/screens/feed/forage_supplement_screen.dart';
-import 'package:dfms/screens/feed/nutritionist_screen.dart';
-import 'package:dfms/screens/finance/finance_screen.dart';
-import 'package:dfms/screens/finance/income_expense_screen.dart';
-import 'package:dfms/screens/finance/cost_per_cow_screen.dart';
-import 'package:dfms/screens/finance/milk_income_screen.dart';
-import 'package:dfms/screens/finance/cash_flow_screen.dart';
-import 'package:dfms/screens/finance/custom_reports_screen.dart';
+import 'package:calviq/screens/feed/feed_nutrition_screen.dart';
+import 'package:calviq/screens/feed/tmr_ration_screen.dart';
+import 'package:calviq/screens/feed/pasture_management_screen.dart';
+import 'package:calviq/screens/feed/feed_inventory_screen.dart';
+import 'package:calviq/screens/feed/feed_cost_screen.dart';
+import 'package:calviq/screens/feed/forage_supplement_screen.dart';
+import 'package:calviq/screens/feed/nutritionist_screen.dart';
+import 'package:calviq/screens/finance/finance_screen.dart';
+import 'package:calviq/screens/finance/income_expense_screen.dart';
+import 'package:calviq/screens/finance/cost_per_cow_screen.dart';
+import 'package:calviq/screens/finance/milk_income_screen.dart';
+import 'package:calviq/screens/finance/cash_flow_screen.dart';
+import 'package:calviq/screens/finance/custom_reports_screen.dart';
 
 // Compliance screens
-import 'package:dfms/screens/compliance/compliance_screen.dart';
-import 'package:dfms/screens/compliance/withdrawal_period_screen.dart';
-import 'package:dfms/screens/compliance/movement_register_screen.dart';
-import 'package:dfms/screens/compliance/audit_export_screen.dart';
+import 'package:calviq/screens/compliance/compliance_screen.dart';
+import 'package:calviq/screens/compliance/withdrawal_period_screen.dart';
+import 'package:calviq/screens/compliance/movement_register_screen.dart';
+import 'package:calviq/screens/compliance/audit_export_screen.dart';
 
 // Task Manager screen
-import 'package:dfms/screens/tasks/task_manager_screen.dart';
+import 'package:calviq/screens/tasks/task_manager_screen.dart';
 
 // Breeding screens
-import 'package:dfms/screens/breeding/bull_management_screen.dart';
-import 'package:dfms/screens/breeding/insemination_log_screen.dart';
-import 'package:dfms/screens/breeding/heat_detection_screen.dart';
+import 'package:calviq/screens/breeding/bull_management_screen.dart';
+import 'package:calviq/screens/breeding/insemination_log_screen.dart';
+import 'package:calviq/screens/breeding/heat_detection_screen.dart';
 
 // Herd management screens
-import 'package:dfms/screens/herd/dry_cow_screen.dart';
-import 'package:dfms/screens/herd/calving_records_screen.dart';
-import 'package:dfms/screens/herd/bcs_screen.dart';
+import 'package:calviq/screens/herd/dry_cow_screen.dart';
+import 'package:calviq/screens/herd/calving_records_screen.dart';
+import 'package:calviq/screens/herd/bcs_screen.dart';
 
 // Health screens (additional)
-import 'package:dfms/screens/health/mastitis_screen.dart';
+import 'package:calviq/screens/health/mastitis_screen.dart';
 
 // Staff screens
-import 'package:dfms/screens/staff/attendance_screen.dart';
-import 'package:dfms/screens/staff/payroll_screen.dart';
+import 'package:calviq/screens/staff/attendance_screen.dart';
+import 'package:calviq/screens/staff/payroll_screen.dart';
 
 // Reports screens
-import 'package:dfms/screens/reports/pdf_reports_screen.dart';
+import 'package:calviq/screens/reports/pdf_reports_screen.dart';
 
 // Breeding additional
-import 'package:dfms/screens/breeding/pregnancy_scan_screen.dart';
+import 'package:calviq/screens/breeding/pregnancy_scan_screen.dart';
 
 // Herd additional
-import 'package:dfms/screens/herd/calving_calendar_screen.dart';
+import 'package:calviq/screens/herd/calving_calendar_screen.dart';
 
 // Milk additional
-import 'package:dfms/screens/milk/cow_scc_screen.dart';
+import 'package:calviq/screens/milk/cow_scc_screen.dart';
 
 // Maintenance
-import 'package:dfms/screens/maintenance/equipment_screen.dart';
+import 'package:calviq/screens/maintenance/equipment_screen.dart';
 
 // Farm
-import 'package:dfms/screens/farm/water_management_screen.dart';
+import 'package:calviq/screens/farm/water_management_screen.dart';
 
 // Field / Quick Event
-import 'package:dfms/screens/field/quick_event_screen.dart';
+import 'package:calviq/screens/field/quick_event_screen.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -709,10 +711,9 @@ final GoRouter router = GoRouter(
     final calfId = state.pathParameters['calfId'];
 
     if (calfId == null || calfId.isEmpty) {
-      return const Scaffold(
-        body: Center(
-          child: Text('Invalid calf ID'),
-        ),
+      return Scaffold(
+        appBar: AppBar(title: const Text('Error')),
+        body: const Center(child: Text('Invalid calf ID')),
       );
     }
 
@@ -724,7 +725,12 @@ final GoRouter router = GoRouter(
     GoRoute(
       path: '/resolve-issue',
       builder: (context, state) {
-        final extra = state.extra as Map<String, dynamic>;
+        final extra = state.extra as Map<String, dynamic>?;
+        if (extra == null) {
+          return const Scaffold(
+            body: Center(child: Text('Missing issue data')),
+          );
+        }
         return ResolveIssueScreen(
           issueId: extra['issueId'],
           cowTag: extra['cowTag'],
@@ -824,6 +830,14 @@ final GoRouter router = GoRouter(
       ),
     ),
     GoRoute(
+      path: '/more/delete-account',
+      name: 'delete-account',
+      pageBuilder: (context, state) => MaterialPage(
+        key: state.pageKey,
+        child: const DeleteAccountScreen(),
+      ),
+    ),
+    GoRoute(
       path: '/privacy-policy',
       builder: (context, state) => const PrivacyPolicyScreen(),
     ),
@@ -838,6 +852,15 @@ final GoRouter router = GoRouter(
   name: 'cow-profile',
   pageBuilder: (context, state) {
     final cowId = state.pathParameters['cowId'] ?? '';
+
+    if (cowId.isEmpty) {
+      return MaterialPage(
+        key: state.pageKey,
+        child: const Scaffold(
+          body: Center(child: Text('Invalid cow ID')),
+        ),
+      );
+    }
 
     return MaterialPage(
       key: state.pageKey,
@@ -1214,6 +1237,14 @@ final GoRouter router = GoRouter(
       pageBuilder: (context, state) => MaterialPage(
         key: state.pageKey,
         child: const WaterManagementScreen(),
+      ),
+    ),
+    GoRoute(
+      path: '/subscription-expired',
+      name: 'subscription-expired',
+      pageBuilder: (context, state) => MaterialPage(
+        key: state.pageKey,
+        child: const SubscriptionExpiredScreen(),
       ),
     ),
   ],

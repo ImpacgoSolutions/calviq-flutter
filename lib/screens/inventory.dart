@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class BlockManagementScreen extends StatefulWidget {
   const BlockManagementScreen({Key? key}) : super(key: key);
@@ -58,7 +59,7 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       body: SafeArea(
         child: Column(
           children: [
@@ -131,6 +132,7 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
                 children: [
                   Expanded(
                     child: _buildFarmStat(
+                      context,
                       'Total Blocks',
                       '${_blocks.length}',
                       Icons.grid_view,
@@ -140,6 +142,7 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _buildFarmStat(
+                      context,
                       'Total Cows',
                       '${_blocks.fold(0, (sum, block) => sum + block.totalCows)}',
                       Icons.agriculture,
@@ -149,6 +152,7 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _buildFarmStat(
+                      context,
                       'Daily Milk',
                       '${_blocks.fold(0, (sum, block) => sum + block.milkProduction)} L',
                       Icons.water_drop,
@@ -166,7 +170,7 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
                 itemCount: _blocks.length,
                 itemBuilder: (context, index) {
                   final block = _blocks[index];
-                  return _buildBlockCard(block);
+                  return _buildBlockCard(context, block);
                 },
               ),
             ),
@@ -176,12 +180,12 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
     );
   }
 
-  Widget _buildFarmStat(String label, String value, IconData icon, Color color) {
+  Widget _buildFarmStat(BuildContext context, String label, String value, IconData icon, Color color) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -220,9 +224,9 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
                       ),
                       Text(
                         label,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: Color(0xFF64748B),
+                          color: context.textSecondary,
                         ),
                       ),
                     ],
@@ -236,16 +240,16 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
     );
   }
 
-  Widget _buildBlockCard(FarmBlock block) {
+  Widget _buildBlockCard(BuildContext context, FarmBlock block) {
     final statusColor = _getStatusColor(block.status);
     final totalCows = block.totalCows;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -265,10 +269,10 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
               children: [
                 Text(
                   block.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E293B),
+                    color: context.textPrimary,
                   ),
                 ),
                 Container(
@@ -301,36 +305,42 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
               crossAxisSpacing: 8,
               children: [
                 _buildStatCell(
+                  context,
                   'Total',
                   '$totalCows',
                   Icons.people,
                   const Color(0xFF15803D),
                 ),
                 _buildStatCell(
+                  context,
                   'Lactating',
                   '${block.lactating}',
                   Icons.water_drop,
                   const Color(0xFF3B82F6),
                 ),
                 _buildStatCell(
+                  context,
                   'Pregnant',
                   '${block.pregnant}',
                   Icons.pregnant_woman,
                   const Color(0xFF8B5CF6),
                 ),
                 _buildStatCell(
+                  context,
                   'Calves',
                   '${block.calves}',
                   Icons.child_care,
                   const Color(0xFFF59E0B),
                 ),
                 _buildStatCell(
+                  context,
                   'Sick',
                   '${block.sick}',
                   Icons.medical_services,
                   const Color(0xFFDC2626),
                 ),
                 _buildStatCell(
+                  context,
                   'Milk',
                   '${block.milkProduction}L',
                   Icons.local_drink,
@@ -346,9 +356,9 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
               children: [
                 Text(
                   'Last Milking: ${_formatTime(block.lastMilking)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF64748B),
+                    color: context.textSecondary,
                   ),
                 ),
                 Row(
@@ -378,7 +388,7 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
     );
   }
 
-  Widget _buildStatCell(String label, String value, IconData icon, Color color) {
+  Widget _buildStatCell(BuildContext context, String label, String value, IconData icon, Color color) {
     return Container(
       decoration: BoxDecoration(
         color: color.withOpacity(0.05),
@@ -408,9 +418,9 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
             const SizedBox(height: 2),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10,
-                color: Color(0xFF64748B),
+                color: context.textSecondary,
               ),
             ),
           ],
@@ -512,7 +522,7 @@ class BlockDetailsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       body: SafeArea(
         child: Column(
           children: [
@@ -582,7 +592,7 @@ class BlockDetailsScreen extends StatelessWidget {
                     // Block Info Card
                     Container(
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: context.cardColor,
                         borderRadius: BorderRadius.circular(16),
                         boxShadow: [
                           BoxShadow(
@@ -596,19 +606,19 @@ class BlockDetailsScreen extends StatelessWidget {
                         padding: const EdgeInsets.all(20),
                         child: Column(
                           children: [
-                            _buildDetailRow('Total Cows', '${block.totalCows}'),
+                            _buildDetailRow(context, 'Total Cows', '${block.totalCows}'),
                             const Divider(),
-                            _buildDetailRow('Lactating Cows', '${block.lactating}'),
+                            _buildDetailRow(context, 'Lactating Cows', '${block.lactating}'),
                             const Divider(),
-                            _buildDetailRow('Pregnant Cows', '${block.pregnant}'),
+                            _buildDetailRow(context, 'Pregnant Cows', '${block.pregnant}'),
                             const Divider(),
-                            _buildDetailRow('Calves', '${block.calves}'),
+                            _buildDetailRow(context, 'Calves', '${block.calves}'),
                             const Divider(),
-                            _buildDetailRow('Sick Cows', '${block.sick}'),
+                            _buildDetailRow(context, 'Sick Cows', '${block.sick}'),
                             const Divider(),
-                            _buildDetailRow('Daily Milk Production', '${block.milkProduction} L'),
+                            _buildDetailRow(context, 'Daily Milk Production', '${block.milkProduction} L'),
                             const Divider(),
-                            _buildDetailRow('Last Milking', _formatTime(block.lastMilking)),
+                            _buildDetailRow(context, 'Last Milking', _formatTime(block.lastMilking)),
                           ],
                         ),
                       ),
@@ -623,7 +633,7 @@ class BlockDetailsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildDetailRow(String label, String value) {
+  Widget _buildDetailRow(BuildContext context, String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
@@ -639,10 +649,10 @@ class BlockDetailsScreen extends StatelessWidget {
           ),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF1E293B),
+              color: context.textPrimary,
             ),
           ),
         ],

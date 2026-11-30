@@ -1,7 +1,7 @@
-// lib/screens/health/health_reports_screen.dart
+﻿// lib/screens/health/health_reports_screen.dart
 
 import 'package:flutter/material.dart';
-import '../../utils/constants.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 import 'reports/inventory_report_detail_screen.dart';
 import 'reports/milk_report_detail_screen.dart';
@@ -13,16 +13,16 @@ class HealthReportsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
-        title: const Text(
+        title: Text(
           'Reports',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
       ),
@@ -31,7 +31,7 @@ class HealthReportsScreen extends StatelessWidget {
         child: Column(
           children: [
 
-            /// 🥛 MILK REPORT
+            /// MILK REPORT
             _buildReportCard(
               context: context,
               title: 'Milk Production Report',
@@ -52,7 +52,7 @@ class HealthReportsScreen extends StatelessWidget {
 
             const SizedBox(height: 16),
 
-            /// 📦 INVENTORY REPORT
+            /// INVENTORY REPORT
             _buildReportCard(
               context: context,
               title: 'Inventory Report',
@@ -73,7 +73,7 @@ class HealthReportsScreen extends StatelessWidget {
 
             const SizedBox(height: 16),
 
-            /// 🐄 COW BLOCK REPORT
+            /// COW BLOCK REPORT
             _buildReportCard(
               context: context,
               title: 'Cow Block Report',
@@ -108,7 +108,7 @@ class HealthReportsScreen extends StatelessWidget {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
         boxShadow: const [
           BoxShadow(
@@ -146,33 +146,36 @@ class HealthReportsScreen extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 15,
+                        color: context.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       subtitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
+                        color: context.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       details,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey,
+                        color: context.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
 
-              const Icon(
+              Icon(
                 Icons.arrow_forward_ios,
                 size: 16,
+                color: context.textSecondary,
               ),
             ],
           ),

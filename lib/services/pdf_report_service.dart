@@ -90,14 +90,32 @@ class PdfReportService {
 
   // ── HERD SUMMARY ──
   static Future<void> generateHerdReport() async {
-    final cows = await ApiClient.get('/cows?limit=500')
-        .then((r) => (r as List? ?? []).cast<Map<String, dynamic>>())
-        .catchError((_) => <Map<String, dynamic>>[]);
+    // Counts from the server (limit=1&include_total=true) and only the 100
+    // animals the PDF lists (newest first, as before) — instead of
+    // downloading the whole herd.
+    Future<int> count([String status = '']) async {
+      try {
+        final body = await ApiClient.getRaw(
+            '/cows?limit=1&include_total=true${status.isEmpty ? '' : '&status=$status'}');
+        final t = body is Map && body['pagination'] is Map ? body['pagination']['total_records'] : null;
+        return t is num ? t.toInt() : 0;
+      } catch (_) {
+        return 0;
+      }
+    }
+    final results = await Future.wait<Object>([
+      ApiClient.get('/cows?limit=100&sort_by=created_at&sort_order=desc')
+          .then((r) => (r is List ? r : (r is Map ? (r['data'] as List? ?? const []) : const []))
+              .whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList())
+          .catchError((_) => <Map<String, dynamic>>[]),
+      count(), count('Lactating'), count('Pregnant'), count('Dry'),
+    ]);
+    final cows = results[0] as List<Map<String, dynamic>>;
     final doc = pw.Document();
-    final total = cows.length;
-    final lactating = cows.where((c) => c['status'] == 'Lactating').length;
-    final pregnant = cows.where((c) => c['status'] == 'Pregnant').length;
-    final dry = cows.where((c) => c['status'] == 'Dry').length;
+    final total = results[1] as int;
+    final lactating = results[2] as int;
+    final pregnant = results[3] as int;
+    final dry = results[4] as int;
 
     doc.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
@@ -141,11 +159,13 @@ class PdfReportService {
   }
 
   // ── HEALTH REPORT ──
+  static const _healthLimit = 200;
+
   static Future<void> generateHealthReport() async {
-    final treatments = await ApiClient.get('/treatments?limit=200')
+    final treatments = await ApiClient.get('/treatments?limit=$_healthLimit')
         .then((r) => (r as List? ?? []).cast<Map<String, dynamic>>())
         .catchError((_) => <Map<String, dynamic>>[]);
-    final vaccinations = await ApiClient.get('/vaccinations?limit=200')
+    final vaccinations = await ApiClient.get('/vaccinations?limit=$_healthLimit')
         .then((r) => (r as List? ?? []).cast<Map<String, dynamic>>())
         .catchError((_) => <Map<String, dynamic>>[]);
     final doc = pw.Document();
@@ -159,10 +179,16 @@ class PdfReportService {
           'Generated: ${_dateFormatter.format(DateTime.now())}',
           style: _subStyle,
         ),
+        // The PDF uses the most recent records only (one page of 200 each);
+        // the full history is available as an Excel / CSV export.
+        pw.Text(
+          'Latest $_healthLimit treatments / vaccinations — use Reports › Exports for the full history',
+          style: _labelStyle,
+        ),
         pw.SizedBox(height: 16),
         _kpiRow([
-          {'label': 'Total Treatments', 'value': '${treatments.length}'},
-          {'label': 'Vaccinations', 'value': '${vaccinations.length}'},
+          {'label': 'Recent Treatments', 'value': '${treatments.length}'},
+          {'label': 'Recent Vaccinations', 'value': '${vaccinations.length}'},
         ]),
         pw.SizedBox(height: 16),
         _sectionHeader('Treatments'),
@@ -201,21 +227,15 @@ class PdfReportService {
 
   // ── FINANCE REPORT ──
   static Future<void> generateFinanceReport() async {
-    final txns = await ApiClient.get('/finance/transactions?limit=200')
-        .then((r) => (r as List? ?? []).cast<Map<String, dynamic>>())
-        .catchError((_) => <Map<String, dynamic>>[]);
-    final income = txns
-        .where((t) => t['type'] == 'income')
-        .fold<double>(
-            0,
-            (sum, t) =>
-                sum + (double.tryParse(t['amount']?.toString() ?? '0') ?? 0));
-    final expense = txns
-        .where((t) => t['type'] == 'expense')
-        .fold<double>(
-            0,
-            (sum, t) =>
-                sum + (double.tryParse(t['amount']?.toString() ?? '0') ?? 0));
+    // The 120 transactions the PDF lists (newest first) plus the server's
+    // period totals (same default 30 days) — instead of every transaction.
+    final body = await ApiClient.getRaw('/finance/transactions?limit=120&sort_by=transaction_date&sort_order=desc')
+        .catchError((_) => null);
+    final txns = ((body is Map ? body['data'] : null) as List? ?? const [])
+        .whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+    final summary = body is Map && body['summary'] is Map ? body['summary'] as Map : const {};
+    final income = (summary['total_income'] as num?)?.toDouble() ?? 0;
+    final expense = (summary['total_expense'] as num?)?.toDouble() ?? 0;
     final doc = pw.Document();
     final fmt = NumberFormat('#,##0.00');
 
@@ -258,8 +278,11 @@ class PdfReportService {
 
   // ── MILK REPORT ──
   static Future<void> generateMilkReport() async {
+    // The endpoint answers {success, weeks: [...]} (no `data` key): read `weeks`
+    // (the old `as List` cast always failed, so this report was always empty).
     final milkData = await ApiClient.get('/milk/weekly-summary?weeks=8')
-        .then((r) => (r as List? ?? []).cast<Map<String, dynamic>>())
+        .then((r) => ((r is Map ? r['weeks'] : r) as List? ?? const [])
+            .whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList())
         .catchError((_) => <Map<String, dynamic>>[]);
     final doc = pw.Document();
     final fmt = NumberFormat('#,##0.0');
@@ -283,7 +306,7 @@ class PdfReportService {
               _tableRow([
                 w['week_label']?.toString() ?? _fmtDate(w['week_start']),
                 fmt.format(
-                    double.tryParse(w['total_milk']?.toString() ?? '0') ?? 0),
+                    double.tryParse((w['total_milk'] ?? w['total_litres'])?.toString() ?? '0') ?? 0),
                 fmt.format(double.tryParse(
                         w['morning_total']?.toString() ?? '0') ??
                     0),

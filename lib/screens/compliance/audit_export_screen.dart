@@ -1,7 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../services/compliance_service.dart';
+import '../../widgets/export_sheet.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class AuditExportScreen extends StatefulWidget {
   const AuditExportScreen({super.key});
@@ -19,7 +22,9 @@ class _AuditExportScreenState extends State<AuditExportScreen> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final d = await ComplianceService.getAuditExport(days: _days);
+    // Only the 10 rows shown per section + exact totals (was every record of the
+    // period — several MB on a large farm); full data: the CSV/Excel export.
+    final d = await ComplianceService.getAuditExport(days: _days, preview: 10);
     if (!mounted) return;
     setState(() { _data = d; _loading = false; });
   }
@@ -29,6 +34,9 @@ class _AuditExportScreenState extends State<AuditExportScreen> {
   List get _movements => (_data['movements'] as List?) ?? [];
   List get _milkWeekly => (_data['milk_weekly'] as List?) ?? [];
   List get _finance => (_data['finance_summary'] as List?) ?? [];
+  // exact totals of the period (the lists above hold only the preview rows)
+  int get _treatmentsTotal => (_summary['treatments_count'] as num?)?.toInt() ?? _treatments.length;
+  int get _movementsTotal => (_summary['movements_count'] as num?)?.toInt() ?? _movements.length;
 
   double _n(dynamic v) { if (v == null) return 0; if (v is num) return v.toDouble(); return double.tryParse(v.toString()) ?? 0; }
 
@@ -39,26 +47,24 @@ class _AuditExportScreenState extends State<AuditExportScreen> {
         : '';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white, elevation: 0,
+        backgroundColor: context.surfaceColor, elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('Audit & Export',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+        title: Text('compliance_audit'.tr(),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.textPrimary)),
         centerTitle: true,
         actions: [
           DropdownButton<int>(
             value: _days,
             underline: const SizedBox(),
-            style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B), fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: 13, color: context.textPrimary, fontWeight: FontWeight.w600),
             items: [30, 60, 90, 180, 365].map((d) => DropdownMenuItem(value: d, child: Text('${d}d'))).toList(),
             onChanged: (v) { setState(() => _days = v!); _load(); },
           ),
-          const SizedBox(width: 4),
-          IconButton(icon: const Icon(Icons.refresh, color: Color(0xFF16A34A)), onPressed: _load),
         ],
       ),
       body: _loading
@@ -83,8 +89,8 @@ class _AuditExportScreenState extends State<AuditExportScreen> {
                       const Icon(Icons.file_download_outlined, color: Colors.white, size: 28),
                       const SizedBox(width: 14),
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const Text('Farm Audit Report',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                        Text('compliance_audit'.tr(),
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
                         if (generatedAt.isNotEmpty)
                           Text('Generated: $generatedAt',
                               style: const TextStyle(fontSize: 11, color: Color(0xFFBBF7D0))),
@@ -120,13 +126,13 @@ class _AuditExportScreenState extends State<AuditExportScreen> {
 
                   // Summary cards
                   Row(children: [
-                    _summaryCard('Cows', _summary['total_cows']?.toString() ?? '0', const Color(0xFF2563EB), const Color(0xFFDBEAFE), Icons.pets),
+                    _summaryCard('Cows', _summary['total_cows']?.toString() ?? '0', const Color(0xFF2563EB), context.infoBgColor, Icons.pets),
                     const SizedBox(width: 8),
-                    _summaryCard('Treatments', _summary['treatments_count']?.toString() ?? '0', const Color(0xFFDC2626), const Color(0xFFFEE2E2), Icons.medication_outlined),
+                    _summaryCard('Treatments', _summary['treatments_count']?.toString() ?? '0', const Color(0xFFDC2626), context.errorBgColor, Icons.medication_outlined),
                     const SizedBox(width: 8),
-                    _summaryCard('Vaccinations', _summary['vaccinations_count']?.toString() ?? '0', const Color(0xFF7C3AED), const Color(0xFFEDE9FE), Icons.vaccines),
+                    _summaryCard('Vaccinations', _summary['vaccinations_count']?.toString() ?? '0', const Color(0xFF7C3AED), context.purpleBgColor, Icons.vaccines),
                     const SizedBox(width: 8),
-                    _summaryCard('Movements', _summary['movements_count']?.toString() ?? '0', const Color(0xFFD97706), const Color(0xFFFEF3C7), Icons.swap_horiz),
+                    _summaryCard('Movements', _summary['movements_count']?.toString() ?? '0', const Color(0xFFD97706), context.warningBgColor, Icons.swap_horiz),
                   ]),
                   const SizedBox(height: 16),
 
@@ -153,15 +159,15 @@ class _AuditExportScreenState extends State<AuditExportScreen> {
 
                   // Treatments
                   if (_treatments.isNotEmpty) ...[
-                    _sectionHeader('Treatments (${_treatments.length})', Icons.medication_outlined),
+                    _sectionHeader('Treatments ($_treatmentsTotal)', Icons.medication_outlined),
                     ..._treatments.take(10).map((t) => _rowTile(
                       'Cow #${t['cow_tag']} — ${t['medication_name'] ?? 'Unknown'}',
                       _fmtDate(t['treatment_date']),
                     )),
-                    if (_treatments.length > 10)
+                    if (_treatmentsTotal > 10)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Text('+${_treatments.length - 10} more',
+                        child: Text('+${_treatmentsTotal - 10} more',
                             style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
                       ),
                     const SizedBox(height: 16),
@@ -169,15 +175,15 @@ class _AuditExportScreenState extends State<AuditExportScreen> {
 
                   // Movements
                   if (_movements.isNotEmpty) ...[
-                    _sectionHeader('Movements (${_movements.length})', Icons.swap_horiz),
+                    _sectionHeader('Movements ($_movementsTotal)', Icons.swap_horiz),
                     ..._movements.take(10).map((m) => _rowTile(
                       'Tag #${m['animal_tag']} — ${_capitalize(m['movement_type']?.toString() ?? '')}',
                       _fmtDate(m['movement_date']),
                     )),
-                    if (_movements.length > 10)
+                    if (_movementsTotal > 10)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Text('+${_movements.length - 10} more',
+                        child: Text('+${_movementsTotal - 10} more',
                             style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
                       ),
                     const SizedBox(height: 16),
@@ -208,9 +214,9 @@ class _AuditExportScreenState extends State<AuditExportScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(children: [
-        Icon(icon, size: 16, color: const Color(0xFF64748B)),
+        Icon(icon, size: 16, color: context.textSecondary),
         const SizedBox(width: 6),
-        Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+        Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: context.textPrimary)),
       ]),
     );
   }
@@ -220,97 +226,30 @@ class _AuditExportScreenState extends State<AuditExportScreen> {
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
       ),
       child: Row(children: [
         Expanded(child: Text(label,
-            style: const TextStyle(fontSize: 12, color: Color(0xFF1E293B)))),
+            style: TextStyle(fontSize: 12, color: context.textPrimary))),
         Text(value,
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600,
-                color: color ?? const Color(0xFF1E293B))),
+                color: color ?? context.textPrimary)),
       ]),
     );
   }
 
-  String _escapeCsv(dynamic v) {
-    final s = v?.toString() ?? '';
-    if (s.contains(',') || s.contains('"') || s.contains('\n')) {
-      return '"${s.replaceAll('"', '""')}"';
-    }
-    return s;
-  }
-
+  // Complete data as CSV / Excel through the background export system, for the
+  // same period (the screen itself only loads a preview of each section).
   void _exportCsv() {
-    final buf = StringBuffer();
-    final now = DateFormat('dd MMM yyyy HH:mm').format(DateTime.now());
-    buf.writeln('Farm Audit CSV Export');
-    buf.writeln('Period,Last $_days days');
-    buf.writeln('Generated,$now');
-    buf.writeln();
-
-    buf.writeln('SUMMARY');
-    buf.writeln('Metric,Value');
-    buf.writeln('Total Cows,${_summary['total_cows'] ?? 0}');
-    buf.writeln('Treatments,${_summary['treatments_count'] ?? 0}');
-    buf.writeln('Vaccinations,${_summary['vaccinations_count'] ?? 0}');
-    buf.writeln('Movements,${_summary['movements_count'] ?? 0}');
-    buf.writeln();
-
-    if (_treatments.isNotEmpty) {
-      buf.writeln('TREATMENTS');
-      buf.writeln('Cow Tag,Medication,Date,Dose,Withdrawal Days');
-      for (final t in _treatments) {
-        buf.writeln([
-          _escapeCsv(t['cow_tag']),
-          _escapeCsv(t['medication_name']),
-          _escapeCsv(_fmtDate(t['treatment_date'])),
-          _escapeCsv(t['dose']),
-          _escapeCsv(t['withdrawal_days']),
-        ].join(','));
-      }
-      buf.writeln();
-    }
-
-    if (_movements.isNotEmpty) {
-      buf.writeln('MOVEMENTS');
-      buf.writeln('Animal Tag,Type,Date,From,To,Notes');
-      for (final m in _movements) {
-        buf.writeln([
-          _escapeCsv(m['animal_tag']),
-          _escapeCsv(m['movement_type']),
-          _escapeCsv(_fmtDate(m['movement_date'])),
-          _escapeCsv(m['from_location']),
-          _escapeCsv(m['to_location']),
-          _escapeCsv(m['notes']),
-        ].join(','));
-      }
-      buf.writeln();
-    }
-
-    if (_milkWeekly.isNotEmpty) {
-      buf.writeln('MILK PRODUCTION (Weekly)');
-      buf.writeln('Week Start,Total Litres');
-      for (final w in _milkWeekly) {
-        buf.writeln('${_escapeCsv(_fmtDate(w['week_start']))},${_n(w['total_litres']).toStringAsFixed(1)}');
-      }
-      buf.writeln();
-    }
-
-    if (_finance.isNotEmpty) {
-      buf.writeln('FINANCE SUMMARY');
-      buf.writeln('Type,Category,Total');
-      for (final f in _finance) {
-        buf.writeln([
-          _escapeCsv(f['type']),
-          _escapeCsv(f['category']),
-          _n(f['total']).toStringAsFixed(2),
-        ].join(','));
-      }
-    }
-
-    Share.share(buf.toString(), subject: 'Farm Audit CSV — $_days days');
+    final now = DateTime.now();
+    final end = DateTime(now.year, now.month, now.day);
+    showExportSheet(context,
+      reportTypes: const ['treatments', 'vaccinations', 'movement_register', 'milk_entries', 'finance'],
+      start: end.subtract(Duration(days: _days)),
+      end: end,
+    );
   }
 
   void _share() {

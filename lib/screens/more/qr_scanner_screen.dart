@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../services/auth/api_client.dart';
 import '../../utils/constants.dart';
+import 'package:calviq/utils/app_theme.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 class QRScannerScreen extends StatefulWidget {
   const QRScannerScreen({super.key});
@@ -113,7 +115,7 @@ class _QRScannerScreenState extends State<QRScannerScreen>
           children: [
             Container(
               width: 56, height: 56,
-              decoration: const BoxDecoration(color: Color(0xFFDCFCE7), shape: BoxShape.circle),
+              decoration: BoxDecoration(color: context.successBorderColor, shape: BoxShape.circle),
               child: const Icon(Icons.check_circle, color: Color(0xFF16A34A), size: 32),
             ),
             const SizedBox(height: 12),
@@ -126,7 +128,7 @@ class _QRScannerScreenState extends State<QRScannerScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                 decoration: BoxDecoration(
-                  color: status == 'healthy' ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
+                  color: status == 'healthy' ? context.successBorderColor : context.errorBgColor,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(status.toUpperCase(),
@@ -147,7 +149,7 @@ class _QRScannerScreenState extends State<QRScannerScreen>
         actions: [
           TextButton(
             onPressed: () { Navigator.pop(context); _resetScan(); },
-            child: const Text('Scan Again'),
+            child: Text('common_retry'.tr()),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF14532D)),
@@ -156,7 +158,7 @@ class _QRScannerScreenState extends State<QRScannerScreen>
               final route = type == 'calf' ? '/calf/$id' : '/cow/$id';
               context.push(route);
             },
-            child: const Text('View Profile', style: TextStyle(color: Colors.white)),
+            child: Text('cow_profile_title'.tr(), style: const TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -174,11 +176,11 @@ class _QRScannerScreenState extends State<QRScannerScreen>
           children: [
             Container(
               width: 56, height: 56,
-              decoration: const BoxDecoration(color: Color(0xFFFEE2E2), shape: BoxShape.circle),
+              decoration: BoxDecoration(color: context.errorBgColor, shape: BoxShape.circle),
               child: const Icon(Icons.search_off, color: Color(0xFFDC2626), size: 32),
             ),
             const SizedBox(height: 12),
-            const Text('Animal Not Found', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            Text('cow_list_no_results'.tr(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Text('No animal is registered with tag "$tag". Scan again or add this animal to your herd.',
                 textAlign: TextAlign.center,
@@ -186,14 +188,14 @@ class _QRScannerScreenState extends State<QRScannerScreen>
           ],
         ),
         actions: [
-          TextButton(onPressed: () { Navigator.pop(context); _resetScan(); }, child: const Text('Scan Again')),
+          TextButton(onPressed: () { Navigator.pop(context); _resetScan(); }, child: Text('common_retry'.tr())),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF14532D)),
             onPressed: () {
               Navigator.pop(context);
               context.push('/add-cow');
             },
-            child: const Text('Add Animal', style: TextStyle(color: Colors.white)),
+            child: Text('dashboard_add_new_animal'.tr(), style: const TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -216,8 +218,8 @@ class _QRScannerScreenState extends State<QRScannerScreen>
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => context.pop(),
         ),
-        title: const Text('EID Tag Scanner',
-            style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
+        title: Text('qr_scanner'.tr(),
+            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
         actions: [
           IconButton(
             icon: Icon(_torchOn ? Icons.flash_on : Icons.flash_off, color: Colors.white),
@@ -249,11 +251,11 @@ class _QRScannerScreenState extends State<QRScannerScreen>
             left: 0, right: 0,
             child: Column(children: [
               if (_searching)
-                const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  SizedBox(width: 16, height: 16,
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const SizedBox(width: 16, height: 16,
                       child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)),
-                  SizedBox(width: 10),
-                  Text('Looking up animal...', style: TextStyle(color: Colors.white, fontSize: 14)),
+                  const SizedBox(width: 10),
+                  Text('common_loading'.tr(), style: const TextStyle(color: Colors.white, fontSize: 14)),
                 ])
               else
                 const Text('Point at ear tag barcode or QR code',

@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../services/milk_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class MilkDashboardScreen extends StatefulWidget {
   const MilkDashboardScreen({super.key});
@@ -13,7 +15,7 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
   bool _loading = true;
   Map<String, dynamic> _today = {};
   List<Map<String, dynamic>> _trend = [];
-  List<Map<String, dynamic>> _qualityAlerts = [];
+  int _qualityAlertCount = 0; // only the count is shown here
 
   @override
   void initState() {
@@ -26,7 +28,7 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
     try {
       final results = await Future.wait([
         MilkService.getHerdSummary(days: 7),
-        MilkService.getQualityAlerts(),
+        MilkService.getQualityAlerts(limit: 0), // count only (was the full list)
       ]);
       if (!mounted) return;
       final summary = results[0];
@@ -34,7 +36,8 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
       setState(() {
         _today  = Map<String, dynamic>.from(summary['today'] ?? {});
         _trend  = List<Map<String, dynamic>>.from(summary['trend'] ?? []);
-        _qualityAlerts = List<Map<String, dynamic>>.from(qualityData['alerts'] ?? []);
+        final total = qualityData['total'];
+        _qualityAlertCount = total is num ? total.toInt() : (qualityData['alerts'] as List? ?? const []).length;
         _loading = false;
       });
     } catch (_) {
@@ -46,7 +49,7 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
   Widget build(BuildContext context) {
     final hp = MediaQuery.of(context).size.width > 800 ? 32.0 : 16.0;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       body: SafeArea(child: Column(children: [
         _appBar(hp),
         const Divider(height: 1, color: Color(0xFFE7E5E4)),
@@ -62,7 +65,7 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
                   const SizedBox(height: 16),
                   _weekTrend(),
                   const SizedBox(height: 20),
-                  const Text('Features', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF374151))),
+                  Text('milk_features'.tr(), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.textPrimary)),
                   const SizedBox(height: 12),
                   _featureGrid(),
                 ],
@@ -72,7 +75,7 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/log-milk'),
         icon: const Icon(Icons.add),
-        label: const Text('Log Milk'),
+        label: Text('milk_log_milk'.tr()),
         backgroundColor: const Color(0xFF15803D),
         foregroundColor: Colors.white,
       ),
@@ -80,19 +83,16 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
   }
 
   Widget _appBar(double hp) => Container(
-    color: Colors.white,
+    color: context.cardColor,
     padding: EdgeInsets.symmetric(horizontal: hp, vertical: 8),
     child: Row(children: [
       SizedBox(width: 44, height: 44, child: IconButton(
         onPressed: () => context.pop(),
         icon: const Icon(Icons.arrow_back, size: 20), padding: EdgeInsets.zero,
       )),
-      const Expanded(child: Center(child: Text('Milk Production',
-        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))))),
-      SizedBox(width: 44, height: 44, child: IconButton(
-        onPressed: _load,
-        icon: const Icon(Icons.refresh, size: 20), padding: EdgeInsets.zero,
-      )),
+      Expanded(child: Center(child: Text('milk_title'.tr(),
+        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.textPrimary)))),
+      const SizedBox(width: 44, height: 44),
     ]),
   );
 
@@ -113,22 +113,22 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
         Row(children: [
           const Icon(Icons.water_drop, color: Colors.white, size: 20),
           const SizedBox(width: 8),
-          const Text("Today's Total", style: TextStyle(color: Colors.white70, fontSize: 13)),
+          Text('milk_todays_total'.tr(), style: const TextStyle(color: Colors.white70, fontSize: 13)),
           const Spacer(),
           Text(DateFormat('MMM d').format(DateTime.now()),
             style: const TextStyle(color: Colors.white54, fontSize: 12)),
         ]),
         const SizedBox(height: 8),
-        Text('${totalMilk.toStringAsFixed(1)} L',
+        Text('${totalMilk.toStringAsFixed(1)} ${'milk_unit_l'.tr()}',
           style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800, color: Colors.white)),
         const SizedBox(height: 12),
         Row(children: [
-          Flexible(child: _statPill('$cowCount cows milked')),
+          Flexible(child: _statPill('milk_cows_milked'.tr(args: ['$cowCount']))),
           const SizedBox(width: 8),
-          if (avgPerCow > 0) Flexible(child: _statPill('${avgPerCow.toStringAsFixed(1)} L/cow avg')),
-          if (_qualityAlerts.isNotEmpty) ...[
+          if (avgPerCow > 0) Flexible(child: _statPill('milk_l_cow_avg'.tr(args: [avgPerCow.toStringAsFixed(1)]))),
+          if (_qualityAlertCount > 0) ...[
             const SizedBox(width: 8),
-            Flexible(child: _statPill('${_qualityAlerts.length} quality alerts', isAlert: true)),
+            Flexible(child: _statPill('milk_quality_alerts'.tr(args: ['$_qualityAlertCount']), isAlert: true)),
           ],
         ]),
       ]),
@@ -153,12 +153,12 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE7E5E4)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('7-Day Trend', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+        Text('milk_7day_trend'.tr(), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.textPrimary)),
         const SizedBox(height: 12),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -173,7 +173,7 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: Column(children: [
                 Text('${milk.toStringAsFixed(0)}',
-                  style: const TextStyle(fontSize: 8, color: Color(0xFF64748B))),
+                  style: TextStyle(fontSize: 8, color: context.textSecondary)),
                 const SizedBox(height: 2),
                 Container(
                   height: 60 * frac + 4,
@@ -183,7 +183,7 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(label, style: const TextStyle(fontSize: 9, color: Color(0xFF6B7280))),
+                Text(label, style: TextStyle(fontSize: 9, color: context.textSecondary)),
               ]),
             ));
           }).toList(),
@@ -194,15 +194,15 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
 
   Widget _featureGrid() {
     final features = [
-      _Feature('Lactation Curves', Icons.show_chart, const Color(0xFF7C3AED), '/milk/lactation-curve',
-          'Wood\'s model vs actual yield'),
-      _Feature('Bulk Tank', Icons.inventory_2_outlined, const Color(0xFF0891B2), '/milk/bulk-tank',
-          'Daily tank volume & quality'),
-      _Feature('Quality Alerts', Icons.health_and_safety_outlined, const Color(0xFFDC2626), '/milk/quality',
-          _qualityAlerts.isNotEmpty ? '${_qualityAlerts.length} alerts pending' : 'All readings normal',
-          badge: _qualityAlerts.length),
-      _Feature('Yield vs Cost', Icons.bar_chart, const Color(0xFFF59E0B), '/milk/yield-vs-cost',
-          'Revenue & feed cost per cow'),
+      _Feature('milk_lactation_curves'.tr(), Icons.show_chart, const Color(0xFF7C3AED), '/milk/lactation-curve',
+          'milk_lactation_desc'.tr()),
+      _Feature('milk_bulk_tank'.tr(), Icons.inventory_2_outlined, const Color(0xFF0891B2), '/milk/bulk-tank',
+          'milk_bulk_tank_desc'.tr()),
+      _Feature('milk_quality_alerts_label'.tr(), Icons.health_and_safety_outlined, const Color(0xFFDC2626), '/milk/quality',
+          _qualityAlertCount > 0 ? 'milk_alerts_pending'.tr(args: ['$_qualityAlertCount']) : 'milk_all_normal'.tr(),
+          badge: _qualityAlertCount),
+      _Feature('milk_yield_vs_cost'.tr(), Icons.bar_chart, const Color(0xFFF59E0B), '/milk/yield-vs-cost',
+          'milk_yield_vs_cost_desc'.tr()),
     ];
     return GridView.count(
       crossAxisCount: 2,
@@ -220,7 +220,7 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
     child: Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE7E5E4)),
         boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 4)],
@@ -233,9 +233,9 @@ class _MilkDashboardScreenState extends State<MilkDashboardScreen> {
             child: Icon(f.icon, color: f.color, size: 20),
           ),
           const SizedBox(height: 10),
-          Text(f.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+          Text(f.title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: context.textPrimary)),
           const SizedBox(height: 3),
-          Text(f.subtitle, style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)), maxLines: 2, overflow: TextOverflow.ellipsis),
+          Text(f.subtitle, style: TextStyle(fontSize: 10, color: context.textSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
         ]),
         if (f.badge > 0)
           Positioned(top: 0, right: 0, child: Container(

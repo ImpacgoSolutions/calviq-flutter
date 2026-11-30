@@ -15,16 +15,34 @@ class FarmSettings {
 class DashboardSummary {
   final int totalCows;
   final double totalMilk;
- 
+  final int sickCount;
+  final int lactatingCount;
+  final int pregnantCount;
+  final int dryCount;
+  final int calvesCount;
+  final double todayMilk;
+
   DashboardSummary({
     required this.totalCows,
     required this.totalMilk,
+    this.sickCount = 0,
+    this.lactatingCount = 0,
+    this.pregnantCount = 0,
+    this.dryCount = 0,
+    this.calvesCount = 0,
+    this.todayMilk = 0.0,
   });
- 
+
   factory DashboardSummary.fromJson(Map<String, dynamic> json) {
     return DashboardSummary(
       totalCows: _toInt(json['total_cows']),
       totalMilk: _toDouble(json['total_milk']),
+      sickCount: _toInt(json['sick_count'] ?? json['sick']),
+      lactatingCount: _toInt(json['lactating_count'] ?? json['lactating']),
+      pregnantCount: _toInt(json['pregnant_count'] ?? json['pregnant']),
+      dryCount: _toInt(json['dry_count'] ?? json['dry']),
+      calvesCount: _toInt(json['calves_count'] ?? json['total_calves']),
+      todayMilk: _toDouble(json['today_milk'] ?? json['today_total']),
     );
   }
  

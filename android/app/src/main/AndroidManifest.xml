@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.example.cowforming">
+    package="com.impacgo.calviq">
 
     <!-- Internet -->
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -11,14 +11,13 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
 
-    <!-- Storage (photo capture) -->
+    <!-- Storage (photo capture — Android ≤12 only; Android 13+ uses system Photo Picker via image_picker) -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
 
 
     <application
-        android:label="DFMS"
+        android:label="CALVIQ"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:requestLegacyExternalStorage="true"

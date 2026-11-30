@@ -1,7 +1,7 @@
-import 'package:dfms/services/auth/api_client.dart';
-import 'package:dfms/utils/constants.dart';
+﻿import 'package:calviq/services/auth/api_client.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:calviq/utils/app_theme.dart';
 //import '../../services/auth/api_client.dart';
 //import '../../utils/constants.dart';
 
@@ -56,8 +56,8 @@ class _ResolveIssueScreenState extends State<ResolveIssueScreen> {
           context: context,
           barrierDismissible: false,
           builder: (context) => AlertDialog(
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.white,
+            backgroundColor: context.cardColor,
+            surfaceTintColor: context.cardColor,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
@@ -68,26 +68,26 @@ class _ResolveIssueScreenState extends State<ResolveIssueScreen> {
                   width: 70,
                   height: 70,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFDCFCE7),
+                    color: context.successBorderColor,
                     borderRadius: BorderRadius.circular(35),
                   ),
                   child: const Icon(Icons.check,
                       color: Color(0xFF16A34A), size: 36),
                 ),
                 const SizedBox(height: 20),
-                const Text(
+                Text(
                   'Issue Resolved!',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E293B),
+                    color: context.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   'Issue for ${widget.cowTag} has been marked as resolved.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 14, color: Color(0xFF6B7280)),
+                  style: TextStyle(fontSize: 14, color: context.textSecondary),
                 ),
               ],
             ),
@@ -122,20 +122,20 @@ class _ResolveIssueScreenState extends State<ResolveIssueScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.cardColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
+        title: Text(
           'Resolve Issue',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
       ),
@@ -150,7 +150,7 @@ class _ResolveIssueScreenState extends State<ResolveIssueScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF7ED),
+                  color: context.amberBgColor,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0xFFFED7AA)),
                 ),
@@ -165,16 +165,16 @@ class _ResolveIssueScreenState extends State<ResolveIssueScreen> {
                         children: [
                           Text(
                             'Animal: ${widget.cowTag}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF111827),
+                              color: context.textPrimary,
                             ),
                           ),
                           Text(
                             'Issue Type: ${widget.issueType}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
-                              color: Color(0xFF6B7280),
+                              color: context.textSecondary,
                             ),
                           ),
                         ],
@@ -253,9 +253,9 @@ class _ResolveIssueScreenState extends State<ResolveIssueScreen> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -269,8 +269,8 @@ class _ResolveIssueScreenState extends State<ResolveIssueScreen> {
         children: [
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: Color(0xFFF3F4F6))),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: context.neutralBgColor)),
             ),
             child: Row(
               children: [
@@ -278,7 +278,7 @@ class _ResolveIssueScreenState extends State<ResolveIssueScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF0FDF4),
+                    color: context.successBgColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(icon, size: 20, color: const Color(0xFF10B981)),
@@ -286,10 +286,10 @@ class _ResolveIssueScreenState extends State<ResolveIssueScreen> {
                 const SizedBox(width: 12),
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF111827),
+                    color: context.textPrimary,
                   ),
                 ),
               ],
@@ -309,7 +309,7 @@ class _ResolveIssueScreenState extends State<ResolveIssueScreen> {
       hintText: hint,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+        borderSide: BorderSide(color: context.borderColor),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),

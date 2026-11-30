@@ -1,5 +1,5 @@
-import 'package:dfms/models/cow_model.dart';
-import 'package:dfms/services/cow_api_service.dart';
+﻿import 'package:calviq/models/cow_model.dart';
+import 'package:calviq/services/cow_api_service.dart';
 import 'package:flutter/material.dart';
 //import '../services/cow_api_service.dart';
 //import '../models/cow_model.dart';
@@ -51,37 +51,54 @@ class _CalfDetailScreenState extends State<CalfDetailScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Calf Details')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(child: Text(_error!))
-              : _calf == null
-                  ? const Center(child: Text('No data'))
-                  : Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _infoTile('Tag Number', _calf!.tagNumber),
-                          _infoTile(
-                              'Serial Number', _calf!.serialNumber ?? '—'),
-                          _infoTile('Breed', _calf!.breed),
-                          _infoTile('Gender', _calf!.gender ?? '—'),
-                          _infoTile(
-                            'Birth Date',
-                            _calf!.birthDate != null
-                                ? '${_calf!.birthDate!.day}/${_calf!.birthDate!.month}/${_calf!.birthDate!.year}'
-                                : '—',
+      body: RefreshIndicator(
+        onRefresh: _loadCalf,
+        color: const Color(0xFF166634),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: _loading
+              ? const SizedBox(
+                  height: 400,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              : _error != null
+                  ? SizedBox(
+                      height: 400,
+                      child: Center(child: Text(_error!)),
+                    )
+                  : _calf == null
+                      ? const SizedBox(
+                          height: 400,
+                          child: Center(child: Text('No data')),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.all(16.0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _infoTile('Tag Number', _calf!.tagNumber),
+                              _infoTile(
+                                  'Serial Number', _calf!.serialNumber ?? '—'),
+                              _infoTile('Breed', _calf!.breed),
+                              _infoTile('Gender', _calf!.gender ?? '—'),
+                              _infoTile(
+                                'Birth Date',
+                                _calf!.birthDate != null
+                                    ? '${_calf!.birthDate!.day}/${_calf!.birthDate!.month}/${_calf!.birthDate!.year}'
+                                    : '—',
+                              ),
+                              _infoTile(
+                                  'Block',
+                                  _calf!.blockId.isNotEmpty
+                                      ? _calf!.blockName
+                                      : 'Not assigned'),
+                              _infoTile(
+                                  'Parent Cow ID', _calf!.parentCowId ?? '—'),
+                            ],
                           ),
-                          _infoTile(
-                              'Block',
-                              _calf!.blockId.isNotEmpty
-                                  ? _calf!.blockName
-                                  : 'Not assigned'),
-                          _infoTile('Parent Cow ID', _calf!.parentCowId ?? '—'),
-                        ],
-                      ),
-                    ),
+                        ),
+        ),
+      ),
     );
   }
 

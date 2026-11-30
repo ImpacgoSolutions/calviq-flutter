@@ -1,4 +1,4 @@
-// // import 'package:flutter/material.dart';
+﻿// // import 'package:flutter/material.dart';
 // // import 'package:flutter_screenutil/flutter_screenutil.dart';
 // // import 'package:firebase_core/firebase_core.dart';
 // // import 'package:firebase_messaging/firebase_messaging.dart';
@@ -261,8 +261,8 @@
 // import 'package:flutter/material.dart';
 // import 'package:flutter/material.dart';
 // import 'package:flutter_screenutil/flutter_screenutil.dart';
-// import 'package:DFMS/router.dart';
-// import 'package:DFMS/services/auth/auth_service.dart';
+// import 'package:calviq/router.dart';
+// import 'package:calviq/services/auth/auth_service.dart';
 
 // void main() async {
 //   WidgetsFlutterBinding.ensureInitialized();
@@ -406,27 +406,62 @@
 // }
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:dfms/router.dart';
-import 'package:dfms/services/auth/auth_service.dart';
-import 'package:dfms/services/notification_service.dart';
+import 'package:provider/provider.dart';
+import 'package:calviq/router.dart';
+import 'package:calviq/services/auth/auth_service.dart';
+import 'package:calviq/services/notification_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:dfms/services/local_db_service.dart';
-import 'package:dfms/services/sync_service.dart';
-import 'package:dfms/services/connectivity_service.dart';
-import 'package:dfms/widgets/offline_banner.dart';
+import 'package:calviq/services/local_db_service.dart';
+import 'package:calviq/services/sync_service.dart';
+import 'package:calviq/services/connectivity_service.dart';
+import 'package:calviq/widgets/offline_banner.dart';
+import 'package:calviq/providers/theme_provider.dart';
+import 'package:calviq/utils/app_theme.dart';
+import 'package:calviq/utils/constants.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ScreenUtil.ensureScreenSize();
+  await EasyLocalization.ensureInitialized();
 
   // Offline support — mobile only (SQLite not available on web)
   if (!kIsWeb) {
     await LocalDbService.getPendingCount(); // opens DB
     await SyncService.initCount();
     await ConnectivityService.init();
+    // pending writes that hit a temporary server error are retried every minute
+    SyncService.startAutoRetry(() => ConnectivityService.isOnline);
   }
 
-  runApp(const MyApp());
+  runApp(
+    ChangeNotifierProvider(
+      create: (_) => ThemeProvider(),
+      child: EasyLocalization(
+      supportedLocales: const [
+        Locale('en'), // English
+        Locale('te'), // Telugu
+        Locale('hi'), // Hindi
+        Locale('mr'), // Marathi
+        Locale('ta'), // Tamil
+        Locale('kn'), // Kannada
+        Locale('es'), // Spanish
+        Locale('fr'), // French
+        Locale('de'), // German
+        Locale('pt'), // Portuguese
+        Locale('nl'), // Dutch
+        Locale('it'), // Italian
+        Locale('ar'), // Arabic
+        Locale('zh'), // Chinese
+        Locale('tr'), // Turkish
+        Locale('sw'), // Swahili
+      ],
+      path: 'assets/translations',
+      fallbackLocale: const Locale('en'),
+      child: const MyApp(),
+    ),
+    ),
+  );
 }
 
 class MyApp extends StatefulWidget {
@@ -484,6 +519,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final themeProvider = context.watch<ThemeProvider>();
     return ScreenUtilInit(
       designSize: const Size(360, 800),
       minTextAdapt: true,
@@ -492,64 +528,29 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         return MaterialApp.router(
           routerConfig: router,
           debugShowCheckedModeBanner: false,
-          builder: (context, child) => Column(
-            children: [
-              const OfflineBanner(),
-              Expanded(child: child ?? const SizedBox.shrink()),
-            ],
-          ),
-          theme: ThemeData(
-            primaryColor: const Color(0xFF166534),
-            scaffoldBackgroundColor: const Color(0xFFF8FAFC),
-            fontFamily: 'Inter',
-            appBarTheme: const AppBarTheme(
-              backgroundColor: Colors.white,
-              elevation: 0,
-              iconTheme: IconThemeData(color: Color(0xFF1E293B)),
-              titleTextStyle: TextStyle(
-                color: Color(0xFF1E293B),
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            elevatedButtonTheme: ElevatedButtonThemeData(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF166534),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                elevation: 0,
-              ),
-            ),
-            inputDecorationTheme: InputDecorationTheme(
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFF166534)),
-              ),
-              filled: true,
-              fillColor: Colors.white,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 14,
-              ),
-            ),
-            cardTheme: CardThemeData(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              color: Colors.white,
-            ),
-          ),
+          localizationsDelegates: context.localizationDelegates,
+          supportedLocales: context.supportedLocales,
+          locale: context.locale,
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: themeProvider.themeMode,
+          builder: (context, child) {
+            final content = Column(
+              children: [
+                const OfflineBanner(),
+                Expanded(child: child ?? const SizedBox.shrink()),
+              ],
+            );
+            if (ApiConstants.isProduction) return content;
+            // Non-production builds get a corner ribbon so it's obvious
+            // which backend you are talking to.
+            return Banner(
+              message: ApiConstants.appEnv.toUpperCase(),
+              location: BannerLocation.topEnd,
+              color: Colors.deepOrange,
+              child: content,
+            );
+          },
         );
       },
     );

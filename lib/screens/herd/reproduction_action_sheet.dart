@@ -1,4 +1,4 @@
-// lib/screens/herd/reproduction_action_sheet.dart
+﻿// lib/screens/herd/reproduction_action_sheet.dart
 //
 // DAIRYPRO V2 — Reproduction Management (Slide 4)
 // Call: showReproductionActions(context, cowId:, cowTag:)
@@ -8,13 +8,13 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/cow_operation_service.dart';
-import '../../utils/constants.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 Future<bool?> showReproductionActions(BuildContext context, {
   required String cowId, required String cowTag,
 }) {
   return showModalBottomSheet<bool>(
-    context: context, isScrollControlled: true, backgroundColor: Colors.white,
+    context: context, isScrollControlled: true, backgroundColor: context.surfaceColor,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (_) => _ReproSheet(cowId: cowId, cowTag: cowTag),
   );
@@ -123,11 +123,11 @@ class _ReproSheetState extends State<_ReproSheet> {
     return DraggableScrollableSheet(expand: false, initialChildSize: 0.7, maxChildSize: 0.95, minChildSize: 0.3,
       builder: (context, sc) => Column(children: [
         Center(child: Container(width: 40, height: 4, margin: const EdgeInsets.only(top: 8, bottom: 12),
-          decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)))),
+          decoration: BoxDecoration(color: context.borderColor, borderRadius: BorderRadius.circular(2)))),
         Text(_action == null ? 'Reproduction' : {'heat': 'Heat Detection', 'service': 'AI / Service', 'preg_check': 'Pregnancy Check'}[_action]!,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.textPrimary)),
         const SizedBox(height: 4),
-        Text(widget.cowTag, style: const TextStyle(fontSize: 14, color: Color(0xFF64748B))),
+        Text(widget.cowTag, style: TextStyle(fontSize: 14, color: context.textSecondary)),
         const SizedBox(height: 16),
         Expanded(child: SingleChildScrollView(controller: sc, padding: const EdgeInsets.symmetric(horizontal: 20),
           child: _action == null ? _picker() : _form())),
@@ -143,17 +143,17 @@ class _ReproSheetState extends State<_ReproSheet> {
   Widget _tile(String key, String lbl, IconData ic, Color c, String desc) => GestureDetector(
     onTap: () => setState(() => _action = key),
     child: Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0))),
+      decoration: BoxDecoration(color: context.bgColor, borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.borderColor)),
       child: Row(children: [
         Container(width: 40, height: 40, decoration: BoxDecoration(color: c.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)),
           child: Icon(ic, color: c, size: 20)),
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(lbl, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c)),
-          Text(desc, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+          Text(desc, style: TextStyle(fontSize: 12, color: context.textSecondary)),
         ])),
-        const Icon(Icons.arrow_forward_ios, size: 14, color: Color(0xFF64748B)),
+        Icon(Icons.arrow_forward_ios, size: 14, color: context.textSecondary),
       ])),
   );
 
@@ -179,20 +179,20 @@ class _ReproSheetState extends State<_ReproSheet> {
     TextField(controller: _heatDateCtrl, readOnly: true, onTap: () => _pickDate(_heatDateCtrl),
       decoration: _d('Heat Date').copyWith(suffixIcon: const Icon(Icons.calendar_today, size: 18))),
     const SizedBox(height: 12),
-    const Text('Heat Intensity', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+    Text('Heat Intensity', style: TextStyle(fontSize: 13, color: context.textSecondary)),
     const SizedBox(height: 4),
     Row(children: List.generate(3, (i) => Expanded(child: GestureDetector(
       onTap: () => setState(() => _heatIntensity = i + 1),
       child: Container(margin: EdgeInsets.only(right: i < 2 ? 8 : 0), padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: _heatIntensity == i + 1 ? const Color(0xFFEF4444) : const Color(0xFFF8FAFC),
+          color: _heatIntensity == i + 1 ? const Color(0xFFEF4444) : context.bgColor,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: _heatIntensity == i + 1 ? const Color(0xFFEF4444) : const Color(0xFFE2E8F0))),
+          border: Border.all(color: _heatIntensity == i + 1 ? const Color(0xFFEF4444) : context.borderColor)),
         child: Center(child: Text(['Weak', 'Medium', 'Strong'][i], style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
-          color: _heatIntensity == i + 1 ? Colors.white : AppColors.textPrimary)))),
+          color: _heatIntensity == i + 1 ? Colors.white : context.textPrimary)))),
     )))),
     const SizedBox(height: 12),
-    const Text('Signs Observed', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+    Text('Signs Observed', style: TextStyle(fontSize: 13, color: context.textSecondary)),
     const SizedBox(height: 4),
     Wrap(spacing: 6, runSpacing: 6, children: _heatSigns.map((s) {
       final sel = _selectedSigns.contains(s);
@@ -200,11 +200,11 @@ class _ReproSheetState extends State<_ReproSheet> {
         onTap: () => setState(() { sel ? _selectedSigns.remove(s) : _selectedSigns.add(s); }),
         child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: sel ? const Color(0xFFFEE2E2) : const Color(0xFFF8FAFC),
+            color: sel ? context.errorBgColor : context.bgColor,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: sel ? const Color(0xFFEF4444) : const Color(0xFFE2E8F0))),
+            border: Border.all(color: sel ? const Color(0xFFEF4444) : context.borderColor)),
           child: Text(s, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500,
-            color: sel ? const Color(0xFFDC2626) : AppColors.textSecondary))),
+            color: sel ? const Color(0xFFDC2626) : context.textSecondary))),
       );
     }).toList()),
   ];
@@ -233,15 +233,15 @@ class _ReproSheetState extends State<_ReproSheet> {
     onTap: () => setState(() => _serviceType = val),
     child: Container(padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
-        color: _serviceType == val ? const Color(0xFF166534) : const Color(0xFFF8FAFC),
+        color: _serviceType == val ? const Color(0xFF166534) : context.bgColor,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: _serviceType == val ? const Color(0xFF166534) : const Color(0xFFE2E8F0))),
+        border: Border.all(color: _serviceType == val ? const Color(0xFF166534) : context.borderColor)),
       child: Center(child: Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600,
-        color: _serviceType == val ? Colors.white : AppColors.textPrimary)))),
+        color: _serviceType == val ? Colors.white : context.textPrimary)))),
   );
 
   List<Widget> _pregForm() => [
-    const Text('Result *', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+    Text('Result *', style: TextStyle(fontSize: 13, color: context.textSecondary)),
     const SizedBox(height: 4),
     Row(children: [
       Expanded(child: _resChip('Positive', 'positive', const Color(0xFF059669))),
@@ -267,10 +267,10 @@ class _ReproSheetState extends State<_ReproSheet> {
     onTap: () => setState(() => _pregResult = val),
     child: Container(padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
-        color: _pregResult == val ? c : const Color(0xFFF8FAFC),
+        color: _pregResult == val ? c : context.bgColor,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: _pregResult == val ? c : const Color(0xFFE2E8F0))),
+        border: Border.all(color: _pregResult == val ? c : context.borderColor)),
       child: Center(child: Text(lbl, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600,
-        color: _pregResult == val ? Colors.white : AppColors.textPrimary)))),
+        color: _pregResult == val ? Colors.white : context.textPrimary)))),
   );
 }

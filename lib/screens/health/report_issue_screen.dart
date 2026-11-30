@@ -1,11 +1,11 @@
-// lib/screens/health/report_issue_screen.dart
+﻿// lib/screens/health/report_issue_screen.dart
 import '../../services/auth/api_client.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:dfms/services/cow_api_service.dart';
-import 'package:dfms/models/cow_model.dart';
-import '../../utils/constants.dart';
+import 'package:calviq/services/animal_search_source.dart';
+import 'package:calviq/models/cow_model.dart';
 import '../../widgets/animal_picker_scanner.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class ReportIssueScreen extends StatefulWidget {
   const ReportIssueScreen({super.key});
@@ -30,11 +30,13 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   bool _submitting = false;
   bool _loadingAnimals = true;
 
-  // Animal lists
-  List<CowData> _allCows = [];
-  List<CowData> _allCalves = [];
-  List<CowData> _allAnimals = []; // Combined list for search
-  List<CowData> _searchResults = [];
+  // Animals are searched on the server, 30 at a time (cows, then calves),
+  // instead of downloading the whole herd and filtering on the device.
+  late final AnimalSearchSource<CowData> _animals =
+      AnimalSearchSource(mapCow: CowData.fromJson, mapCalf: _mapCalf);
+  List<CowData> get _searchResults => _animals.results;
+  bool _hasAnimals = false; // herd is not empty
+  bool _selectedIsCalf = false;
 
   final List<String> _issueTypes = [
     'General Illness',
@@ -64,6 +66,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
 
   @override
   void dispose() {
+    _animals.dispose();
     _searchController.dispose();
     _descriptionController.dispose();
     _issueNameController.dispose();
@@ -79,19 +82,12 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
         _loadingAnimals = true;
       });
 
-      // Fetch cows and calves concurrently
-      final cowsFuture = CowApiService.getCows();
-      final calvesFuture = _fetchCalves();
-
-      final results = await Future.wait([cowsFuture, calvesFuture]);
-      final cows = results[0];
-      final calves = results[1];
-
+      // First page of cows (then calves); more load as the list scrolls
+      _animals.search('', immediate: true);
+      await _animals.start();
+      if (!mounted) return;
       setState(() {
-        _allCows = cows;
-        _allCalves = calves;
-        _allAnimals = [...cows, ...calves];
-        _searchResults = List.from(_allAnimals);
+        _hasAnimals = _animals.total > 0 || _animals.results.isNotEmpty;
         _loadingAnimals = false;
       });
     } catch (_) {
@@ -99,13 +95,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
     }
   }
 
-  Future<List<CowData>> _fetchCalves() async {
-    try {
-      final response = await ApiClient.get(ApiConstants.calves);
-      final List<dynamic> data =
-          response is List ? response : (response is Map ? (response['data'] as List? ?? []) : []);
-      return data
-          .map((calf) => CowData(
+  CowData _mapCalf(Map<String, dynamic> calf) => CowData(
                 id: calf['id']?.toString() ?? '',
                 tagNumber: calf['tag_number']?.toString() ?? 'N/A',
                 breed: calf['breed']?.toString() ?? 'Calf',
@@ -115,19 +105,12 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                 lactationCount: 0,
                 status: calf['status']?.toString() ?? 'Calf',
                 blockId: calf['block_id']?.toString() ?? '',
-              ))
-          .toList();
-    } catch (_) {
-      return [];
-    }
-  }
+              );
 
 
   void _openSearchBottomSheet() {
     _searchController.clear();
-    setState(() {
-      _searchResults = List.from(_allAnimals);
-    });
+    _animals.search('', immediate: true);
 
     showModalBottomSheet(
       context: context,
@@ -147,10 +130,12 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                     minChildSize: 0.5,
                     maxChildSize: 0.95,
                     builder: (context, scrollController) {
-                      return Container(
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.only(
+                      return ListenableBuilder(
+                        listenable: _animals,
+                        builder: (context, _) => Container(
+                        decoration: BoxDecoration(
+                          color: context.surfaceColor,
+                          borderRadius: const BorderRadius.only(
                             topLeft: Radius.circular(20),
                             topRight: Radius.circular(20),
                           ),
@@ -163,7 +148,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                               height: 5,
                               margin: const EdgeInsets.symmetric(vertical: 10),
                               decoration: BoxDecoration(
-                                color: Colors.grey.shade300,
+                                color: context.borderColor,
                                 borderRadius: BorderRadius.circular(2.5),
                               ),
                             ),
@@ -174,18 +159,18 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                                   horizontal: 20, vertical: 10),
                               child: Row(
                                 children: [
-                                  const Text(
+                                  Text(
                                     'Search Animal',
                                     style: TextStyle(
                                       fontSize: 20,
                                       fontWeight: FontWeight.bold,
-                                      color: Color(0xFF1E293B),
+                                      color: context.textPrimary,
                                     ),
                                   ),
                                   const Spacer(),
                                   IconButton(
-                                    icon: const Icon(Icons.close,
-                                        color: Color(0xFF6B7280)),
+                                    icon: Icon(Icons.close,
+                                        color: context.textSecondary),
                                     onPressed: () => Navigator.pop(context),
                                   ),
                                 ],
@@ -205,50 +190,19 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                                 ),
                                 child: Row(
                                   children: [
-                                    const Padding(
-                                      padding: EdgeInsets.only(left: 16),
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 16),
                                       child: Icon(Icons.search,
-                                          color: Color(0xFF6B7280)),
+                                          color: context.textSecondary),
                                     ),
                                     Expanded(
                                       child: TextField(
                                         controller: _searchController,
                                         autofocus: true,
                                         onChanged: (value) {
-                                          final query =
-                                              value.toLowerCase().trim();
-                                          if (query.isEmpty) {
-                                            setState(() {
-                                              _searchResults =
-                                                  List.from(_allAnimals);
-                                            });
-                                          } else {
-                                            setState(() {
-                                              _searchResults =
-                                                  _allAnimals.where((animal) {
-                                                final tagMatch = animal
-                                                    .tagNumber
-                                                    .toLowerCase()
-                                                    .contains(query);
-                                                final breedMatch = animal.breed
-                                                    .toLowerCase()
-                                                    .contains(query);
-                                                final ageMatch =
-                                                    animal.age != null &&
-                                                        animal.age!
-                                                            .toString()
-                                                            .contains(query);
-                                                final statusMatch = animal
-                                                    .status
-                                                    .toLowerCase()
-                                                    .contains(query);
-                                                return tagMatch ||
-                                                    breedMatch ||
-                                                    ageMatch ||
-                                                    statusMatch;
-                                              }).toList();
-                                            });
-                                          }
+                                          // server-side search (tag, serial, breed)
+                                          _animals.search(value);
+                                          setState(() {});
                                         },
                                         decoration: InputDecoration(
                                           hintText:
@@ -257,21 +211,18 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                                           contentPadding:
                                               const EdgeInsets.symmetric(
                                                   horizontal: 16, vertical: 16),
-                                          hintStyle: const TextStyle(
-                                              color: Color(0xFF9CA3AF)),
+                                          hintStyle: TextStyle(
+                                              color: context.textSecondary),
                                           suffixIcon: _searchController
                                                   .text.isNotEmpty
                                               ? IconButton(
-                                                  icon: const Icon(Icons.clear,
+                                                  icon: Icon(Icons.clear,
                                                       size: 20,
-                                                      color: Color(0xFF9CA3AF)),
+                                                      color: context.textSecondary),
                                                   onPressed: () {
                                                     _searchController.clear();
-                                                    setState(() {
-                                                      _searchResults =
-                                                          List.from(
-                                                              _allAnimals);
-                                                    });
+                                                    _animals.search('', immediate: true);
+                                                    setState(() {});
                                                   },
                                                 )
                                               : null,
@@ -292,11 +243,11 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                                 children: [
                                   Text(
                                     _searchController.text.isEmpty
-                                        ? '${_allAnimals.length} animals'
-                                        : '${_searchResults.length} animals found',
-                                    style: const TextStyle(
+                                        ? '${_animals.total} animals'
+                                        : '${_animals.total} animals found',
+                                    style: TextStyle(
                                       fontSize: 14,
-                                      color: Color(0xFF6B7280),
+                                      color: context.textSecondary,
                                     ),
                                   ),
                                   const Spacer(),
@@ -304,10 +255,8 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                                     GestureDetector(
                                       onTap: () {
                                         _searchController.clear();
-                                        setState(() {
-                                          _searchResults =
-                                              List.from(_allAnimals);
-                                        });
+                                        _animals.search('', immediate: true);
+                                        setState(() {});
                                       },
                                       child: const Text(
                                         'Clear',
@@ -327,17 +276,27 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
 
                             // Results list
                             Expanded(
-                              child: _allAnimals.isEmpty
+                              child: _animals.isLoading && _searchResults.isEmpty
+                                  ? const Center(child: CircularProgressIndicator(color: Color(0xFF2563EB)))
+                                  : _searchResults.isEmpty && _animals.query.isEmpty
                                   ? _buildEmptyState()
                                   : _searchResults.isEmpty &&
                                           _searchController.text.isNotEmpty
                                       ? _buildNoResults(_searchController.text)
-                                      : ListView.builder(
+                                      : NotificationListener<ScrollNotification>(
+                                          onNotification: _animals.onScroll,
+                                          child: ListView.builder(
                                           controller: scrollController,
                                           padding:
                                               const EdgeInsets.only(bottom: 20),
-                                          itemCount: _searchResults.length,
+                                          itemCount: _searchResults.length + (_animals.hasMore ? 1 : 0),
                                           itemBuilder: (context, index) {
+                                            if (index >= _searchResults.length) {
+                                              return const Padding(
+                                                padding: EdgeInsets.all(16),
+                                                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                                              );
+                                            }
                                             final animal =
                                                 _searchResults[index];
                                             final isSelected =
@@ -348,11 +307,11 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                                                 isSelected,
                                                 _searchController.text);
                                           },
-                                        ),
+                                        )),
                             ),
                           ],
                         ),
-                      );
+                      ));
                     },
                   ),
                 ),
@@ -370,10 +329,10 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
       if (query.isEmpty || !text.toLowerCase().contains(query.toLowerCase())) {
         return Text(
           text,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF111827),
+            color: context.textPrimary,
           ),
         );
       }
@@ -385,10 +344,10 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
       if (index == -1) {
         return Text(
           text,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF111827),
+            color: context.textPrimary,
           ),
         );
       }
@@ -398,27 +357,27 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
           children: [
             TextSpan(
               text: text.substring(0, index),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827),
+                color: context.textPrimary,
               ),
             ),
             TextSpan(
               text: text.substring(index, index + query.length),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF2563EB),
-                backgroundColor: Color(0xFFEFF6FF),
+                color: const Color(0xFF2563EB),
+                backgroundColor: context.infoBgColor,
               ),
             ),
             TextSpan(
               text: text.substring(index + query.length),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827),
+                color: context.textPrimary,
               ),
             ),
           ],
@@ -431,12 +390,13 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
         animal.breed.toLowerCase() == 'calf';
 
     return Material(
-      color: isSelected ? const Color(0xFFEFF6FF) : Colors.transparent,
+      color: isSelected ? context.infoBgColor : Colors.transparent,
       child: InkWell(
         onTap: () {
           setState(() {
             _selectedAnimal = animal.tagNumber;
             _selectedAnimalId = animal.id;
+            _selectedIsCalf = isCalf;
           });
           Navigator.pop(context); // Close bottom sheet
           ScaffoldMessenger.of(context).showSnackBar(
@@ -514,7 +474,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
+                                color: context.warningBgColor,
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: const Text(
@@ -535,9 +495,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                       '${animal.breed} • ${animal.age ?? "N/A"} years',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
-                        color: Color(0xFF6B7280),
+                        color: context.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -555,9 +515,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                               'Age: ${animal.age ?? "N/A"}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: Color(0xFF6B7280),
+                                color: context.textSecondary,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -609,26 +569,26 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
+          Icon(
             Icons.pets,
             size: 64,
-            color: Color(0xFFD1D5DB),
+            color: context.borderColor,
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'No animals available',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF374151),
+              color: context.textPrimary,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Add cows or calves to the system first',
             style: TextStyle(
               fontSize: 14,
-              color: Color(0xFF6B7280),
+              color: context.textSecondary,
             ),
           ),
           const SizedBox(height: 24),
@@ -655,35 +615,34 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
+          Icon(
             Icons.search_off,
             size: 64,
-            color: Color(0xFFD1D5DB),
+            color: context.borderColor,
           ),
           const SizedBox(height: 16),
           Text(
             'No results for "$query"',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF374151),
+              color: context.textPrimary,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Try different search terms',
             style: TextStyle(
               fontSize: 14,
-              color: Color(0xFF6B7280),
+              color: context.textSecondary,
             ),
           ),
           const SizedBox(height: 24),
           ElevatedButton(
             onPressed: () {
               _searchController.clear();
-              setState(() {
-                _searchResults = List.from(_allAnimals);
-              });
+              _animals.search('', immediate: true);
+              setState(() {});
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF2563EB),
@@ -701,25 +660,25 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
+        title: Text(
           'Report Health Issue',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.qr_code_scanner, color: Color(0xFF1E293B)),
+            icon: Icon(Icons.qr_code_scanner, color: context.textPrimary),
             onPressed: _scanAnimalQR,
           ),
         ],
@@ -800,13 +759,12 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   }
 
   Widget _buildAnimalSelectionCard() {
-    final bool isCalfSelected =
-        _allCalves.any((c) => c.tagNumber == _selectedAnimal);
+    final bool isCalfSelected = _selectedIsCalf;
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -823,7 +781,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               border:
-                  Border(bottom: BorderSide(color: const Color(0xFFF3F4F6))),
+                  Border(bottom: BorderSide(color: context.borderColor)),
             ),
             child: Row(
               children: [
@@ -831,7 +789,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: context.errorBgColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(
@@ -845,12 +803,12 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Affected Animal',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF111827),
+                          color: context.textPrimary,
                         ),
                       ),
                       if (_selectedAnimal.isNotEmpty)
@@ -858,17 +816,17 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                           _selectedAnimal + (isCalfSelected ? ' (Calf)' : ''),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
-                            color: Color(0xFF374151),
+                            color: context.textPrimary,
                           ),
                         ),
                       if (_selectedAnimal.isEmpty)
-                        const Text(
+                        Text(
                           'No animal selected',
                           style: TextStyle(
                             fontSize: 14,
-                            color: Color(0xFF9CA3AF),
+                            color: context.textSecondary,
                           ),
                         ),
                     ],
@@ -899,16 +857,16 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   onTap: _openSearchBottomSheet,
                   child: Container(
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF9FAFB),
+                      color: context.inputFillColor,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE5E7EB)),
+                      border: Border.all(color: context.borderColor),
                     ),
                     child: Row(
                       children: [
-                        const Padding(
-                          padding: EdgeInsets.only(left: 16),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 16),
                           child: Icon(Icons.search,
-                              color: Color(0xFF9CA3AF), size: 20),
+                              color: context.textSecondary, size: 20),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -921,8 +879,8 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                               style: TextStyle(
                                 fontSize: 14,
                                 color: _selectedAnimal.isEmpty
-                                    ? const Color(0xFF9CA3AF)
-                                    : const Color(0xFF111827),
+                                    ? context.textSecondary
+                                    : context.textPrimary,
                                 fontWeight: _selectedAnimal.isEmpty
                                     ? FontWeight.normal
                                     : FontWeight.w600,
@@ -943,12 +901,12 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                             ),
                           )
                         else if (!_loadingAnimals && _selectedAnimal.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.only(right: 12),
+                          Padding(
+                            padding: const EdgeInsets.only(right: 12),
                             child: Icon(
                               Icons.arrow_drop_down,
                               size: 24,
-                              color: Color(0xFF9CA3AF),
+                              color: context.textSecondary,
                             ),
                           ),
                       ],
@@ -962,7 +920,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF0FDF4),
+                      color: context.successBgColor,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: const Color(0xFFD1FAE5)),
                     ),
@@ -993,10 +951,10 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                                       _selectedAnimal,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.w700,
-                                        color: Color(0xFF111827),
+                                        color: context.textPrimary,
                                       ),
                                     ),
                                   ),
@@ -1006,7 +964,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 8, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFFEF3C7),
+                                        color: context.warningBgColor,
                                         borderRadius: BorderRadius.circular(4),
                                       ),
                                       child: const Text(
@@ -1023,7 +981,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 8, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFFEF2F2),
+                                        color: context.errorBgColor,
                                         borderRadius: BorderRadius.circular(4),
                                       ),
                                       child: const Text(
@@ -1038,11 +996,11 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                                 ],
                               ),
                               const SizedBox(height: 4),
-                              const Text(
+                              Text(
                                 'Ready to report issue',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF6B7280),
+                                  color: context.textSecondary,
                                 ),
                               ),
                             ],
@@ -1067,40 +1025,40 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                 // Empty state
                 if (_selectedAnimal.isEmpty &&
                     !_loadingAnimals &&
-                    _allAnimals.isNotEmpty) ...[
+                    _hasAnimals) ...[
                   const SizedBox(height: 16),
                   GestureDetector(
                     onTap: _openSearchBottomSheet,
                     child: Container(
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: context.bgColor,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: context.borderColor),
                       ),
-                      child: const Column(
+                      child: Column(
                         children: [
                           Icon(
                             Icons.pets_outlined,
                             size: 40,
-                            color: Color(0xFF94A3B8),
+                            color: context.textSecondary,
                           ),
-                          SizedBox(height: 12),
+                          const SizedBox(height: 12),
                           Text(
                             'Select an Animal',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF64748B),
+                              color: context.textSecondary,
                             ),
                           ),
-                          SizedBox(height: 4),
+                          const SizedBox(height: 4),
                           Text(
                             'Tap above to search and select a cow or calf for reporting',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 13,
-                              color: Color(0xFF94A3B8),
+                              color: context.textSecondary,
                             ),
                           ),
                         ],
@@ -1119,9 +1077,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   Widget _buildIssueTypeCard() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -1137,7 +1095,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               border:
-                  Border(bottom: BorderSide(color: const Color(0xFFF3F4F6))),
+                  Border(bottom: BorderSide(color: context.borderColor)),
             ),
             child: Row(
               children: [
@@ -1145,7 +1103,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: context.errorBgColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(
@@ -1155,12 +1113,12 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Text(
+                Text(
                   'Issue Type',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF111827),
+                    color: context.textPrimary,
                   ),
                 ),
               ],
@@ -1174,7 +1132,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                 hintText: 'Select issue type',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                  borderSide: BorderSide(color: context.borderColor),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -1210,9 +1168,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   Widget _buildIssueNameCard() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -1228,7 +1186,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               border:
-                  Border(bottom: BorderSide(color: const Color(0xFFF3F4F6))),
+                  Border(bottom: BorderSide(color: context.borderColor)),
             ),
             child: Row(
               children: [
@@ -1236,7 +1194,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: context.errorBgColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(
@@ -1246,12 +1204,12 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Text(
+                Text(
                   'Issue Name / Description',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF111827),
+                    color: context.textPrimary,
                   ),
                 ),
               ],
@@ -1266,7 +1224,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                 hintText: 'e.g., Mastitis in left udder, Lameness in right leg',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                  borderSide: BorderSide(color: context.borderColor),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -1289,9 +1247,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   Widget _buildNotesCard() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -1307,7 +1265,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               border:
-                  Border(bottom: BorderSide(color: const Color(0xFFF3F4F6))),
+                  Border(bottom: BorderSide(color: context.borderColor)),
             ),
             child: Row(
               children: [
@@ -1315,7 +1273,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: context.errorBgColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(
@@ -1325,12 +1283,12 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Text(
+                Text(
                   'Additional Notes',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF111827),
+                    color: context.textPrimary,
                   ),
                 ),
               ],
@@ -1345,7 +1303,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                 hintText: 'Any additional observations, history, or context...',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                  borderSide: BorderSide(color: context.borderColor),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -1362,9 +1320,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   Widget _buildTreatmentCard() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -1380,7 +1338,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               border:
-                  Border(bottom: BorderSide(color: const Color(0xFFF3F4F6))),
+                  Border(bottom: BorderSide(color: context.borderColor)),
             ),
             child: Row(
               children: [
@@ -1388,7 +1346,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: context.errorBgColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(
@@ -1398,12 +1356,12 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Text(
+                Text(
                   'Treatment Given (If any)',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF111827),
+                    color: context.textPrimary,
                   ),
                 ),
               ],
@@ -1419,7 +1377,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                     'e.g., Antibiotics, First aid, Pain relief medication',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                  borderSide: BorderSide(color: context.borderColor),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -1436,9 +1394,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   Widget _buildPrioritySelector() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -1458,19 +1416,19 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: context.errorBgColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(Icons.flag,
                       size: 20, color: Color(0xFFDC2626)),
                 ),
                 const SizedBox(width: 12),
-                const Text(
+                Text(
                   'Priority Level',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF111827),
+                    color: context.textPrimary,
                   ),
                 ),
               ],
@@ -1510,9 +1468,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   Widget _buildImmediateActionCard() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -1529,7 +1487,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
+                color: context.errorBgColor,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Icon(Icons.emergency,
@@ -1540,19 +1498,19 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Immediate Action Required',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF111827),
+                      color: context.textPrimary,
                     ),
                   ),
-                  const Text(
+                  Text(
                     'Requires urgent veterinary attention',
                     style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF6B7280),
+                      color: context.textSecondary,
                     ),
                   ),
                 ],
@@ -1576,9 +1534,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   Widget _buildDescriptionCard() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -1594,7 +1552,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               border:
-                  Border(bottom: BorderSide(color: const Color(0xFFF3F4F6))),
+                  Border(bottom: BorderSide(color: context.borderColor)),
             ),
             child: Row(
               children: [
@@ -1602,7 +1560,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: context.errorBgColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(
@@ -1612,12 +1570,12 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Text(
+                Text(
                   'Detailed Description',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF111827),
+                    color: context.textPrimary,
                   ),
                 ),
               ],
@@ -1633,7 +1591,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                     'Provide detailed symptoms, observations, timeline, and impact...',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                  borderSide: BorderSide(color: context.borderColor),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -1664,7 +1622,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
       case 'Critical':
         return const Color(0xFF7C2AED);
       default:
-        return const Color(0xFF6B7280);
+        return context.textSecondary;
     }
   }
 
@@ -1681,7 +1639,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
       case 'sick':
         return const Color(0xFFDC2626);
       default:
-        return const Color(0xFF6B7280);
+        return context.textSecondary;
     }
   }
 
@@ -1694,6 +1652,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
     setState(() {
       _selectedAnimal = result['tag_number'] ?? '';
       _selectedAnimalId = result['id'] ?? '';
+      _selectedIsCalf = result['is_calf'] == true;
     });
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text('Scanned: ${result['tag_number']}'),
@@ -1761,8 +1720,8 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: context.surfaceColor,
+        surfaceTintColor: context.surfaceColor,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
@@ -1773,7 +1732,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
               width: 70,
               height: 70,
               decoration: BoxDecoration(
-                color: const Color(0xFFDCFCE7),
+                color: context.successBorderColor,
                 borderRadius: BorderRadius.circular(35),
               ),
               child: const Icon(
@@ -1783,21 +1742,21 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'Report Submitted Successfully!',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
+                color: context.textPrimary,
               ),
             ),
             const SizedBox(height: 8),
             Text(
               'Health issue for $_selectedAnimal has been reported.',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
-                color: Color(0xFF6B7280),
+                color: context.textSecondary,
               ),
             ),
             const SizedBox(height: 8),
@@ -1812,9 +1771,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
             const SizedBox(height: 8),
             Text(
               'Issue Type: $_selectedIssueType',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: Color(0xFF6B7280),
+                color: context.textSecondary,
               ),
             ),
           ],
@@ -1822,9 +1781,10 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
         actions: [
           ElevatedButton(
             onPressed: () {
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(context); // Close dialog
               context.pop(); // Go back to previous screen
-              ScaffoldMessenger.of(context).showSnackBar(
+              messenger.showSnackBar(
                 SnackBar(
                   content: Text(
                       'Health report for $_selectedAnimal submitted successfully'),
@@ -1851,8 +1811,8 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: context.surfaceColor,
+        surfaceTintColor: context.surfaceColor,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
@@ -1863,7 +1823,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
               width: 70,
               height: 70,
               decoration: BoxDecoration(
-                color: const Color(0xFFFEE2E2),
+                color: context.errorBgColor,
                 borderRadius: BorderRadius.circular(35),
               ),
               child: const Icon(
@@ -1873,12 +1833,12 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'Submission Failed',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
+                color: context.textPrimary,
               ),
             ),
             const SizedBox(height: 12),
@@ -1887,9 +1847,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   ? '${errorMessage.substring(0, 100)}...'
                   : errorMessage,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
-                color: Color(0xFF6B7280),
+                color: context.textSecondary,
               ),
             ),
           ],
@@ -1897,9 +1857,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text(
+            child: Text(
               'Cancel',
-              style: TextStyle(color: Color(0xFF6B7280)),
+              style: TextStyle(color: context.textSecondary),
             ),
           ),
           ElevatedButton(
@@ -1934,6 +1894,6 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
     _treatmentController.clear();
     _descriptionController.clear();
     _searchController.clear();
-    _searchResults = List.from(_allAnimals);
+    _animals.search('', immediate: true);
   }
 }

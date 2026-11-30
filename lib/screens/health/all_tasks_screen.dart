@@ -1,7 +1,10 @@
-//lib/screens/health/all_tasks_screen.dart
-import 'package:dfms/utils/constants.dart';
+﻿//lib/screens/health/all_tasks_screen.dart
+import '../../services/paginated_list_controller.dart';
+import '../../services/merged_paged_list.dart';
+import 'package:calviq/utils/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';import '../../services/auth/api_client.dart';
+import '../../widgets/empty_state.dart';
 
 class AllTasksScreen extends StatefulWidget {
   const AllTasksScreen({super.key});
@@ -11,89 +14,60 @@ class AllTasksScreen extends StatefulWidget {
 }
 
 class _AllTasksScreenState extends State<AllTasksScreen> {
-  
-  
-  List<Map<String, dynamic>> _treatments = [];
-  List<Map<String, dynamic>> _vaccinations = [];
-  List<Map<String, dynamic>> _issues = [];
-  
-  bool _isLoading = true;
-  String? _errorMessage;
+  // Follow-up treatments, scheduled vaccinations and open issues, merged by
+  // date (soonest first) and loaded 50 at a time per endpoint, filtered on the
+  // server — instead of downloading all three lists and sorting on every build.
+  late final MergedPagedList _list = MergedPagedList([
+    MergedSource(
+      key: 'treatment',
+      controller: PaginatedListController(endpoint: '/treatments', filters: const {
+        'requires_followup': 'true', 'sort_by': 'next_treatment_date', 'sort_order': 'asc'}),
+      dateOf: (r) => DateTime.tryParse(r['next_treatment_date']?.toString() ?? ''),
+    ),
+    MergedSource(
+      key: 'vaccination',
+      controller: PaginatedListController(endpoint: '/vaccinations', filters: const {
+        'status': 'Scheduled', 'sort_by': 'scheduled_date', 'sort_order': 'asc'}),
+      dateOf: (r) => DateTime.tryParse(r['scheduled_date']?.toString() ?? ''),
+    ),
+    MergedSource(
+      key: 'issue',
+      controller: PaginatedListController(endpoint: '/issues', filters: const {
+        'sort_by': 'created_at', 'sort_order': 'asc'}),
+      dateOf: (r) => DateTime.tryParse(r['created_at']?.toString() ?? ''),
+    ),
+  ], newestFirst: false);
+
   String _filterType = 'all'; // all, treatments, vaccinations, issues
+  List<Map<String, dynamic>> _tasks = const [];
 
   @override
   void initState() {
     super.initState();
-    _fetchAllData();
+    _list.addListener(_onListChanged);
+    _list.refresh();
   }
 
-  Future<void> _fetchAllData() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      await Future.wait([
-        _fetchTreatments(),
-        _fetchVaccinations(),
-        _fetchIssues(),
-      ]);
-      
-      setState(() {
-        _isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'Failed to load tasks: $e';
-      });
-    }
+  @override
+  void dispose() {
+    _list.removeListener(_onListChanged);
+    _list.dispose();
+    super.dispose();
   }
 
-Future<void> _fetchTreatments() async {
-  try {
-    final response = await ApiClient.get("/treatments");
-
-    if (response['success'] == true) {
-      setState(() {
-        _treatments =
-            List<Map<String, dynamic>>.from(response['data'] ?? []);
-      });
-    }
-  } catch (e) {
-    print('Error fetching treatments: $e');
+  void _onListChanged() {
+    if (!mounted) return;
+    setState(() => _tasks = _list.items
+        .map(_toTask)
+        .whereType<Map<String, dynamic>>()
+        .toList(growable: false));
   }
-}
-Future<void> _fetchIssues() async {
-  try {
-    final response = await ApiClient.get("/issues");
-    if (response != null && response['success'] == true) {
-      setState(() {
-        _issues = List<Map<String, dynamic>>.from(response['data'] ?? [])
-            .where((issue) => issue['resolved'] != true)
-            .toList();
-      });
-    }
-  } catch (e) {
-    print('Error fetching issues: $e');
-  }
-}
 
-Future<void> _fetchVaccinations() async {
-  try {
-    final response = await ApiClient.get("/vaccinations");
+  Future<void> _fetchAllData() => _list.refresh();
 
-    if (response != null && response['success'] == true) {
-      setState(() {
-        _vaccinations =
-            List<Map<String, dynamic>>.from(response['data'] ?? []);
-      });
-    }
-  } catch (e) {
-    print('Error fetching vaccinations: $e');
-  }
-}
+  bool get _isLoading => _list.isLoading && _tasks.isEmpty;
+  String? get _errorMessage =>
+      _list.hasError && _tasks.isEmpty ? 'Failed to load tasks: ${_list.error}' : null;
 
 Future<void> _markVaccinationComplete(String id) async {
   try {
@@ -162,14 +136,12 @@ Future<void> _markIssueResolved(String id) async {
     print('Error resolving issue: $e');
   }
 }
-  List<Map<String, dynamic>> get _allTasks {
-    List<Map<String, dynamic>> tasks = [];
-    
-    // Add follow-up treatments (only those with requires_followup = true)
-    for (var treatment in _treatments) {
-      if (treatment['requires_followup'] == true && 
-          treatment['next_treatment_date'] != null) {
-        tasks.add({
+  Map<String, dynamic>? _toTask(Map<String, dynamic> row) {
+    switch (row['_source']) {
+      case 'treatment':
+        final treatment = row;
+        if (treatment['next_treatment_date'] == null) return null; // same rule as before
+        return {
           'type': 'treatment_followup',
           'id': treatment['id'],
           'title': 'Treatment Follow-up',
@@ -180,19 +152,15 @@ Future<void> _markIssueResolved(String id) async {
           'icon': Icons.medical_services,
           'color': const Color(0xFF3B82F6),
           'data': treatment,
-        });
-      }
-    }
-    
-    // Add upcoming vaccinations (only scheduled ones)
-    for (var vaccination in _vaccinations) {
-      if (vaccination['status']?.toString().toLowerCase() == 'scheduled') {
-        tasks.add({
+        };
+      case 'vaccination':
+        final vaccination = row;
+        return {
           'type': 'vaccination',
           'id': vaccination['id'],
           'title': vaccination['vaccine_name'] ?? 'Vaccination',
           'subtitle': vaccination['disease'] ?? 'Disease',
-          'cow_tag': vaccination['cows']?.isNotEmpty == true 
+          'cow_tag': vaccination['cows']?.isNotEmpty == true
               ? '${vaccination['cows'].length} cows'
               : '${vaccination['blocks']?.length ?? 0} blocks',
           'date': vaccination['scheduled_date'],
@@ -200,43 +168,26 @@ Future<void> _markIssueResolved(String id) async {
           'icon': Icons.vaccines,
           'color': const Color(0xFF10B981),
           'data': vaccination,
-        });
-      }
+        };
+      default:
+        final issue = row;
+        if (issue['resolved'] == true) return null; // same rule as before
+        return {
+          'type': 'issue',
+          'id': issue['id'],
+          'title': issue['issue_type'] ?? 'Health Issue',
+          'subtitle': issue['cow_tag'] ?? 'Unknown cow',
+          'cow_tag': issue['cow_tag'],
+          'date': issue['created_at'],
+          'priority': issue['priority'] ?? 'Medium',
+          'icon': Icons.warning,
+          'color': _getPriorityColor(issue['priority'] ?? 'Medium'),
+          'data': issue,
+        };
     }
-    
-    // Add open issues
-    for (var issue in _issues) {
-      tasks.add({
-        'type': 'issue',
-        'id': issue['id'],
-        'title': issue['issue_type'] ?? 'Health Issue',
-        'subtitle': issue['cow_tag'] ?? 'Unknown cow',
-        'cow_tag': issue['cow_tag'],
-        'date': issue['created_at'],
-        'priority': issue['priority'] ?? 'Medium',
-        'icon': Icons.warning,
-        'color': _getPriorityColor(issue['priority'] ?? 'Medium'),
-        'data': issue,
-      });
-    }
-    
-    // Sort by date (closest first)
-    tasks.sort((a, b) {
-  final dateA =
-      DateTime.tryParse(a['date'] ?? '')?.millisecondsSinceEpoch ?? 0;
-  final dateB =
-      DateTime.tryParse(b['date'] ?? '')?.millisecondsSinceEpoch ?? 0;
-
-  return dateA.compareTo(dateB);
-});
-    
-    // Apply filter
-    if (_filterType != 'all') {
-      tasks = tasks.where((task) => task['type'] == _filterType).toList();
-    }
-    
-    return tasks;
   }
+
+  List<Map<String, dynamic>> get _allTasks => _tasks;
 
   Color _getPriorityColor(String priority) {
     switch (priority.toLowerCase()) {
@@ -249,7 +200,7 @@ Future<void> _markIssueResolved(String id) async {
       case 'low':
         return const Color(0xFF10B981);
       default:
-        return const Color(0xFF6B7280);
+        return context.textSecondary;
     }
   }
 
@@ -259,7 +210,7 @@ Future<void> _markIssueResolved(String id) async {
       final date = DateTime.parse(dateString);
       final now = DateTime.now();
       final difference = date.difference(now).inDays;
-      
+
       if (difference == 0) {
         return 'Today';
       } else if (difference == 1) {
@@ -299,10 +250,10 @@ Future<void> _markIssueResolved(String id) async {
             onPressed: () async {
               // Close the confirmation dialog
               Navigator.pop(dialogContext);
-              
+
               // Show loading dialog with its own context
               if (!mounted) return;
-              
+
               // Create a new BuildContext for the loading dialog
               BuildContext? loadingContext;
               showDialog(
@@ -342,7 +293,7 @@ Future<void> _markIssueResolved(String id) async {
                     ),
                   );
                 }
-                
+
               } catch (e) {
                 // Close loading dialog if it exists
                 if (loadingContext != null && mounted) {
@@ -350,7 +301,7 @@ Future<void> _markIssueResolved(String id) async {
                     Navigator.pop(loadingContext!);
                   }
                 }
-                
+
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
@@ -372,26 +323,26 @@ Future<void> _markIssueResolved(String id) async {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           'All Tasks',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(60),
           child: Container(
-  color: Colors.white,
+  color: context.surfaceColor,
   padding: const EdgeInsets.symmetric(vertical: 8),
   child: SingleChildScrollView(
     scrollDirection: Axis.horizontal,
@@ -434,8 +385,8 @@ Future<void> _markIssueResolved(String id) async {
                       Text(
                         _errorMessage!,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Color(0xFF6B7280),
+                        style: TextStyle(
+                          color: context.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -453,54 +404,33 @@ Future<void> _markIssueResolved(String id) async {
                   onRefresh: _fetchAllData,
                   color: const Color(0xFF15803D),
                   child: _allTasks.isEmpty
-                      ? SingleChildScrollView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          child: Container(
-                            height: MediaQuery.of(context).size.height - 200,
-                            padding: const EdgeInsets.all(16),
-                            child: Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.task_alt,
-                                    size: 64,
-                                    color: const Color(0xFF9CA3AF),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Text(
-                                    'No ${_filterType == 'all' ? '' : _filterType.replaceAll('_', ' ')} tasks found',
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF1E293B),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'All completed tasks are removed from the list',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                      ? const EmptyStateWidget(
+                          icon: Icons.task_alt,
+                          title: 'No Tasks',
+                          subtitle: 'Health-related tasks and follow-up actions will appear here.',
                         )
-                      : ListView.builder(
+                      : NotificationListener<ScrollNotification>(
+                          onNotification: _list.onScroll,
+                          child: ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.all(16),
-                          itemCount: _allTasks.length,
+                          itemCount: _allTasks.length + (_list.hasMore || _list.hasError ? 1 : 0),
                           itemBuilder: (context, index) {
+                            if (index >= _allTasks.length) {
+                              return _list.hasError
+                                  ? Center(child: TextButton(onPressed: _list.retry, child: const Text('Retry')))
+                                  : const Padding(
+                                      padding: EdgeInsets.all(16),
+                                      child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                                    );
+                            }
                             final task = _allTasks[index];
                             return Container(
                               margin: const EdgeInsets.only(bottom: 12),
                               child: _buildTaskCard(task),
                             );
                           },
-                        ),
+                        )),
                 ),
     );
   }
@@ -513,7 +443,7 @@ Future<void> _markIssueResolved(String id) async {
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: isSelected ? Colors.white : const Color(0xFF64748B),
+          color: isSelected ? Colors.white : context.textSecondary,
         ),
       ),
       selected: isSelected,
@@ -521,12 +451,18 @@ Future<void> _markIssueResolved(String id) async {
         setState(() {
           _filterType = selected ? value : 'all';
         });
+        _list.setEnabled(switch (_filterType) {
+          'treatment_followup' || 'treatments' => {'treatment'},
+          'vaccination' || 'vaccinations' => {'vaccination'},
+          'issue' || 'issues' => {'issue'},
+          _ => null,
+        });
       },
-      backgroundColor: Colors.white,
+      backgroundColor: context.cardColor,
       selectedColor: const Color(0xFF15803D),
       checkmarkColor: Colors.white,
       side: BorderSide(
-        color: isSelected ? const Color(0xFF15803D) : const Color(0xFFE2E8F0),
+        color: isSelected ? const Color(0xFF15803D) : context.borderColor,
         width: 1,
       ),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -535,15 +471,15 @@ Future<void> _markIssueResolved(String id) async {
 
   Widget _buildTaskCard(Map<String, dynamic> task) {
     final priorityColor = task['color'];
-    
+
     return Material(
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFF3F4F6), width: 1),
+          border: Border.all(color: context.neutralBgColor, width: 1),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(0.05),
@@ -577,18 +513,18 @@ Future<void> _markIssueResolved(String id) async {
                       children: [
                         Text(
                           task['title'],
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF1E293B),
+                            color: context.textPrimary,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           _formatDate(task['date']),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF64748B),
+                            color: context.textSecondary,
                           ),
                         ),
                       ],
@@ -618,15 +554,15 @@ Future<void> _markIssueResolved(String id) async {
                   Icon(
                     Icons.info_outline,
                     size: 14,
-                    color: const Color(0xFF64748B),
+                    color: context.textSecondary,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       task['subtitle'],
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF64748B),
+                        color: context.textSecondary,
                       ),
                     ),
                   ),
@@ -670,4 +606,3 @@ Future<void> _markIssueResolved(String id) async {
     );
   }
 }
-

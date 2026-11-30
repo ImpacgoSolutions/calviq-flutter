@@ -1,9 +1,15 @@
+﻿import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:dfms/services/cow_scc_service.dart';
-import 'package:dfms/widgets/cow_tag_autocomplete.dart';
+import 'package:calviq/services/cow_scc_service.dart';
+import 'package:calviq/services/paginated_list_controller.dart';
+import 'package:calviq/widgets/cow_tag_autocomplete.dart';
+import 'package:calviq/widgets/staff_dropdown.dart';
+import 'package:calviq/widgets/empty_state.dart';
+import 'package:calviq/utils/app_theme.dart';
+import 'package:calviq/widgets/animal_picker_scanner.dart';
 
 class CowSccScreen extends StatefulWidget {
   const CowSccScreen({super.key});
@@ -13,14 +19,18 @@ class CowSccScreen extends StatefulWidget {
 }
 
 class _CowSccScreenState extends State<CowSccScreen> {
-  List<Map<String, dynamic>> _records = [];
-  bool _loading = true;
+  // Server-side pagination: records are loaded 50 at a time as the user
+  // scrolls; the cow tag / month filters are applied by the server and the
+  // summary tiles come from the server's `summary` over the same filters.
+  final _list = PaginatedListController(endpoint: '/cow-scc', includeTotal: true);
+  Map<String, dynamic>? _summary;
+  int _total = 0;
   String? _selectedCowTag;
   String? _selectedMonth;
   final TextEditingController _cowTagController = TextEditingController();
 
   static const _purple = Color(0xFF7C3AED);
-  static const _purpleBg = Color(0xFFF5F3FF);
+  Color get _purpleBg => context.purpleBgColor;
 
   // ── Month options ────────────────────────────────────────────────────────────
   List<String> get _monthOptions {
@@ -35,49 +45,54 @@ class _CowSccScreenState extends State<CowSccScreen> {
   @override
   void initState() {
     super.initState();
+    _list.addListener(_onListChanged);
     _load();
   }
 
   @override
   void dispose() {
+    _list.removeListener(_onListChanged);
+    _list.dispose();
     _cowTagController.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    try {
-      final data = await CowSccService.getSccRecords(
-        cowTag: _selectedCowTag,
-        month: _selectedMonth,
-      );
-      if (!mounted) return;
-      setState(() => _records = data);
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  // ── Summary computations ─────────────────────────────────────────────────────
-  int get _averageScc {
-    if (_records.isEmpty) return 0;
-    int sum = 0;
-    for (final r in _records) {
-      sum += _parseScc(r['scc_value']);
-    }
-    return sum ~/ _records.length;
-  }
-
-  int get _highRiskCowCount {
-    final tags = <String>{};
-    for (final r in _records) {
-      if (_parseScc(r['scc_value']) >= 400000) {
-        final tag = r['cow_tag']?.toString() ?? '';
-        if (tag.isNotEmpty) tags.add(tag);
+  void _onListChanged() {
+    if (!mounted) return;
+    setState(() {
+      // Keep the last tile values while a reload is in flight.
+      if (!_list.isLoading) {
+        _summary = _list.summary;
+        _total = _list.total;
       }
-    }
-    return tags.length;
+    });
   }
+
+  /// Same filters CowSccService.getSccRecords sent (exact cow_tag + month).
+  Map<String, String?> _serverFilters() => {
+        'cow_tag': _selectedCowTag,
+        'month': _selectedMonth,
+      };
+
+  /// Reloads page 1 with the current filters (and the summary). Used on open,
+  /// filter changes, pull-to-refresh and after add / delete.
+  Future<void> _load() {
+    final f = _serverFilters();
+    final clean = <String, String>{
+      for (final e in f.entries)
+        if (e.value != null && e.value!.trim().isNotEmpty) e.key: e.value!.trim(),
+    };
+    return mapEquals(clean, _list.filters) && _list.hasStarted
+        ? _list.refresh()
+        : _list.setFilters(f);
+  }
+
+  List<Map<String, dynamic>> get _records => _list.items;
+
+  // ── Summary values (server-computed over the filtered rows) ──────────────────
+  int get _averageScc => (_summary?['avg_scc'] as num?)?.toInt() ?? 0;
+
+  int get _highRiskCowCount => (_summary?['high_risk_cows'] as num?)?.toInt() ?? 0;
 
   int _parseScc(dynamic raw) {
     if (raw == null) return 0;
@@ -102,7 +117,7 @@ class _CowSccScreenState extends State<CowSccScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
         backgroundColor: _purple,
         elevation: 0,
@@ -119,12 +134,7 @@ class _CowSccScreenState extends State<CowSccScreen> {
           ),
         ),
         centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white),
-            onPressed: _load,
-          ),
-        ],
+        actions: const [],
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: _showAddDialog,
@@ -147,12 +157,12 @@ class _CowSccScreenState extends State<CowSccScreen> {
     final avgColor = avg == 0 ? _purple : CowSccService.sccColor(avg);
 
     return Container(
-      color: Colors.white,
+      color: context.cardColor,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
           _summaryCard(
-            value: '${_records.length}',
+            value: '$_total',
             label: 'Total Records',
             color: _purple,
             bg: _purpleBg,
@@ -170,7 +180,7 @@ class _CowSccScreenState extends State<CowSccScreen> {
             value: '$_highRiskCowCount',
             label: 'High Risk Cows',
             color: const Color(0xFFEF4444),
-            bg: const Color(0xFFFEE2E2),
+            bg: context.errorBgColor,
           ),
         ],
       ),
@@ -223,11 +233,11 @@ class _CowSccScreenState extends State<CowSccScreen> {
   // ── Filter row ───────────────────────────────────────────────────────────────
   Widget _filterRow() {
     return Container(
-      color: Colors.white,
+      color: context.cardColor,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Column(
         children: [
-          const Divider(height: 1, color: Color(0xFFE5E7EB)),
+          Divider(height: 1, color: context.borderColor),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -252,9 +262,23 @@ class _CowSccScreenState extends State<CowSccScreen> {
                               _load();
                             },
                           )
-                        : null,
+                        : IconButton(
+                            icon: const Icon(Icons.qr_code_scanner, size: 20),
+                            onPressed: () async {
+                              final result = await Navigator.of(context).push<Map<String, dynamic>>(
+                                MaterialPageRoute(builder: (_) => const AnimalPickerScanner()));
+                              if (result != null) {
+                                final tag = result['tag_number']?.toString() ?? '';
+                                setState(() {
+                                  _cowTagController.text = tag;
+                                  _selectedCowTag = tag;
+                                });
+                                _load();
+                              }
+                            },
+                          ),
                     filled: true,
-                    fillColor: const Color(0xFFF1F5F9),
+                    fillColor: context.inputFillColor,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: BorderSide.none,
@@ -278,32 +302,32 @@ class _CowSccScreenState extends State<CowSccScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
+                    color: context.inputFillColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
                       value: _selectedMonth,
                       isExpanded: true,
-                      hint: const Text(
+                      hint: Text(
                         'All months',
                         style: TextStyle(
-                            fontSize: 13, color: Color(0xFF94A3B8)),
+                            fontSize: 13, color: context.textSecondary),
                       ),
-                      style: const TextStyle(
-                          fontSize: 13, color: Color(0xFF1E293B)),
+                      style: TextStyle(
+                          fontSize: 13, color: context.textPrimary),
                       items: [
-                        const DropdownMenuItem<String>(
+                        DropdownMenuItem<String>(
                           value: null,
                           child: Text('All months',
-                              style: TextStyle(fontSize: 13)),
+                              style: TextStyle(fontSize: 13, color: context.textPrimary)),
                         ),
                         ..._monthOptions.map((m) => DropdownMenuItem<String>(
                               value: m,
                               child: Text(
                                 DateFormat('MMM yyyy')
                                     .format(DateTime.parse('$m-01')),
-                                style: const TextStyle(fontSize: 13),
+                                style: TextStyle(fontSize: 13, color: context.textPrimary),
                               ),
                             )),
                       ],
@@ -348,21 +372,64 @@ class _CowSccScreenState extends State<CowSccScreen> {
 
   // ── Body ─────────────────────────────────────────────────────────────────────
   Widget _body() {
-    if (_loading) {
+    final records = _records;
+    if (!_list.hasStarted || (_list.isLoading && records.isEmpty)) {
       return const Center(child: CircularProgressIndicator(color: _purple));
     }
-    if (_records.isEmpty) return _emptyState();
+    if (records.isEmpty) return _list.hasError ? _errorState() : _emptyState();
 
     return RefreshIndicator(
       color: _purple,
       onRefresh: _load,
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-        itemCount: _records.length,
-        itemBuilder: (_, i) => _recordCard(_records[i]),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _list.onScroll,
+        child: ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+          physics: const AlwaysScrollableScrollPhysics(),
+          itemCount: records.length + (_list.hasNext || _list.hasError ? 1 : 0),
+          itemBuilder: (_, i) => i < records.length
+              ? _recordCard(records[i])
+              : _listFooter(),
+        ),
       ),
     );
   }
+
+  // ── Pagination footer / error ────────────────────────────────────────────────
+  /// Spinner while the next page loads; a retry link if it failed.
+  Widget _listFooter() {
+    if (_list.hasError) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: _list.retry,
+            icon: const Icon(Icons.refresh, size: 18, color: _purple),
+            label: const Text('Failed to load. Retry', style: TextStyle(color: _purple)),
+          ),
+        ),
+      );
+    }
+    // Trigger the next page if the list is shorter than the screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _list.loadMore());
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox(width: 22, height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: _purple)),
+      ),
+    );
+  }
+
+  Widget _errorState() => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off, size: 40, color: Color(0xFF94A3B8)),
+          const SizedBox(height: 8),
+          Text('Failed to load SCC records', style: TextStyle(fontSize: 14, color: context.textSecondary)),
+          const SizedBox(height: 8),
+          TextButton(onPressed: _list.retry, child: const Text('Retry')),
+        ]),
+      );
 
   // ── Record card ──────────────────────────────────────────────────────────────
   Widget _recordCard(Map<String, dynamic> record) {
@@ -371,7 +438,8 @@ class _CowSccScreenState extends State<CowSccScreen> {
     final scc = _parseScc(record['scc_value']);
     final category = CowSccService.sccCategory(scc);
     final color = CowSccService.sccColor(scc);
-    final dateStr = _fmtDate(record['date'] ?? record['recorded_at']);
+    final dateStr = _fmtDate(record['test_date'] ?? record['recorded_at']);
+    final recordedBy = record['recorded_by']?.toString();
     final notes = record['notes']?.toString();
 
     return Card(
@@ -414,10 +482,10 @@ class _CowSccScreenState extends State<CowSccScreen> {
                       Expanded(
                         child: Text(
                           tag,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF1E293B),
+                            color: context.textPrimary,
                           ),
                         ),
                       ),
@@ -462,16 +530,23 @@ class _CowSccScreenState extends State<CowSccScreen> {
                     const SizedBox(height: 2),
                     Text(
                       dateStr,
-                      style: const TextStyle(
-                          fontSize: 12, color: Color(0xFF64748B)),
+                      style: TextStyle(
+                          fontSize: 12, color: context.textSecondary),
+                    ),
+                  ],
+                  if (recordedBy != null && recordedBy.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'By: $recordedBy',
+                      style: TextStyle(fontSize: 11, color: context.textSecondary),
                     ),
                   ],
                   if (notes != null && notes.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
                       notes,
-                      style: const TextStyle(
-                          fontSize: 12, color: Color(0xFF94A3B8)),
+                      style: TextStyle(
+                          fontSize: 12, color: context.textSecondary),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -487,60 +562,62 @@ class _CowSccScreenState extends State<CowSccScreen> {
 
   // ── Empty state ──────────────────────────────────────────────────────────────
   Widget _emptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(40),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: _purpleBg,
-                borderRadius: BorderRadius.circular(40),
-              ),
-              child: const Icon(Icons.water_drop_outlined,
-                  size: 40, color: _purple),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'No SCC records found',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Tap + to add the first SCC reading.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: Color(0xFF64748B),
-                height: 1.5,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return const EmptyStateWidget(
+      icon: Icons.biotech_outlined,
+      title: 'No SCC Records',
+      subtitle: 'Individual cow somatic cell count records will be listed here.',
     );
   }
 
   // ── Add dialog ───────────────────────────────────────────────────────────────
   void _showAddDialog() {
     String cowTag = '';
+    String recordedBy = '';
     final sccCtrl = TextEditingController();
     final notesCtrl = TextEditingController();
     final dateCtrl = TextEditingController(
         text: DateFormat('dd MMM yyyy').format(DateTime.now()));
     DateTime selectedDate = DateTime.now();
+    bool estimateBusy = false;
+    String? estimateNote;
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSt) => AlertDialog(
+        builder: (ctx, setSt) {
+          Future<void> runEstimate() async {
+            if (cowTag.isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Select a cow tag first')),
+              );
+              return;
+            }
+            setSt(() { estimateBusy = true; estimateNote = null; });
+            try {
+              final data = await CowSccService.estimateScc(cowTag);
+              if (data['estimated_scc'] != null) {
+                final scc = (data['estimated_scc'] as num).toInt();
+                final confidence = data['confidence']?.toString() ?? 'medium';
+                final reason = data['reason']?.toString() ?? '';
+                final mastitis = data['active_mastitis'];
+                final drop = data['yield_drop_pct'];
+                setSt(() {
+                  sccCtrl.text = scc.toString();
+                  estimateBusy = false;
+                  final icon = confidence == 'high' ? '🟢' : confidence == 'medium' ? '🟡' : '🔴';
+                  estimateNote = '$icon Estimated ${_fmtScc(scc)} — $reason'
+                      '${mastitis != null ? ' ⚠️ Mastitis detected' : ''}'
+                      '${drop != null && drop > 0 ? ' · ${drop}% milk drop' : ''}';
+                });
+              } else {
+                setSt(() { estimateBusy = false; estimateNote = '⚠️ Not enough data to estimate'; });
+              }
+            } catch (_) {
+              setSt(() { estimateBusy = false; estimateNote = '⚠️ Estimate failed — check connection'; });
+            }
+          }
+
+          return AlertDialog(
           title: const Text(
             'Add SCC Record',
             style: TextStyle(
@@ -553,8 +630,62 @@ class _CowSccScreenState extends State<CowSccScreen> {
               children: [
                 // Cow tag
                 CowTagAutocomplete(
-                  onSelected: (tag) => setSt(() => cowTag = tag),
+                  onSelected: (tag) => setSt(() { cowTag = tag; estimateNote = null; }),
+                  onQrScan: () async {
+                    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+                      MaterialPageRoute(builder: (_) => const AnimalPickerScanner()));
+                    if (result != null) {
+                      final tag = result['tag_number']?.toString() ?? '';
+                      setSt(() { cowTag = tag; });
+                      return tag;
+                    }
+                    return null;
+                  },
                 ),
+                const SizedBox(height: 10),
+                // Auto Estimate button
+                GestureDetector(
+                  onTap: estimateBusy ? null : runEstimate,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: estimateBusy
+                            ? [const Color(0xFF94A3B8), const Color(0xFF64748B)]
+                            : [const Color(0xFF7C3AED), const Color(0xFF9F67FA)],
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: estimateBusy
+                        ? const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            SizedBox(width: 16, height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                            SizedBox(width: 10),
+                            Text('Estimating…', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                          ])
+                        : const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            Icon(Icons.biotech_outlined, color: Colors.white, size: 18),
+                            SizedBox(width: 8),
+                            Text('Auto Estimate SCC', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
+                            Spacer(),
+                            Text('AI', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600)),
+                          ]),
+                  ),
+                ),
+                if (estimateNote != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F3FF),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFC4B5FD)),
+                    ),
+                    child: Text(estimateNote!, style: const TextStyle(fontSize: 11, color: Color(0xFF4C1D95))),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 // Date picker
                 InkWell(
@@ -606,6 +737,12 @@ class _CowSccScreenState extends State<CowSccScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                StaffDropdown(
+                  label: 'Recorded By',
+                  onChanged: (name) => recordedBy = name,
+                  includeNoneOption: true,
+                ),
+                const SizedBox(height: 12),
                 // Notes
                 _dialogField(notesCtrl, 'Notes (optional)', maxLines: 3),
               ],
@@ -649,8 +786,9 @@ class _CowSccScreenState extends State<CowSccScreen> {
                 Navigator.pop(ctx);
                 final result = await CowSccService.addSccRecord({
                   'cow_tag': cowTag,
-                  'date': DateFormat('yyyy-MM-dd').format(selectedDate),
+                  'test_date': DateFormat('yyyy-MM-dd').format(selectedDate),
                   'scc_value': sccValue,
+                  if (recordedBy.trim().isNotEmpty) 'recorded_by': recordedBy.trim(),
                   if (notesCtrl.text.trim().isNotEmpty)
                     'notes': notesCtrl.text.trim(),
                 });
@@ -688,7 +826,8 @@ class _CowSccScreenState extends State<CowSccScreen> {
               child: const Text('Save'),
             ),
           ],
-        ),
+        );
+        },
       ),
     );
   }

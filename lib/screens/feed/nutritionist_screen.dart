@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../services/feed_nutrition_service.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class NutritionistScreen extends StatefulWidget {
   const NutritionistScreen({super.key});
@@ -49,30 +50,33 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
     final hasData = rations.isNotEmpty || pasture.isNotEmpty || supplements.isNotEmpty;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text('Nutritionist Collaboration',
-            style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+            style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: context.textPrimary)),
         centerTitle: true,
         actions: [
-          IconButton(icon: const Icon(Icons.refresh, color: Color(0xFF166534)), onPressed: _load),
           if (!_loading && hasData)
             IconButton(
-              icon: const Icon(Icons.share, color: Color(0xFF166534)),
+              icon: const Icon(Icons.share, color: Color(0xFF166634)),
               tooltip: 'Copy report to clipboard',
               onPressed: () => _copyReport(farm, rations, pasture, supplements),
             ),
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF166534)))
-          : SingleChildScrollView(
+          ? const Center(child: CircularProgressIndicator(color: Color(0xFF166634)))
+          : RefreshIndicator(
+              onRefresh: _load,
+              color: const Color(0xFF166634),
+              child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.all(hp),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // What this screen does
@@ -96,7 +100,7 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
                         'Go to TMR Ration Builder to create a recipe — it will appear here automatically.',
                         Icons.science,
                         const Color(0xFF166534),
-                        const Color(0xFFDCFCE7),
+                        context.successBorderColor,
                         () => context.push('/feed/ration'),
                         'Open TMR Builder',
                       )
@@ -112,7 +116,7 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
                         'Go to Pasture Management and log your paddock covers to include them in the report.',
                         Icons.grass,
                         const Color(0xFF15803D),
-                        const Color(0xFFF0FDF4),
+                        context.successBgColor,
                         () => context.push('/feed/pasture'),
                         'Open Pasture Screen',
                       )
@@ -128,7 +132,7 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
                         'Go to Forages & Supplement Log and record any minerals, vitamins or special feeds given.',
                         Icons.list_alt,
                         const Color(0xFF7C3AED),
-                        const Color(0xFFEDE9FE),
+                        context.purpleBgColor,
                         () => context.push('/feed/forages'),
                         'Open Supplement Log',
                       )
@@ -156,7 +160,7 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF0FDF4),
+                      color: context.successBgColor,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Row(children: [
@@ -176,6 +180,7 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
                 const SizedBox(height: 20),
               ]),
             ),
+          ),
     );
   }
 
@@ -185,9 +190,9 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFEFF6FF),
+        color: context.infoBgColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFBFDBFE)),
+        border: Border.all(color: context.infoBorderColor),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -213,13 +218,13 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('How to share this report',
-            style: TextStyle(fontSize: _rfs(13), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+            style: TextStyle(fontSize: _rfs(13), fontWeight: FontWeight.w700, color: context.textPrimary)),
         const SizedBox(height: 10),
         _step('1', 'Fill in data', 'Add rations, pasture readings, and supplement logs using the other Feed screens.', const Color(0xFF166534)),
         const SizedBox(height: 8),
@@ -240,8 +245,8 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
       ),
       const SizedBox(width: 10),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
-        Text(desc, style: TextStyle(fontSize: _rfs(11), color: const Color(0xFF64748B), height: 1.4)),
+        Text(title, style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w700, color: context.textPrimary)),
+        Text(desc, style: TextStyle(fontSize: _rfs(11), color: context.textSecondary, height: 1.4)),
       ])),
     ]);
   }
@@ -312,7 +317,7 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
       const SizedBox(width: 8),
       Text(title,
           style: TextStyle(
-              fontSize: _rfs(13), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+              fontSize: _rfs(13), fontWeight: FontWeight.w700, color: context.textPrimary)),
     ]);
   }
 
@@ -322,9 +327,9 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
       padding: const EdgeInsets.all(16),
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0))),
+          border: Border.all(color: context.borderColor)),
       child: Row(children: [
         Container(
           width: 40, height: 40,
@@ -335,10 +340,10 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title,
               style: TextStyle(
-                  fontSize: _rfs(12), fontWeight: FontWeight.w600, color: const Color(0xFF1E293B))),
+                  fontSize: _rfs(12), fontWeight: FontWeight.w600, color: context.textPrimary)),
           const SizedBox(height: 2),
           Text(desc,
-              style: TextStyle(fontSize: _rfs(11), color: const Color(0xFF64748B), height: 1.4)),
+              style: TextStyle(fontSize: _rfs(11), color: context.textSecondary, height: 1.4)),
         ])),
         const SizedBox(width: 8),
         TextButton(
@@ -354,21 +359,21 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0))),
+          border: Border.all(color: context.borderColor)),
       child: Column(children: [
         const Icon(Icons.info_outline, size: 36, color: Color(0xFF94A3B8)),
         const SizedBox(height: 12),
         Text('Report is empty — add data first',
             style: TextStyle(
-                fontSize: _rfs(14), fontWeight: FontWeight.w600, color: const Color(0xFF1E293B))),
+                fontSize: _rfs(14), fontWeight: FontWeight.w600, color: context.textPrimary)),
         const SizedBox(height: 8),
         Text(
           'Your report needs at least one ration recipe, pasture reading, or supplement entry '
           'before it can be shared. Use the links above to add data.',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: _rfs(12), color: const Color(0xFF64748B), height: 1.5),
+          style: TextStyle(fontSize: _rfs(12), color: context.textSecondary, height: 1.5),
         ),
       ]),
     );
@@ -381,13 +386,13 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       elevation: 0,
       shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Color(0xFFE2E8F0))),
+          borderRadius: BorderRadius.circular(12), side: BorderSide(color: context.borderColor)),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(children: [
           Container(
             width: 38, height: 38,
-            decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(color: context.successBorderColor, borderRadius: BorderRadius.circular(10)),
             child: const Icon(Icons.science, color: Color(0xFF166534), size: 20),
           ),
           const SizedBox(width: 10),
@@ -395,7 +400,7 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(r['name'] ?? '',
                   style: TextStyle(
-                      fontWeight: FontWeight.w600, fontSize: _rfs(13), color: const Color(0xFF1E293B))),
+                      fontWeight: FontWeight.w600, fontSize: _rfs(13), color: context.textPrimary)),
               const SizedBox(height: 4),
               Wrap(spacing: 6, runSpacing: 4, children: [
                 _infoTag('Group: ${r['target_group'] ?? 'All'}', const Color(0xFF166534)),
@@ -419,7 +424,7 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
       margin: const EdgeInsets.only(bottom: 6),
       elevation: 0,
       shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10), side: const BorderSide(color: Color(0xFFE2E8F0))),
+          borderRadius: BorderRadius.circular(10), side: BorderSide(color: context.borderColor)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(children: [
@@ -428,11 +433,11 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
           Expanded(
             child: Text(p['paddock_name'] ?? '',
                 style: TextStyle(
-                    fontWeight: FontWeight.w600, fontSize: _rfs(13), color: const Color(0xFF1E293B))),
+                    fontWeight: FontWeight.w600, fontSize: _rfs(13), color: context.textPrimary)),
           ),
           _infoTag('Pre: ${pre.toStringAsFixed(0)}', preColor),
           const SizedBox(width: 4),
-          _infoTag('Post: ${_n(p['post_grazing_kg_dm']).toStringAsFixed(0)}', const Color(0xFF64748B)),
+          _infoTag('Post: ${_n(p['post_grazing_kg_dm']).toStringAsFixed(0)}', context.textSecondary),
         ]),
       ),
     );
@@ -443,7 +448,7 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
       margin: const EdgeInsets.only(bottom: 6),
       elevation: 0,
       shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10), side: const BorderSide(color: Color(0xFFE2E8F0))),
+          borderRadius: BorderRadius.circular(10), side: BorderSide(color: context.borderColor)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(children: [
@@ -457,7 +462,7 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
                 '${s['supplement_type'] ?? ''} • '
                 '${_n(s['quantity']).toStringAsFixed(1)} ${s['unit'] ?? 'kg'}'
                 '${s['block_name'] != null ? ' • ${s['block_name']}' : ''}',
-                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 11, color: context.textSecondary),
               ),
             ]),
           ),
@@ -521,7 +526,7 @@ class _NutritionistScreenState extends State<NutritionistScreen> {
     Clipboard.setData(ClipboardData(text: buf.toString()));
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
       content: Text('Report copied! Open WhatsApp and paste it to your nutritionist.'),
-      backgroundColor: Color(0xFF166534),
+      backgroundColor: Color(0xFF166634),
       duration: Duration(seconds: 4),
     ));
   }

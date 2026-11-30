@@ -1,7 +1,7 @@
-// lib/screens/health/task_detail_screen.dart
+﻿// lib/screens/health/task_detail_screen.dart
 import 'package:flutter/material.dart';
-import '../../utils/constants.dart';
 import '../../models/health_models.dart'; // Add this import
+import 'package:calviq/utils/app_theme.dart';
 
 // REMOVE the Task class from here
 
@@ -13,9 +13,9 @@ class TaskDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
@@ -23,10 +23,10 @@ class TaskDetailScreen extends StatelessWidget {
         ),
         title: Text(
           task.title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
       ),
@@ -38,9 +38,9 @@ class TaskDetailScreen extends StatelessWidget {
             // Task Header
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.cardColor,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFF3F4F6)),
+                border: Border.all(color: context.neutralBgColor),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.05),
@@ -70,18 +70,18 @@ class TaskDetailScreen extends StatelessWidget {
                           children: [
                             Text(
                               task.title,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF111827),
+                                color: context.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               task.time,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
-                                color: Color(0xFF6B7280),
+                                color: context.textSecondary,
                               ),
                             ),
                           ],
@@ -108,14 +108,14 @@ class TaskDetailScreen extends StatelessWidget {
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      const Icon(Icons.location_on, size: 16, color: Color(0xFF6B7280)),
+                      Icon(Icons.location_on, size: 16, color: context.textSecondary),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           task.location,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
-                            color: Color(0xFF374151),
+                            color: context.textPrimary,
                           ),
                         ),
                       ),
@@ -129,29 +129,29 @@ class TaskDetailScreen extends StatelessWidget {
             // Task Details
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.cardColor,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFF3F4F6)),
+                border: Border.all(color: context.neutralBgColor),
               ),
               padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Task Details',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF111827),
+                      color: context.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 12),
                   Text(
                     task.description,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
-                      color: Color(0xFF6B7280),
-                      
+                      color: context.textSecondary,
+
                     ),
                   ),
                 ],

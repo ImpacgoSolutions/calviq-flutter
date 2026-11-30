@@ -1,4 +1,4 @@
-// lib/screens/herd/lifecycle_action_sheet.dart
+﻿// lib/screens/herd/lifecycle_action_sheet.dart
 //
 // DAIRYPRO V2 — Lifecycle Event Actions (Slide 4)
 // Call: showLifecycleActions(context, cowId:, cowTag:, currentStatus:)
@@ -8,13 +8,13 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/cow_operation_service.dart';
-import '../../utils/constants.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 Future<bool?> showLifecycleActions(BuildContext context, {
   required String cowId, required String cowTag, required String currentStatus,
 }) {
   return showModalBottomSheet<bool>(
-    context: context, isScrollControlled: true, backgroundColor: Colors.white,
+    context: context, isScrollControlled: true, backgroundColor: context.surfaceColor,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (_) => _LifecycleSheet(cowId: cowId, cowTag: cowTag, currentStatus: currentStatus),
   );
@@ -135,9 +135,9 @@ class _LifecycleSheetState extends State<_LifecycleSheet> {
       builder: (context, sc) => Column(children: [
         _handle(),
         Text(_action == null ? 'Lifecycle Actions' : _action!.replaceAll('_', ' ').toUpperCase(),
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.textPrimary)),
         const SizedBox(height: 4),
-        Text(widget.cowTag, style: const TextStyle(fontSize: 14, color: Color(0xFF64748B))),
+        Text(widget.cowTag, style: TextStyle(fontSize: 14, color: context.textSecondary)),
         const SizedBox(height: 16),
         Expanded(child: SingleChildScrollView(controller: sc,
           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -147,7 +147,7 @@ class _LifecycleSheetState extends State<_LifecycleSheet> {
   }
 
   Widget _handle() => Center(child: Container(width: 40, height: 4, margin: const EdgeInsets.only(top: 8, bottom: 12),
-    decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))));
+    decoration: BoxDecoration(color: context.borderColor, borderRadius: BorderRadius.circular(2))));
 
   Widget _buildPicker() {
     final s = widget.currentStatus.toLowerCase();
@@ -164,8 +164,8 @@ class _LifecycleSheetState extends State<_LifecycleSheet> {
   Widget _tile(String key, String label, IconData ic, Color c, String desc) => GestureDetector(
     onTap: () => setState(() => _action = key),
     child: Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0))),
+      decoration: BoxDecoration(color: context.bgColor, borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.borderColor)),
       child: Row(children: [
         Container(width: 40, height: 40,
           decoration: BoxDecoration(color: c.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
@@ -173,9 +173,9 @@ class _LifecycleSheetState extends State<_LifecycleSheet> {
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c)),
-          Text(desc, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+          Text(desc, style: TextStyle(fontSize: 12, color: context.textSecondary)),
         ])),
-        const Icon(Icons.arrow_forward_ios, size: 14, color: Color(0xFF64748B)),
+        Icon(Icons.arrow_forward_ios, size: 14, color: context.textSecondary),
       ])),
   );
 
@@ -205,17 +205,17 @@ class _LifecycleSheetState extends State<_LifecycleSheet> {
   List<Widget> _calvingForm() => [
     _dateField('Calving Date', _calvingDateCtrl),
     const SizedBox(height: 12),
-    const Text('Calving Ease (1=hard, 5=easy)', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+    Text('Calving Ease (1=hard, 5=easy)', style: TextStyle(fontSize: 13, color: context.textSecondary)),
     const SizedBox(height: 4),
     Row(children: List.generate(5, (i) => Expanded(child: GestureDetector(
       onTap: () => setState(() => _calvingEase = i + 1),
       child: Container(margin: EdgeInsets.only(right: i < 4 ? 6 : 0), padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: _calvingEase == i + 1 ? const Color(0xFF166534) : const Color(0xFFF8FAFC),
+          color: _calvingEase == i + 1 ? const Color(0xFF166534) : context.bgColor,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: _calvingEase == i + 1 ? const Color(0xFF166534) : const Color(0xFFE2E8F0))),
+          border: Border.all(color: _calvingEase == i + 1 ? const Color(0xFF166534) : context.borderColor)),
         child: Center(child: Text('${i + 1}', style: TextStyle(fontWeight: FontWeight.w600,
-          color: _calvingEase == i + 1 ? Colors.white : AppColors.textPrimary)))),
+          color: _calvingEase == i + 1 ? Colors.white : context.textPrimary)))),
     )))),
     const SizedBox(height: 16),
     SwitchListTile(value: _registerCalf, onChanged: (v) => setState(() => _registerCalf = v),

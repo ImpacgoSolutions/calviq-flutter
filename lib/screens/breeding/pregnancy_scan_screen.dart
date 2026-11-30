@@ -1,9 +1,18 @@
+﻿import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:dfms/widgets/cow_tag_autocomplete.dart';
-import 'package:dfms/widgets/staff_dropdown.dart';
-import 'package:dfms/services/lookup_service.dart';
+import 'package:calviq/widgets/cow_tag_autocomplete.dart';
+import 'package:calviq/widgets/staff_dropdown.dart';
+import 'package:calviq/services/lookup_service.dart';
 import '../../services/pregnancy_scan_service.dart';
+import '../../services/paginated_list_controller.dart';
+import '../../services/auth/api_client.dart';
+import '../../widgets/animal_picker_scanner.dart';
+import '../../services/ocr_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
+import 'package:dio/dio.dart';
 
 class PregnancyScanScreen extends StatefulWidget {
   const PregnancyScanScreen({super.key});
@@ -13,78 +22,121 @@ class PregnancyScanScreen extends StatefulWidget {
 }
 
 class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
-  List<Map<String, dynamic>> _scans = [];
-  bool _loading = true;
+  // Server-side pagination: scans are loaded 50 at a time as the user
+  // scrolls; the result filter and the search are applied by the server.
+  final _list = PaginatedListController(endpoint: '/pregnancy-scans');
+  Timer? _searchDebounce;
   String _filter = 'all';
   final _searchCtrl = TextEditingController();
 
   static const _purple = Color(0xFF7C3AED);
-  static const _bg = Color(0xFFF8FAFC);
 
-  int get _pregnantCount => _scans.where((s) => s['result'] == 'pregnant').length;
-  int get _openCount => _scans.where((s) => s['result'] == 'open').length;
-  int get _repeatCount => _scans.where((s) => s['result'] == 'repeat').length;
+  // Stats strip: exact totals from the server (COUNT with the same filters),
+  // not from the loaded page — see _loadCounts.
+  Map<String, int> _counts = const {'pregnant': 0, 'open': 0, 'repeat': 0};
+  int _countsGen = 0;
+
+  int get _pregnantCount => _counts['pregnant'] ?? 0;
+  int get _openCount => _counts['open'] ?? 0;
+  int get _repeatCount => _counts['repeat'] ?? 0;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _list.addListener(_onListChanged);
+    _applyFilters(); // first page + counts
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _list.removeListener(_onListChanged);
+    _list.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final scans = await PregnancyScanService.getScans(
-      cowTag: _searchCtrl.text.trim(),
-      result: _filter,
-    );
-    if (!mounted) return;
-    setState(() {
-      _scans = scans;
-      _loading = false;
-    });
+  void _onListChanged() {
+    if (mounted) setState(() {});
   }
 
-  List<Map<String, dynamic>> get _filtered {
-    final query = _searchCtrl.text.trim().toLowerCase();
-    return _scans.where((s) {
-      final tag = (s['cow_tag'] ?? '').toString().toLowerCase();
-      return query.isEmpty || tag.contains(query);
-    }).toList();
+  /// Reloads page 1 (keeping the current search/filter) and the stats counts.
+  /// Used on pull-to-refresh and after add / delete.
+  Future<void> _load() => Future.wait([_list.refresh(), _loadCounts()]);
+
+  // `result` = legacy exact filter (as PregnancyScanService.getScans sent);
+  // `search` = server contains-search on cow_tag / scanned_by (the legacy
+  // `cow_tag` param is an exact match, so it can't reproduce the old
+  // "tag contains" search).
+  Map<String, String?> _serverFilters() => {
+        'result': _filter == 'all' ? null : _filter,
+        'search': _searchCtrl.text.trim(),
+      };
+
+  void _applyFilters() {
+    _list.setFilters(_serverFilters());
+    _loadCounts();
   }
+
+  void _onSearchChanged(String _) {
+    setState(() {});
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 400), _applyFilters);
+  }
+
+  /// Per-result totals via `?limit=1&result=X` -> pagination.total_records.
+  /// Same semantics as before (counts over the scans matching the current
+  /// filter + search): a result other than the selected filter counts 0.
+  Future<void> _loadCounts() async {
+    final gen = ++_countsGen;
+    final search = _searchCtrl.text.trim();
+    Future<int> count(String result) async {
+      if (_filter != 'all' && _filter != result) return 0;
+      try {
+        final q = StringBuffer('/pregnancy-scans?limit=1&include_total=true&result=$result');
+        if (search.isNotEmpty) q.write('&search=${Uri.encodeQueryComponent(search)}');
+        final r = await ApiClient.getRaw(q.toString());
+        if (r is Map && r['pagination'] is Map) {
+          return ((r['pagination'] as Map)['total_records'] as num?)?.toInt() ?? 0;
+        }
+      } catch (_) {}
+      return 0;
+    }
+    final res = await Future.wait([count('pregnant'), count('open'), count('repeat')]);
+    if (!mounted || gen != _countsGen) return;
+    setState(() => _counts = {'pregnant': res[0], 'open': res[1], 'repeat': res[2]});
+  }
+
+  // Search + filter now happen on the server (applied before paging).
+  List<Map<String, dynamic>> get _filtered => _list.items;
 
   _ResultStyle _styleFor(String? result) {
     switch (result) {
       case 'pregnant':
         return _ResultStyle(
           iconColor: const Color(0xFF16A34A),
-          bgColor: const Color(0xFFDCFCE7),
+          bgColor: context.successBorderColor,
           icon: Icons.pregnant_woman,
           chipColor: const Color(0xFF16A34A),
         );
       case 'open':
         return _ResultStyle(
           iconColor: const Color(0xFFDC2626),
-          bgColor: const Color(0xFFFEE2E2),
+          bgColor: context.errorBgColor,
           icon: Icons.cancel_outlined,
           chipColor: const Color(0xFFDC2626),
         );
       case 'repeat':
         return _ResultStyle(
           iconColor: const Color(0xFFD97706),
-          bgColor: const Color(0xFFFEF3C7),
+          bgColor: context.warningBgColor,
           icon: Icons.repeat,
           chipColor: const Color(0xFFD97706),
         );
       default:
         return _ResultStyle(
           iconColor: const Color(0xFF64748B),
-          bgColor: const Color(0xFFF1F5F9),
+          bgColor: context.neutralBgColor,
           icon: Icons.help_outline,
           chipColor: const Color(0xFF64748B),
         );
@@ -96,6 +148,7 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
     String scannerName = '';
     String? lastAiDate;
     bool loadingLastAi = false;
+    bool ocrBusy = false;
     final gestationCtrl = TextEditingController();
     final notesCtrl = TextEditingController();
     DateTime scanDate = DateTime.now();
@@ -107,12 +160,56 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
+          Future<void> runOcr() async {
+            setDialogState(() => ocrBusy = true);
+            try {
+              final file = await OcrService.pickFile();
+              if (file == null) { setDialogState(() => ocrBusy = false); return; }
+              final ocrResult = await OcrService.extract(file, type: 'pregnancy_scan');
+              final f = ocrResult.fields;
+              setDialogState(() {
+                ocrBusy = false;
+                if (f['result'] != null) {
+                  const valid = ['pregnant', 'open', 'repeat', 'uncertain'];
+                  if (valid.contains(f['result'])) result = f['result']!;
+                }
+                if (f['method'] != null) {
+                  const valid = ['rectal', 'ultrasound', 'blood_test'];
+                  if (valid.contains(f['method'])) method = f['method']!;
+                }
+                if (f['gestation_weeks'] != null) gestationCtrl.text = f['gestation_weeks']!;
+                if (f['scan_date'] != null) {
+                  try {
+                    final p = f['scan_date']!.split('/');
+                    if (p.length == 3) {
+                      final yr = p[2].length == 2 ? '20${p[2]}' : p[2];
+                      scanDate = DateTime(int.parse(yr), int.parse(p[1]), int.parse(p[0]));
+                    }
+                  } catch (_) {}
+                }
+              });
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Scanned ${ocrResult.foundCount} field(s) from scan report'),
+                      backgroundColor: const Color(0xFF16A34A)));
+              }
+            } on OcrException catch (e) {
+              setDialogState(() => ocrBusy = false);
+              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(e.message), backgroundColor: const Color(0xFFDC2626)));
+            } on DioException catch (e) {
+              setDialogState(() => ocrBusy = false);
+              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Network error: ${e.message ?? 'Unknown'}'), backgroundColor: const Color(0xFFDC2626)));
+            }
+          }
+
           return AlertDialog(
-            backgroundColor: Colors.white,
+            backgroundColor: context.cardColor,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: const Text(
-              'Record Scan',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+            title: Text(
+              'breeding_pregnancy_scan'.tr(),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
             ),
             content: SingleChildScrollView(
               child: Form(
@@ -121,7 +218,45 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // OCR scan button
+                    GestureDetector(
+                      onTap: ocrBusy ? null : runOcr,
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(colors: [Color(0xFF7C3AED), Color(0xFF9F67FA)]),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: ocrBusy
+                            ? const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                                SizedBox(width: 8),
+                                Text('Scanning...', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
+                              ])
+                            : const Row(children: [
+                                Icon(Icons.document_scanner_outlined, color: Colors.white, size: 18),
+                                SizedBox(width: 8),
+                                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text('Scan Ultrasound / Scan Report', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                                  Text('Auto-fills: result, method, gestation, date', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                                ])),
+                                Icon(Icons.chevron_right, color: Colors.white70, size: 16),
+                              ]),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
                     CowTagAutocomplete(
+                      onQrScan: () async {
+                        final result = await Navigator.of(context).push<Map<String, dynamic>>(
+                          MaterialPageRoute(builder: (_) => const AnimalPickerScanner()));
+                        if (result != null) {
+                          final tag = result['tag_number']?.toString() ?? '';
+                          setDialogState(() { cowTag = tag; });
+                          return tag;
+                        }
+                        return null;
+                      },
                       onSelected: (tag) {
                         cowTag = tag;
                         setDialogState(() {
@@ -182,9 +317,9 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
                     DropdownButtonFormField<String>(
                       value: result,
                       decoration: _inputDecoration('Result *'),
-                      items: const [
-                        DropdownMenuItem(value: 'pregnant', child: Text('Pregnant')),
-                        DropdownMenuItem(value: 'open', child: Text('Open (Not Pregnant)')),
+                      items: [
+                        DropdownMenuItem(value: 'pregnant', child: Text('herd_pregnant'.tr())),
+                        DropdownMenuItem(value: 'open', child: Text('herd_open'.tr())),
                         DropdownMenuItem(value: 'repeat', child: Text('Repeat Breeding')),
                         DropdownMenuItem(value: 'uncertain', child: Text('Uncertain')),
                       ],
@@ -236,7 +371,7 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFEDE9FE),
+                            color: context.purpleBgColor,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Row(
@@ -261,13 +396,17 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
                     const SizedBox(height: 14),
                     StaffDropdown(
                       label: 'Scanned By',
-                      onChanged: (name) => scannerName = name ?? '',
+                      onChanged: (name) => scannerName = name,
                       includeNoneOption: true,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: notesCtrl,
-                      decoration: _inputDecoration('Notes'),
+                      decoration: InputDecoration(
+                        labelText: 'health_notes'.tr(),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      ),
                       maxLines: 3,
                     ),
                   ],
@@ -277,7 +416,7 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
+                child: Text('common_cancel'.tr(), style: TextStyle(color: context.textSecondary)),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
@@ -291,10 +430,10 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
                     'cow_tag': cowTag,
                     'scan_date': DateFormat('yyyy-MM-dd').format(scanDate),
                     'result': result,
-                    'method': method,
+                    'scan_method': method,
                     if (gestationCtrl.text.trim().isNotEmpty)
                       'gestation_weeks': int.tryParse(gestationCtrl.text.trim()),
-                    if (scannerName.isNotEmpty) 'scanner_name': scannerName,
+                    if (scannerName.isNotEmpty) 'scanned_by': scannerName,
                     if (notesCtrl.text.trim().isNotEmpty)
                       'notes': notesCtrl.text.trim(),
                   };
@@ -303,7 +442,7 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
                   if (!mounted) return;
                   _load();
                 },
-                child: const Text('Save'),
+                child: Text('common_save'.tr()),
               ),
             ],
           );
@@ -316,16 +455,16 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: context.cardColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Delete Scan', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: Text('common_delete'.tr(), style: const TextStyle(fontWeight: FontWeight.bold)),
         content: Text(
           'Delete scan record for cow ${scan['cow_tag'] ?? ''}? This cannot be undone.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
+            child: Text('common_cancel'.tr(), style: TextStyle(color: context.textSecondary)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -334,7 +473,7 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text('common_delete'.tr()),
           ),
         ],
       ),
@@ -364,9 +503,9 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
 
   Widget _buildFilterChips() {
     final filters = [
-      ('all', 'All'),
-      ('pregnant', 'Pregnant'),
-      ('open', 'Open'),
+      ('all', 'cow_list_filter_all'.tr()),
+      ('pregnant', 'herd_pregnant'.tr()),
+      ('open', 'herd_open'.tr()),
       ('repeat', 'Repeat'),
       ('uncertain', 'Uncertain'),
     ];
@@ -390,13 +529,13 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
               selected: selected,
               onSelected: (_) {
                 setState(() => _filter = f.$1);
-                _load();
+                _applyFilters(); // resets to page 1 on the server
               },
               selectedColor: _purple,
-              backgroundColor: Colors.white,
+              backgroundColor: context.cardColor,
               checkmarkColor: Colors.white,
               side: BorderSide(
-                color: selected ? _purple : const Color(0xFFE2E8F0),
+                color: selected ? _purple : context.borderColor,
               ),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
               showCheckmark: false,
@@ -412,16 +551,16 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _statChip('Pregnant: $_pregnantCount', const Color(0xFF16A34A), const Color(0xFFDCFCE7)),
-          _statChip('Open: $_openCount', const Color(0xFFDC2626), const Color(0xFFFEE2E2)),
-          _statChip('Repeat: $_repeatCount', const Color(0xFFD97706), const Color(0xFFFEF3C7)),
+          _statChip('${'herd_pregnant'.tr()}: $_pregnantCount', const Color(0xFF16A34A), context.successBorderColor),
+          _statChip('${'herd_open'.tr()}: $_openCount', const Color(0xFFDC2626), context.errorBgColor),
+          _statChip('Repeat: $_repeatCount', const Color(0xFFD97706), context.warningBgColor),
         ],
       ),
     );
@@ -459,16 +598,16 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
           })()
         : '';
     final gestation = scan['gestation_weeks'];
-    final scannerName = scan['scanner_name'] as String?;
+    final scannerName = scan['scanned_by'] as String?;
     final daysSinceAi = scan['days_since_ai'];
-    final method = scan['method'] as String?;
+    final method = (scan['scan_method'] ?? scan['method']) as String?;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.04),
@@ -500,10 +639,10 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
                     children: [
                       Text(
                         scan['cow_tag']?.toString() ?? '',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 15,
-                          color: Color(0xFF1E293B),
+                          color: context.textPrimary,
                         ),
                       ),
                       const Spacer(),
@@ -518,7 +657,7 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
                   const SizedBox(height: 2),
                   Text(
                     formattedDate,
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 12, color: context.textSecondary),
                   ),
                   const SizedBox(height: 8),
                   Wrap(
@@ -530,7 +669,7 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
                       if (gestation != null)
                         _infoChip('$gestation weeks gestation', const Color(0xFF7C3AED), const Color(0xFFF3E8FF)),
                       if (daysSinceAi != null)
-                        _infoChip('$daysSinceAi days since AI', const Color(0xFF0369A1), const Color(0xFFE0F2FE)),
+                        _infoChip('$daysSinceAi days since AI', const Color(0xFF0369A1), context.skyBgColor),
                     ],
                   ),
                   if (scannerName != null && scannerName.isNotEmpty) ...[
@@ -541,7 +680,7 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
                         const SizedBox(width: 4),
                         Text(
                           scannerName,
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          style: TextStyle(fontSize: 12, color: context.textSecondary),
                         ),
                       ],
                     ),
@@ -574,7 +713,7 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
+        color: context.neutralBgColor,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFCBD5E1)),
       ),
@@ -599,38 +738,71 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
     );
   }
 
+  // ─── Pagination footer / error ──────────────────────────────────────────────
+
+  /// Spinner while the next page loads; a retry link if it failed.
+  Widget _buildListFooter() {
+    if (_list.hasError) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: _list.retry,
+            icon: const Icon(Icons.refresh, size: 18, color: _purple),
+            label: Text('common_failed'.tr(), style: const TextStyle(color: _purple)),
+          ),
+        ),
+      );
+    }
+    // Trigger the next page if the list is shorter than the screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _list.loadMore());
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox(width: 22, height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: _purple)),
+      ),
+    );
+  }
+
+  Widget _buildError() => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off, size: 40, color: Color(0xFF94A3B8)),
+          const SizedBox(height: 8),
+          Text('common_failed'.tr(), style: TextStyle(fontSize: 14, color: context.textSecondary)),
+          const SizedBox(height: 8),
+          TextButton(onPressed: _list.retry, child: const Text('Retry')),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final items = _filtered;
+    final loading = !_list.hasStarted || (_list.isLoading && items.isEmpty);
 
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        title: const Text(
-          'Pregnancy Scanning',
+        title: Text(
+          'breeding_pregnancy_scan'.tr(),
           style: TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 18,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
-        iconTheme: const IconThemeData(color: Color(0xFF1E293B)),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: _purple),
-            onPressed: _load,
-          ),
-        ],
+        iconTheme: IconThemeData(color: context.textPrimary),
+        actions: const [],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showRecordDialog,
         backgroundColor: _purple,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add),
-        label: const Text('Record Scan', style: TextStyle(fontWeight: FontWeight.w600)),
+        label: Text('common_record'.tr(), style: const TextStyle(fontWeight: FontWeight.w600)),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -640,9 +812,9 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextField(
               controller: _searchCtrl,
-              onChanged: (_) => setState(() {}),
+              onChanged: _onSearchChanged,
               decoration: InputDecoration(
-                hintText: 'Search by cow tag...',
+                hintText: 'cow_list_search'.tr(),
                 hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
                 prefixIcon: const Icon(Icons.search, color: Color(0xFF94A3B8), size: 20),
                 suffixIcon: _searchCtrl.text.isNotEmpty
@@ -650,20 +822,22 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
                         icon: const Icon(Icons.clear, color: Color(0xFF94A3B8), size: 18),
                         onPressed: () {
                           _searchCtrl.clear();
+                          _searchDebounce?.cancel();
                           setState(() {});
+                          _applyFilters();
                         },
                       )
                     : null,
                 filled: true,
-                fillColor: Colors.white,
+                fillColor: context.inputFillColor,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  borderSide: BorderSide(color: context.borderColor),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  borderSide: BorderSide(color: context.borderColor),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
@@ -675,46 +849,37 @@ class _PregnancyScanScreenState extends State<PregnancyScanScreen> {
           const SizedBox(height: 10),
           _buildFilterChips(),
           const SizedBox(height: 10),
-          if (!_loading) ...[
+          if (!loading) ...[
             _buildStatsStrip(),
             const SizedBox(height: 10),
           ],
           Expanded(
-            child: _loading
+            child: loading
                 ? const Center(
                     child: CircularProgressIndicator(color: _purple),
                   )
                 : items.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.search_off,
-                              size: 56,
-                              color: const Color(0xFF94A3B8).withValues(alpha: 0.6),
-                            ),
-                            const SizedBox(height: 12),
-                            const Text(
-                              'No scans found',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF64748B),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            const Text(
-                              'Record a scan using the button below',
-                              style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                            ),
-                          ],
+                    ? (_list.hasError
+                        ? _buildError()
+                        : const EmptyStateWidget(
+                            icon: Icons.pregnant_woman_outlined,
+                            title: 'No Pregnancy Scans',
+                            subtitle: 'Pregnancy confirmation and scan results will appear here.',
+                          ))
+                    : RefreshIndicator(
+                        onRefresh: _load,
+                        color: const Color(0xFF166634),
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: _list.onScroll,
+                          child: ListView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.only(bottom: 100),
+                            itemCount: items.length + (_list.hasNext || _list.hasError ? 1 : 0),
+                            itemBuilder: (_, i) => i < items.length
+                                ? _buildScanCard(items[i])
+                                : _buildListFooter(),
+                          ),
                         ),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.only(bottom: 100),
-                        itemCount: items.length,
-                        itemBuilder: (_, i) => _buildScanCard(items[i]),
                       ),
           ),
         ],

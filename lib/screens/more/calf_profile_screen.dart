@@ -1,13 +1,13 @@
-// lib/screens/calf_profile_screen.dart
+﻿// lib/screens/calf_profile_screen.dart
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-import 'package:dfms/screens/add_calf_screen.dart';
-import 'package:dfms/screens/health/add_treatment_screen.dart';
-import 'package:dfms/screens/health/report_issue_screen.dart';
-import 'package:dfms/services/calf_api_service.dart';
-import 'package:dfms/services/cow_operation_service.dart';
-import 'package:dfms/utils/constants.dart';
-import 'package:dfms/widgets/note_dialog.dart';
+import 'package:calviq/screens/add_calf_screen.dart';
+import 'package:calviq/screens/health/add_treatment_screen.dart';
+import 'package:calviq/screens/health/report_issue_screen.dart';
+import 'package:calviq/services/calf_api_service.dart';
+import 'package:calviq/services/cow_operation_service.dart';
+import 'package:calviq/utils/app_theme.dart';
+import 'package:calviq/widgets/note_dialog.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -61,6 +61,10 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
     _fetchCalf();
     _fetchBlocks();
     // Milk and feed are not fetched – they will show "Not applicable"
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([_fetchCalf(), _fetchBlocks()]);
   }
 
   Future<void> _fetchBlocks() async {
@@ -177,7 +181,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
   void _showShareOptions() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: context.surfaceColor,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       isScrollControlled: true,
@@ -189,9 +193,9 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
           maxChildSize: 0.8,
           builder: (context, scrollController) {
             return Container(
-              decoration: const BoxDecoration(
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-                  color: Colors.white),
+              decoration: BoxDecoration(
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                  color: context.cardColor),
               child: Column(
                 children: [
                   Container(
@@ -199,18 +203,18 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                       height: 4,
                       margin: const EdgeInsets.only(top: 8, bottom: 16),
                       decoration: BoxDecoration(
-                          color: Colors.grey[300],
+                          color: context.borderColor,
                           borderRadius: BorderRadius.circular(2))),
                   Text('Share Calf Profile',
                       style: TextStyle(
                           fontSize: _responsiveFontSize(18, context),
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF1E293B))),
+                          color: context.textPrimary)),
                   const SizedBox(height: 8),
                   Text('Share details of ${_calf?['tag'] ?? 'Calf'}',
                       style: TextStyle(
                           fontSize: _responsiveFontSize(14, context),
-                          color: const Color(0xFF64748B))),
+                          color: context.textSecondary)),
                   const SizedBox(height: 24),
                   Expanded(
                     child: ListView(
@@ -250,10 +254,10 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                           onPressed: () => Navigator.pop(context),
                           style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 14),
-                              side: const BorderSide(color: Color(0xFFE2E8F0))),
+                              side: BorderSide(color: context.borderColor)),
                           child: Text('Cancel',
                               style: TextStyle(
-                                  color: const Color(0xFF64748B),
+                                  color: context.textSecondary,
                                   fontWeight: FontWeight.w600,
                                   fontSize: _responsiveFontSize(14, context))),
                         )),
@@ -279,16 +283,16 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: context.bgColor,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0))),
+              border: Border.all(color: context.borderColor)),
           child: Row(
             children: [
               Container(
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
+                      color: context.infoBgColor,
                       borderRadius: BorderRadius.circular(8)),
                   child: Icon(icon, color: const Color(0xFF3B82F6), size: 20)),
               const SizedBox(width: 12),
@@ -296,10 +300,10 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                   style: TextStyle(
                       fontSize: _responsiveFontSize(16, context),
                       fontWeight: FontWeight.w600,
-                      color: const Color(0xFF1E293B))),
+                      color: context.textPrimary)),
               const Spacer(),
               Icon(Icons.arrow_forward_ios,
-                  size: 16, color: const Color(0xFF64748B)),
+                  size: 16, color: context.textSecondary),
             ],
           ),
         ),
@@ -555,7 +559,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
   void _showMenuOptions() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: context.surfaceColor,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       isScrollControlled: true,
@@ -567,9 +571,9 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
           maxChildSize: 0.8,
           builder: (context, scrollController) {
             return Container(
-              decoration: const BoxDecoration(
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-                  color: Colors.white),
+              decoration: BoxDecoration(
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                  color: context.cardColor),
               child: Column(
                 children: [
                   Container(
@@ -577,18 +581,18 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                       height: 4,
                       margin: const EdgeInsets.only(top: 8, bottom: 16),
                       decoration: BoxDecoration(
-                          color: Colors.grey[300],
+                          color: context.borderColor,
                           borderRadius: BorderRadius.circular(2))),
                   Text('Calf Options',
                       style: TextStyle(
                           fontSize: _responsiveFontSize(18, context),
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF1E293B))),
+                          color: context.textPrimary)),
                   const SizedBox(height: 8),
                   Text('Actions for ${_calf?['tag'] ?? 'Calf'}',
                       style: TextStyle(
                           fontSize: _responsiveFontSize(14, context),
-                          color: const Color(0xFF64748B))),
+                          color: context.textSecondary)),
                   const SizedBox(height: 24),
                   Expanded(
                     child: ListView(
@@ -645,10 +649,10 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                           onPressed: () => Navigator.pop(context),
                           style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 14),
-                              side: const BorderSide(color: Color(0xFFE2E8F0))),
+                              side: BorderSide(color: context.borderColor)),
                           child: Text('Cancel',
                               style: TextStyle(
-                                  color: const Color(0xFF64748B),
+                                  color: context.textSecondary,
                                   fontWeight: FontWeight.w600,
                                   fontSize: _responsiveFontSize(14, context))),
                         )),
@@ -675,9 +679,9 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: context.bgColor,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0))),
+              border: Border.all(color: context.borderColor)),
           child: Row(
             children: [
               Container(
@@ -694,10 +698,10 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                       fontWeight: FontWeight.w600,
                       color: color == const Color(0xFFEF4444)
                           ? color
-                          : const Color(0xFF1E293B))),
+                          : context.textPrimary)),
               const Spacer(),
               Icon(Icons.arrow_forward_ios,
-                  size: 16, color: const Color(0xFF64748B)),
+                  size: 16, color: context.textSecondary),
             ],
           ),
         ),
@@ -807,7 +811,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
               Text('Select new block for ${_calf!['tag']}',
                   style: TextStyle(
                       fontSize: _responsiveFontSize(14, context),
-                      color: const Color(0xFF6B7280))),
+                      color: context.textSecondary)),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 value: selectedBlockId.isNotEmpty ? selectedBlockId : null,
@@ -908,22 +912,22 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
       margin: const EdgeInsets.only(top: 20),
       padding: const EdgeInsets.all(40),
       decoration: BoxDecoration(
-          color: Colors.white, borderRadius: BorderRadius.circular(12)),
+          color: context.cardColor, borderRadius: BorderRadius.circular(12)),
       child: Column(children: [
-        Icon(Icons.water_drop_outlined, size: 48, color: Colors.grey[400]),
+        Icon(Icons.water_drop_outlined, size: 48, color: context.textSecondary),
         const SizedBox(height: 16),
         Text('Milk Production Not Applicable',
             style: TextStyle(
                 fontSize: _responsiveFontSize(16, context),
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFF1E293B))),
+                color: context.textPrimary)),
         const SizedBox(height: 8),
         Text(
             'Calves do not produce milk. Milk records are for adult cows only.',
             textAlign: TextAlign.center,
             style: TextStyle(
                 fontSize: _responsiveFontSize(14, context),
-                color: const Color(0xFF64748B))),
+                color: context.textSecondary)),
       ]),
     );
   }
@@ -933,22 +937,22 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
       margin: const EdgeInsets.only(top: 20),
       padding: const EdgeInsets.all(40),
       decoration: BoxDecoration(
-          color: Colors.white, borderRadius: BorderRadius.circular(12)),
+          color: context.cardColor, borderRadius: BorderRadius.circular(12)),
       child: Column(children: [
-        Icon(Icons.restaurant, size: 48, color: Colors.grey[400]),
+        Icon(Icons.restaurant, size: 48, color: context.textSecondary),
         const SizedBox(height: 16),
         Text('Feed Records Not Tracked Separately',
             style: TextStyle(
                 fontSize: _responsiveFontSize(16, context),
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFF1E293B))),
+                color: context.textPrimary)),
         const SizedBox(height: 8),
         Text(
             'Calf feed consumption is typically managed through the dam or separate feeding schedules.',
             textAlign: TextAlign.center,
             style: TextStyle(
                 fontSize: _responsiveFontSize(14, context),
-                color: const Color(0xFF64748B))),
+                color: context.textSecondary)),
       ]),
     );
   }
@@ -963,7 +967,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
 
     if (_loading) {
       return Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.bgColor,
         body: Center(
             child:
                 Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -972,22 +976,22 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
           Text('Loading calf details...',
               style: TextStyle(
                   fontSize: _responsiveFontSize(16, context),
-                  color: const Color(0xFF64748B))),
+                  color: context.textSecondary)),
         ])),
       );
     }
     if (_calf == null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.bgColor,
         appBar: AppBar(
           leading: IconButton(
-              icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+              icon: Icon(Icons.arrow_back, color: context.textPrimary),
               onPressed: () => context.pop()),
           title: Text('Calf Profile',
               style: TextStyle(
-                  color: const Color(0xFF1E293B),
+                  color: context.textPrimary,
                   fontSize: _responsiveFontSize(18, context))),
-          backgroundColor: Colors.white,
+          backgroundColor: context.surfaceColor,
         ),
         body: Center(
             child:
@@ -998,11 +1002,11 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
               style: TextStyle(
                   fontSize: _responsiveFontSize(18, context),
                   fontWeight: FontWeight.w600,
-                  color: const Color(0xFF1E293B))),
+                  color: context.textPrimary)),
           const SizedBox(height: 8),
           Text('Unable to load calf details',
               style: TextStyle(
-                  color: const Color(0xFF64748B),
+                  color: context.textSecondary,
                   fontSize: _responsiveFontSize(14, context))),
           const SizedBox(height: 24),
           ElevatedButton(
@@ -1017,7 +1021,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
     }
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       body: SafeArea(
         bottom: false,
         child: Center(
@@ -1027,7 +1031,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
               children: [
                 // App bar with share & menu
                 Container(
-                    color: Colors.white,
+                    color: context.surfaceColor,
                     padding: EdgeInsets.symmetric(
                         horizontal: horizontalPadding, vertical: 8),
                     child: Row(children: [
@@ -1037,7 +1041,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                           child: IconButton(
                               onPressed: () => context.pop(),
                               icon: Icon(Icons.arrow_back,
-                                  color: AppColors.textSecondary, size: 20),
+                                  color: context.textSecondary, size: 20),
                               padding: EdgeInsets.zero)),
                       Expanded(
                           child: Center(
@@ -1046,7 +1050,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                                       fontSize:
                                           _responsiveFontSize(18, context),
                                       fontWeight: FontWeight.w600,
-                                      color: AppColors.textPrimary,
+                                      color: context.textPrimary,
                                       overflow: TextOverflow.ellipsis),
                                   maxLines: 1))),
                       Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1061,7 +1065,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                                     onPressed: _showShareOptions,
                                     icon: Icon(Icons.share,
                                         size: 18,
-                                        color: AppColors.textSecondary),
+                                        color: context.textSecondary),
                                     padding: EdgeInsets.zero))),
                         const SizedBox(width: 4),
                         SizedBox(
@@ -1075,7 +1079,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                                     onPressed: _showMenuOptions,
                                     icon: Icon(Icons.more_vert,
                                         size: 18,
-                                        color: AppColors.textSecondary),
+                                        color: context.textSecondary),
                                     padding: EdgeInsets.zero))),
                       ]),
                     ])),
@@ -1083,8 +1087,11 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                 Expanded(
                   child: RepaintBoundary(
                     key: _pageKey,
-                    child: SingleChildScrollView(
-                      physics: const ClampingScrollPhysics(),
+                    child: RefreshIndicator(
+                      onRefresh: _refresh,
+                      color: const Color(0xFF166634),
+                      child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: EdgeInsets.only(
                           left: horizontalPadding,
                           right: horizontalPadding,
@@ -1099,7 +1106,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                             height: 56,
                             child: DecoratedBox(
                               decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: context.cardColor,
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
                                       color: const Color(0xFFE7E5E4), width: 1),
@@ -1122,6 +1129,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                         ],
                       ),
                     ),
+                    ),
                   ),
                 ),
               ],
@@ -1135,7 +1143,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
   Widget _buildProfileCard(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFE7E5E4), width: 1),
           boxShadow: [
@@ -1203,13 +1211,13 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                             horizontal: 10, vertical: 5),
                         decoration: BoxDecoration(
                             color: _calf!['gender'] == 'Female'
-                                ? const Color(0xFFFCE7F3)
-                                : const Color(0xFFDBEAFE),
+                                ? context.pinkBgColor
+                                : context.infoBgColor,
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
                                 color: _calf!['gender'] == 'Female'
                                     ? const Color(0xFFFBCFE8)
-                                    : const Color(0xFFBFDBFE),
+                                    : context.infoBorderColor,
                                 width: 1)),
                         child: Text(_calf!['gender'],
                             style: TextStyle(
@@ -1248,7 +1256,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                             style: TextStyle(
                                 fontSize: _responsiveFontSize(11, context),
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.textSecondary,
+                                color: context.textSecondary,
                                 letterSpacing: 0.5)),
                         const SizedBox(height: 4),
                         Icon(
@@ -1268,7 +1276,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                             style: TextStyle(
                                 fontSize: _responsiveFontSize(11, context),
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.textSecondary,
+                                color: context.textSecondary,
                                 letterSpacing: 0.5)),
                         const SizedBox(height: 4),
                         Text(_calf!['parentCowTag'],
@@ -1339,7 +1347,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
   Widget _buildOverview(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFFE7E5E4), width: 1)),
       child: Column(
@@ -1354,7 +1362,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                     style: TextStyle(
                         fontSize: _responsiveFontSize(15, context),
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary))
+                        color: context.textPrimary))
               ])),
           Padding(
             padding: const EdgeInsets.all(14),
@@ -1409,9 +1417,9 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
       const SizedBox(height: 8),
       Container(
           decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: context.bgColor,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFE2E8F0), width: 1)),
+              border: Border.all(color: context.borderColor, width: 1)),
           child: Column(children: details)),
     ]);
   }
@@ -1433,7 +1441,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                       child: Text(label,
                           style: TextStyle(
                               fontSize: _responsiveFontSize(13, context),
-                              color: AppColors.textSecondary,
+                              color: context.textSecondary,
                               fontWeight: FontWeight.w500),
                           overflow: TextOverflow.ellipsis)),
                   Flexible(
@@ -1446,7 +1454,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                                 ? const Color(0xFFDC2626)
                                 : (isActionable
                                     ? const Color(0xFF3B82F6)
-                                    : AppColors.textPrimary)),
+                                    : context.textPrimary)),
                         textAlign: TextAlign.right,
                         overflow: TextOverflow.ellipsis),
                     if (isActionable) const SizedBox(width: 4),
@@ -1459,7 +1467,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
       if (showDivider)
         Container(
             height: 1,
-            color: const Color(0xFFF1F5F9),
+            color: context.neutralBgColor,
             margin: const EdgeInsets.symmetric(horizontal: 12)),
     ]);
   }
@@ -1472,7 +1480,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
             child: Text(notes,
                 style: TextStyle(
                     fontSize: _responsiveFontSize(13, context),
-                    color: AppColors.textPrimary,
+                    color: context.textPrimary,
                     height: 1.5))));
   }
 
@@ -1485,21 +1493,21 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
       return Container(
         padding: const EdgeInsets.all(40),
         decoration: BoxDecoration(
-            color: Colors.white, borderRadius: BorderRadius.circular(12)),
+            color: context.cardColor, borderRadius: BorderRadius.circular(12)),
         child: Column(children: [
           Icon(Icons.medical_services_outlined,
-              size: 48, color: Colors.grey[400]),
+              size: 48, color: context.textSecondary),
           const SizedBox(height: 16),
           Text('No health records found',
               style: TextStyle(
                   fontSize: _responsiveFontSize(16, context),
                   fontWeight: FontWeight.w600,
-                  color: const Color(0xFF1E293B))),
+                  color: context.textPrimary)),
           const SizedBox(height: 8),
           Text('Add a health record to track treatments',
               style: TextStyle(
                   fontSize: _responsiveFontSize(14, context),
-                  color: const Color(0xFF64748B))),
+                  color: context.textSecondary)),
         ]),
       );
     }
@@ -1508,9 +1516,9 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
             .map((record) => Container(
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: context.cardColor,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0))),
+                      border: Border.all(color: context.borderColor)),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
@@ -1521,7 +1529,7 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 8, vertical: 4),
                                 decoration: BoxDecoration(
-                                    color: const Color(0xFFEFF6FF),
+                                    color: context.infoBgColor,
                                     borderRadius: BorderRadius.circular(6)),
                                 child: Text(
                                     record['treatment_type'] ?? 'Treatment',
@@ -1539,19 +1547,19 @@ class _CalfProfileScreenState extends State<CalfProfileScreen> {
                                     : 'N/A',
                                 style: TextStyle(
                                     fontSize: _responsiveFontSize(12, context),
-                                    color: const Color(0xFF64748B))),
+                                    color: context.textSecondary)),
                           ]),
                           const SizedBox(height: 12),
                           Text(record['medication_name'] ?? 'Medication',
                               style: TextStyle(
                                   fontSize: _responsiveFontSize(16, context),
                                   fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF1E293B))),
+                                  color: context.textPrimary)),
                           const SizedBox(height: 4),
                           Text(record['diagnosis'] ?? 'Diagnosis',
                               style: TextStyle(
                                   fontSize: _responsiveFontSize(14, context),
-                                  color: const Color(0xFF64748B))),
+                                  color: context.textSecondary)),
                           const SizedBox(height: 12),
                           Row(children: [
                             Icon(Icons.medical_services,

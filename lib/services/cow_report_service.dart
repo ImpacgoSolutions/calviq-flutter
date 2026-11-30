@@ -5,7 +5,6 @@ class CowReportService {
     final res = await ApiClient.get('/reports/cows/block/$blockId');
     if (res == null) return [];
     if (res is List) return res;
-    if (res is Map) return res['data'] as List? ?? [];
     return [];
   }
 }

@@ -1,25 +1,23 @@
-import 'dart:convert';
-import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+﻿import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:intl/intl.dart';
- 
-import '../../../utils/constants.dart';
+
 import '../../../services/auth/api_client.dart';
- 
+import 'package:calviq/utils/app_theme.dart';
+
 class CowBlockReportScreen extends StatefulWidget {
   const CowBlockReportScreen({super.key});
- 
+
   @override
   State<CowBlockReportScreen> createState() => _CowBlockReportScreenState();
 }
- 
+
 class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
   bool _isLoading = true;
   Map<String, dynamic> _reportData = {};
- 
+
   @override
   void initState() {
     super.initState();
@@ -40,14 +38,14 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
- 
+
   // ================= LOAD BLOCK COWS =================
   Future<void> _openBlock(String blockId, String blockName) async {
     try {
       final data = await ApiClient.get('/reports/cows/block/$blockId');
       if (data != null) {
         final cows = data is Map ? (data['data'] ?? data) : data;
- 
+
         showModalBottomSheet(
           context: context,
           isScrollControlled: true,
@@ -104,7 +102,7 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
       _showSnack("Failed to load cows");
     }
   }
- 
+
   // ================= PDF SHARE =================
   Future<void> _shareReport() async {
     final pdf = pw.Document();
@@ -138,7 +136,7 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
               pw.SizedBox(height: 20),
             ],
           ),
- 
+
           // Summary Cards
           pw.Container(
             padding: pw.EdgeInsets.all(12),
@@ -161,14 +159,14 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
             ),
           ),
           pw.SizedBox(height: 20),
- 
+
           // Table Title
           pw.Text(
             "Block Details",
             style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 10),
- 
+
           // Data Table
           pw.Table(
             border: pw.TableBorder.all(width: 0.5, color: PdfColor.fromInt(0xFFBDBDBD)),
@@ -202,11 +200,11 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
                 final index = entry.key;
                 final b = entry.value;
                 final isEven = index % 2 == 0;
-               
+
                 final total = int.tryParse(b['total_cows'].toString()) ?? 0;
                 final capacity = int.tryParse(b['capacity'].toString()) ?? 1;
                 final occupancy = ((total / capacity) * 100).clamp(0, 100);
-               
+
                 return pw.TableRow(
                   decoration: pw.BoxDecoration(
                     color: isEven ? PdfColor.fromInt(0xFFFFFFFF) : PdfColor.fromInt(0xFFFAFAFA),
@@ -264,9 +262,9 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
               ),
             ],
           ),
-         
+
           pw.SizedBox(height: 20),
- 
+
           // Footer
           pw.Align(
             alignment: pw.Alignment.bottomRight,
@@ -278,13 +276,13 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
         ],
       ),
     );
- 
+
     await Printing.sharePdf(
       bytes: await pdf.save(),
       filename: "block_report_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.pdf",
     );
   }
- 
+
   // Helper: Build a summary card for PDF
   pw.Widget _summaryCard({
     required String title,
@@ -304,7 +302,7 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
       ),
     );
   }
- 
+
   // Helper: Create a styled PDF table cell
   pw.Widget _pdfCell(
     String text, {
@@ -323,15 +321,15 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
       ),
     );
   }
- 
+
   // ================= UI =================
   @override
   Widget build(BuildContext context) {
     final summary = _reportData['summary'] ?? {};
     final blocks = _reportData['data'] ?? [];
- 
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
         title: const Text("Block Report"),
         actions: [
@@ -343,15 +341,19 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
+          : RefreshIndicator(
+              onRefresh: _loadReport,
+              color: const Color(0xFF166634),
+              child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
                   // ===== SUMMARY =====
                   Row(
                     children: [
-                      _card("Blocks", summary['total_blocks'] ?? 0),
-                      _card("Cows", summary['total_cows'] ?? 0),
+                      _card(context, "Blocks", summary['total_blocks'] ?? 0),
+                      _card(context, "Cows", summary['total_cows'] ?? 0),
                     ],
                   ),
                   const SizedBox(height: 20),
@@ -364,10 +366,10 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
                     final capacity = int.tryParse(b['capacity'].toString()) ?? 1;
                     final occupancy = (total / capacity * 100).clamp(0, 100);
                     final blockType = b['block_type'] ?? 'General';
- 
+
                     return Container(
                       margin: const EdgeInsets.only(bottom: 12),
-                      decoration: _box(),
+                      decoration: _box(context),
                       child: InkWell(
                         onTap: () => _openBlock(b['block_id'], b['block_name']),
                         borderRadius: BorderRadius.circular(12),
@@ -444,16 +446,17 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
                 ],
               ),
             ),
+            ),
     );
   }
- 
+
   // ================= HELPERS =================
-  Widget _card(String title, dynamic val) {
+  Widget _card(BuildContext context, String title, dynamic val) {
     return Expanded(
       child: Container(
         margin: const EdgeInsets.all(4),
         padding: const EdgeInsets.all(14),
-        decoration: _box(),
+        decoration: _box(context),
         child: Column(
           children: [
             Text(title),
@@ -470,10 +473,10 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
       ),
     );
   }
- 
-  BoxDecoration _box() {
+
+  BoxDecoration _box(BuildContext context) {
     return BoxDecoration(
-      color: Colors.white,
+      color: context.cardColor,
       borderRadius: BorderRadius.circular(12),
       boxShadow: [
         BoxShadow(
@@ -483,11 +486,10 @@ class _CowBlockReportScreenState extends State<CowBlockReportScreen> {
       ],
     );
   }
- 
+
   void _showSnack(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(msg)),
     );
   }
 }
- 

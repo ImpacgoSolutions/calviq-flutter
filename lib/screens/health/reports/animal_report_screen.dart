@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/export_sheet.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -231,6 +232,15 @@ class _AnimalReportScreenState extends State<AnimalReportScreen> {
       pw.Container(padding: const pw.EdgeInsets.all(6), alignment: align,
           child: pw.Text(text, style: pw.TextStyle(fontSize: 10, fontWeight: isHeader ? pw.FontWeight.bold : pw.FontWeight.normal)));
 
+  // Export (Excel / CSV) with the period currently shown.
+  void _export() {
+    final range = exportRangeForFilter(_filter, _customStart, _customEnd);
+    showExportSheet(context,
+      reportTypes: const ['herd_cows', 'herd_calves', 'animal_timeline'],
+      start: range.start, end: range.end,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final summary = _data['summary'] ?? {};
@@ -251,6 +261,7 @@ class _AnimalReportScreenState extends State<AnimalReportScreen> {
             onPressed: () => Navigator.pop(context),
           ),
           actions: [
+            IconButton(icon: const Icon(Icons.file_download_outlined, color: Colors.white), tooltip: 'Export', onPressed: _export),
             IconButton(icon: const Icon(Icons.picture_as_pdf_rounded, color: Colors.white), onPressed: _shareReport),
           ],
           flexibleSpace: FlexibleSpaceBar(

@@ -1,7 +1,10 @@
+﻿import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../services/auth/api_client.dart';
 import '../../utils/constants.dart';
+import '../../utils/app_theme.dart';
 import '../../widgets/offline_banner.dart';
 
 class QuickEventScreen extends StatefulWidget {
@@ -15,24 +18,39 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
   final _searchCtrl = TextEditingController();
   List<Map<String, dynamic>> _suggestions = [];
   bool _searching = false;
+  Timer? _debounce;
+  int _searchGen = 0; // drops responses of older keystrokes
   Map<String, dynamic>? _selectedAnimal;
   String? _selectedType; // 'cow' | 'calf'
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _searchAnimal(String query) async {
+  // Debounced (300 ms) server search; only the latest keystroke's answer is shown.
+  void _searchAnimal(String query) {
+    _debounce?.cancel();
+    final gen = ++_searchGen;
     if (query.trim().length < 2) {
-      setState(() => _suggestions = []);
+      setState(() { _suggestions = []; _searching = false; });
       return;
     }
+    _debounce = Timer(const Duration(milliseconds: 300), () => _runSearch(query.trim(), gen));
+  }
+
+  Future<void> _runSearch(String query, int gen) async {
+    if (!mounted || gen != _searchGen) return;
     setState(() => _searching = true);
     try {
-      final r = await ApiClient.get('${ApiConstants.cows}?tag=${query.trim()}');
-      final cowList = r is List ? r : (r is Map ? (r['data'] as List? ?? []) : []);
+      // Tag / serial / breed contains the text (was an exact tag match, so
+      // suggestions only appeared once the whole tag was typed); 8 results.
+      final r = await ApiClient.get(
+          '${ApiConstants.cows}?limit=8&sort_by=tag_number&sort_order=asc&search=${Uri.encodeQueryComponent(query)}');
+      if (!mounted || gen != _searchGen) return;
+      final cowList = r is List ? r : (r is Map && r['data'] is List ? r['data'] as List : <dynamic>[]);
       final results = cowList.take(8).map((c) {
         final m = c as Map;
         return {
@@ -43,9 +61,9 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
         };
       }).where((c) => (c['id'] as String).isNotEmpty).toList();
 
-      if (mounted) setState(() { _suggestions = results; _searching = false; });
+      if (mounted && gen == _searchGen) setState(() { _suggestions = results; _searching = false; });
     } catch (_) {
-      if (mounted) setState(() { _suggestions = []; _searching = false; });
+      if (mounted && gen == _searchGen) setState(() { _suggestions = []; _searching = false; });
     }
   }
 
@@ -65,7 +83,7 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
         backgroundColor: const Color(0xFF14532D),
         foregroundColor: Colors.white,
@@ -86,9 +104,9 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
                   const SizedBox(height: 20),
 
                   // Event grid
-                  const Text('SELECT EVENT TYPE',
+                  Text('SELECT EVENT TYPE',
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
-                          color: Color(0xFF64748B), letterSpacing: 0.8)),
+                          color: context.textSecondary, letterSpacing: 0.8)),
                   const SizedBox(height: 12),
                   _buildEventGrid(),
 
@@ -108,7 +126,7 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
   Widget _buildAnimalSearch() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 8)],
       ),
@@ -116,14 +134,14 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Animal (optional)',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+          Text('Animal (optional)',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: context.textPrimary)),
           const SizedBox(height: 8),
           if (_selectedAnimal != null)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: const Color(0xFFDCFCE7),
+                color: context.successBorderColor,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Row(children: [
@@ -142,7 +160,7 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
               controller: _searchCtrl,
               decoration: InputDecoration(
                 hintText: 'Search by tag number...',
-                hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+                hintStyle: TextStyle(color: context.textSecondary, fontSize: 14),
                 prefixIcon: _searching
                     ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 16, height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2)))
@@ -152,9 +170,9 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
                     : null,
                 contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(color: Colors.grey.shade300)),
+                    borderSide: BorderSide(color: context.borderColor)),
                 enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(color: Colors.grey.shade300)),
+                    borderSide: BorderSide(color: context.borderColor)),
                 focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8),
                     borderSide: const BorderSide(color: Color(0xFF16A34A))),
               ),
@@ -164,7 +182,7 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
             const SizedBox(height: 4),
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.cardColor,
                 border: Border.all(color: Colors.grey.shade200),
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -178,7 +196,7 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
                   return ListTile(
                     dense: true,
                     leading: CircleAvatar(radius: 16,
-                        backgroundColor: const Color(0xFFDCFCE7),
+                        backgroundColor: context.successBorderColor,
                         child: Text(a['type'] == 'cow' ? '🐄' : '🐣', style: const TextStyle(fontSize: 14))),
                     title: Text(a['tag'] as String,
                         maxLines: 1,
@@ -226,7 +244,7 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
       'subtitle': 'Record session yield',
       'icon': Icons.water_drop,
       'color': const Color(0xFF2563EB),
-      'bgColor': const Color(0xFFDBEAFE),
+      'bgColor': context.infoBgColor,
       'route': '/log-milk',
     },
     {
@@ -234,7 +252,7 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
       'subtitle': 'New calf born',
       'icon': Icons.child_care,
       'color': const Color(0xFF16A34A),
-      'bgColor': const Color(0xFFDCFCE7),
+      'bgColor': context.successBorderColor,
       'route': '/herd/calving',
     },
     {
@@ -242,7 +260,7 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
       'subtitle': 'Medication or procedure',
       'icon': Icons.medical_services,
       'color': const Color(0xFFDC2626),
-      'bgColor': const Color(0xFFFEE2E2),
+      'bgColor': context.errorBgColor,
       'route': '/health/add-treatment',
     },
     {
@@ -250,7 +268,7 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
       'subtitle': 'Record vaccine given',
       'icon': Icons.vaccines,
       'color': const Color(0xFF7C3AED),
-      'bgColor': const Color(0xFFEDE9FE),
+      'bgColor': context.purpleBgColor,
       'route': '/health/vaccination',
     },
     {
@@ -258,7 +276,7 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
       'subtitle': 'Injury, illness, concern',
       'icon': Icons.warning_amber_rounded,
       'color': const Color(0xFFD97706),
-      'bgColor': const Color(0xFFFEF3C7),
+      'bgColor': context.warningBgColor,
       'route': '/health/report-issue',
     },
     {
@@ -266,7 +284,7 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
       'subtitle': 'Block or paddock change',
       'icon': Icons.swap_horiz,
       'color': const Color(0xFF0891B2),
-      'bgColor': const Color(0xFFE0F2FE),
+      'bgColor': context.skyBgColor,
       'route': '/herd-dashboard',
     },
     {
@@ -274,7 +292,7 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
       'subtitle': 'Register cow or calf',
       'icon': Icons.add_circle_outline,
       'color': const Color(0xFF16A34A),
-      'bgColor': const Color(0xFFDCFCE7),
+      'bgColor': context.successBorderColor,
       'route': '/add-cow',
     },
     {
@@ -282,7 +300,7 @@ class _QuickEventScreenState extends State<QuickEventScreen> {
       'subtitle': 'Feed & general records',
       'icon': Icons.edit_note,
       'color': const Color(0xFF64748B),
-      'bgColor': const Color(0xFFF1F5F9),
+      'bgColor': context.neutralBgColor,
       'route': '/entry',
     },
   ];
@@ -348,7 +366,7 @@ class _EventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: context.cardColor,
       borderRadius: BorderRadius.circular(12),
       elevation: 0,
       child: InkWell(
@@ -370,9 +388,9 @@ class _EventCard extends StatelessWidget {
                 child: Icon(icon, color: color, size: 20),
               ),
               const SizedBox(height: 8),
-              Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF111827))),
+              Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: context.textPrimary)),
               const SizedBox(height: 2),
-              Text(subtitle, style: TextStyle(fontSize: 11, color: Colors.grey.shade500), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(subtitle, style: TextStyle(fontSize: 11, color: context.textSecondary), maxLines: 1, overflow: TextOverflow.ellipsis),
             ],
           ),
         ),

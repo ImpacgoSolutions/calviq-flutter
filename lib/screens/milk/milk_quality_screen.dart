@@ -1,8 +1,11 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../services/milk_service.dart';
+import '../../widgets/empty_state.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class MilkQualityScreen extends StatefulWidget {
   const MilkQualityScreen({super.key});
@@ -12,7 +15,11 @@ class MilkQualityScreen extends StatefulWidget {
 
 class _MilkQualityScreenState extends State<MilkQualityScreen>
     with SingleTickerProviderStateMixin {
+  static const _pageSize = 100;
   bool _loading = true;
+  bool _loadingMore = false;
+  int _total = 0;
+  int _generation = 0; // ignores responses of an older load after a refresh
   List<Map<String, dynamic>> _alerts = [];
   Map<String, dynamic> _thresholds = {};
   late TabController _tab;
@@ -31,36 +38,57 @@ class _MilkQualityScreenState extends State<MilkQualityScreen>
   }
 
   Future<void> _load() async {
+    final gen = ++_generation;
     setState(() => _loading = true);
     final results = await Future.wait([
-      MilkService.getQualityAlerts(),
+      MilkService.getQualityAlerts(limit: _pageSize),
       MilkService.getThresholds(),
     ]);
-    if (!mounted) return;
+    if (!mounted || gen != _generation) return;
     final alertData = results[0];
     final thresh    = results[1];
+    final alerts = List<Map<String, dynamic>>.from(alertData['alerts'] ?? []);
+    final total = alertData['total'];
     setState(() {
-      _alerts     = List<Map<String, dynamic>>.from(alertData['alerts'] ?? []);
+      _alerts     = alerts;
+      _total      = total is num ? total.toInt() : alerts.length;
       _thresholds = alertData['thresholds'] ?? thresh;
       _loading = false;
+    });
+  }
+
+  /// Next page (newest first, same order as before), appended when the list end is reached.
+  Future<void> _loadMore() async {
+    if (_loadingMore || _loading || _alerts.length >= _total) return;
+    final gen = _generation;
+    setState(() => _loadingMore = true);
+    final data = await MilkService.getQualityAlerts(limit: _pageSize, offset: _alerts.length);
+    if (!mounted || gen != _generation) return;
+    final more = List<Map<String, dynamic>>.from(data['alerts'] ?? []);
+    final total = data['total'];
+    setState(() {
+      _alerts = [..._alerts, ...more];
+      if (total is num) _total = total.toInt();
+      if (more.isEmpty) _total = _alerts.length; // nothing more on the server
+      _loadingMore = false;
     });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       body: SafeArea(child: Column(children: [
         _appBar(),
         const Divider(height: 1),
         TabBar(
           controller: _tab,
           labelColor: const Color(0xFFDC2626),
-          unselectedLabelColor: const Color(0xFF6B7280),
+          unselectedLabelColor: context.textSecondary,
           indicatorColor: const Color(0xFFDC2626),
           labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           tabs: [
-            Tab(text: _loading ? 'Alerts' : 'Alerts (${_alerts.length})'),
+            Tab(text: _loading ? 'milk_quality_alerts_label'.tr() : '${'milk_quality_alerts_label'.tr()} ($_total)'),
             const Tab(text: 'Thresholds'),
           ],
         ),
@@ -76,37 +104,27 @@ class _MilkQualityScreenState extends State<MilkQualityScreen>
   }
 
   Widget _appBar() => Container(
-    color: Colors.white,
+    color: context.cardColor,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
     child: Row(children: [
       SizedBox(width: 44, height: 44, child: IconButton(
         onPressed: () => context.pop(),
         icon: const Icon(Icons.arrow_back, size: 20), padding: EdgeInsets.zero,
       )),
-      const Expanded(child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('Milk Quality', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
-        Text('Last 7 days', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+      Expanded(child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('milk_quality_alerts_label'.tr(), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: context.textPrimary)),
+        Text('Last 7 days', style: TextStyle(fontSize: 11, color: context.textSecondary)),
       ]))),
-      SizedBox(width: 44, height: 44, child: IconButton(
-        onPressed: _load, icon: const Icon(Icons.refresh, size: 20), padding: EdgeInsets.zero,
-      )),
+      const SizedBox(width: 44, height: 44),
     ]),
   );
 
   Widget _alertsTab() {
     if (_loading) return const Center(child: CircularProgressIndicator(color: Color(0xFFDC2626)));
-    if (_alerts.isEmpty) return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      children: const [
-        SizedBox(height: 80),
-        Icon(Icons.check_circle_outline, size: 64, color: Color(0xFF10B981)),
-        SizedBox(height: 16),
-        Text('All readings within thresholds', textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
-        SizedBox(height: 8),
-        Text('No quality alerts in the last 7 days.', textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
-      ],
+    if (_alerts.isEmpty) return const EmptyStateWidget(
+      icon: Icons.science_outlined,
+      title: 'No Milk Quality Data',
+      subtitle: 'Somatic cell count and milk quality test results will appear here.',
     );
     return RefreshIndicator(
       onRefresh: _load,
@@ -114,9 +132,19 @@ class _MilkQualityScreenState extends State<MilkQualityScreen>
       child: ListView.separated(
         padding: const EdgeInsets.all(16),
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: _alerts.length,
+        itemCount: _alerts.length + (_alerts.length < _total ? 1 : 0),
         separatorBuilder: (_, __) => const SizedBox(height: 10),
-        itemBuilder: (_, i) => _alertCard(_alerts[i]),
+        itemBuilder: (_, i) {
+          if (i >= _alerts.length) {
+            // last slot: fetch the next page when it is built (scrolled into view)
+            WidgetsBinding.instance.addPostFrameCallback((_) => _loadMore());
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(child: CircularProgressIndicator(color: Color(0xFFDC2626))),
+            );
+          }
+          return _alertCard(_alerts[i]);
+        },
       ),
     );
   }
@@ -132,7 +160,7 @@ class _MilkQualityScreenState extends State<MilkQualityScreen>
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: hasCritical ? const Color(0xFFDC2626) : const Color(0xFFFCA5A5)),
         boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 4)],
@@ -144,7 +172,7 @@ class _MilkQualityScreenState extends State<MilkQualityScreen>
             Container(
               width: 36, height: 36,
               decoration: BoxDecoration(
-                color: hasCritical ? const Color(0xFFFEE2E2) : const Color(0xFFFEF3C7),
+                color: hasCritical ? context.errorBgColor : context.warningBgColor,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
@@ -155,8 +183,8 @@ class _MilkQualityScreenState extends State<MilkQualityScreen>
             ),
             const SizedBox(width: 10),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tag, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
-              Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+              Text(tag, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.textPrimary)),
+              Text(label, style: TextStyle(fontSize: 11, color: context.textSecondary)),
             ])),
             if (hasCritical)
               Container(
@@ -189,7 +217,7 @@ class _MilkQualityScreenState extends State<MilkQualityScreen>
         final ok = await MilkService.saveThresholds(v);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(ok ? 'Thresholds saved' : 'Save failed'),
+            content: Text(ok ? 'common_success'.tr() : 'common_failed'.tr()),
             backgroundColor: ok ? const Color(0xFF15803D) : const Color(0xFFDC2626),
           ));
           if (ok) _load();
@@ -278,7 +306,7 @@ class _ThresholdsEditorState extends State<_ThresholdsEditor> {
           icon: _saving
             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
             : const Icon(Icons.save_alt, size: 18),
-          label: Text(_saving ? 'Saving...' : 'Save Thresholds',
+          label: Text(_saving ? 'common_loading'.tr() : 'common_save'.tr(),
             style: const TextStyle(fontWeight: FontWeight.w700)),
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFFDC2626),
@@ -293,12 +321,12 @@ class _ThresholdsEditorState extends State<_ThresholdsEditor> {
   Widget _section(String title, List<Widget> children) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.cardColor,
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: const Color(0xFFE5E7EB)),
+      border: Border.all(color: context.borderColor),
     ),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF374151))),
+      Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: context.textPrimary)),
       const SizedBox(height: 12),
       ...children,
     ]),
@@ -308,7 +336,7 @@ class _ThresholdsEditorState extends State<_ThresholdsEditor> {
     Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(children: [
-        Expanded(flex: 2, child: Text(label, style: const TextStyle(fontSize: 13, color: Color(0xFF374151)))),
+        Expanded(flex: 2, child: Text(label, style: TextStyle(fontSize: 13, color: context.textPrimary))),
         const SizedBox(width: 8),
         Expanded(flex: 1, child: TextField(
           controller: ctrl,
@@ -325,9 +353,9 @@ class _ThresholdsEditorState extends State<_ThresholdsEditor> {
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(6),
-              borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+              borderSide: BorderSide(color: context.borderColor),
             ),
-            filled: true, fillColor: const Color(0xFFF9FAFB),
+            filled: true, fillColor: context.inputFillColor,
           ),
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         )),

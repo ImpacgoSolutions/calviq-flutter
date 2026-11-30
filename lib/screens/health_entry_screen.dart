@@ -1,6 +1,9 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../models/health_entry_model.dart';
 import '../services/health_service.dart';
+import '../services/animal_search_source.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../widgets/animal_picker_scanner.dart';
 
 class HealthEntryScreen extends StatefulWidget {
   const HealthEntryScreen({Key? key, required cowTag}) : super(key: key);
@@ -10,27 +13,29 @@ class HealthEntryScreen extends StatefulWidget {
 }
 
 class _HealthEntryScreenState extends State<HealthEntryScreen> {
+  // Display string shown in UI (e.g. "UK-2023-001 (Holstein)")
   String _selectedCow = '';
+  // Raw tag number sent to API
+  String _selectedCowTag = '';
+  bool _submitting = false;
+
   String _selectedIssue = '';
   String _selectedTreatment = '';
   DateTime _selectedDate = DateTime.now();
-  TextEditingController _notesController = TextEditingController();
-  TextEditingController _searchController = TextEditingController();
+  final TextEditingController _notesController = TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
   bool _isEmergency = false;
   bool _isFollowupRequired = false;
   bool _showCowList = false;
-  List<String> _filteredCows = [];
 
-  final List<String> _cows = [
-    'UK-2023-001 (Holstein)',
-    'UK-2023-042 (Jersey)',
-    'UK-2023-089 (Sahiwal)',
-    'UK-2023-104 (Gir)',
-    'UK-2024-012 (Holstein)',
-    'UK-2024-013 (Jersey)',
-    'UK-2024-015 (Sahiwal)',
-    'UK-2024-017 (Gir)',
-  ];
+  // Animals are searched on the server, 30 at a time (cows, then calves),
+  // instead of downloading the whole herd and filtering on the device.
+  late final AnimalSearchSource<Map<String, dynamic>> _animals = AnimalSearchSource(
+    mapCow: (row) => _mapAnimal(row, false),
+    mapCalf: (row) => _mapAnimal(row, true),
+  );
+  List<Map<String, dynamic>> get _filteredCows => _animals.results;
+  bool get _isLoadingCows => _animals.isLoading && _animals.results.isEmpty;
 
   final List<String> _healthIssues = [
     'Mastitis',
@@ -56,67 +61,85 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   @override
   void initState() {
     super.initState();
-    _filteredCows = _cows;
     _searchController.addListener(_onSearchChanged);
+    _animals.addListener(_onAnimalsChanged);
+    _loadCows();
   }
 
   @override
   void dispose() {
+    _animals.removeListener(_onAnimalsChanged);
+    _animals.dispose();
     _searchController.dispose();
+    _notesController.dispose();
     super.dispose();
   }
 
+  static Map<String, dynamic> _mapAnimal(Map<String, dynamic> item, bool isCalf) => {
+        'id': item['id']?.toString() ?? '',
+        'tag_number': item['tag_number']?.toString() ?? 'N/A',
+        'breed': item['breed']?.toString() ?? 'Unknown',
+        'status': item['status']?.toString() ?? 'Active',
+        'is_calf': isCalf,
+      };
+
+  Future<void> _loadCows() async {
+    await _animals.start();
+    if (mounted && _animals.hasError && _animals.results.isEmpty) {
+      _showSnackBar('Failed to load animals');
+    }
+  }
+
+  void _onAnimalsChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _onSearchChanged() {
+    // server-side search (tag, serial number, breed); debounced by the source
+    if (_animals.query != _searchController.text.trim()) {
+      _animals.search(_searchController.text);
+    }
+  }
+
+  Future<void> _openQRScanner() async {
+    final result = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(builder: (_) => const AnimalPickerScanner()),
+    );
+    if (result == null || !mounted) return;
+    final tag = result['tag_number']?.toString() ?? '';
+    final breed = result['breed']?.toString() ?? '';
     setState(() {
-      _filteredCows = _cows.where((cow) {
-        return cow.toLowerCase().contains(_searchController.text.toLowerCase());
-      }).toList();
+      _selectedCowTag = tag;
+      _selectedCow = breed.isNotEmpty ? '$tag ($breed)' : tag;
+      _showCowList = false;
     });
   }
 
-  void _openQRScanner() {
-    // This is a placeholder for QR scanner functionality
-    // In a real app, you would integrate with a QR scanner package
-    
-    // For now, show a mock QR scanner dialog
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Scan QR Code'),
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.qr_code_scanner, size: 60, color: Colors.blue),
-            SizedBox(height: 16),
-            Text('Point camera at cow\'s QR code'),
-            SizedBox(height: 8),
-            Text('Mock: Would scan UK-2023-001', style: TextStyle(fontWeight: FontWeight.bold)),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              setState(() {
-                _selectedCow = 'UK-2023-001 (Holstein)';
-                _showCowList = false;
-              });
-              Navigator.pop(context);
-            },
-            child: const Text('Use Mock'),
-          ),
-        ],
-      ),
-    );
+  void _selectAnimal(Map<String, dynamic> animal) {
+    final tag = animal['tag_number']?.toString() ?? '';
+    final breed = animal['breed']?.toString() ?? '';
+    setState(() {
+      _selectedCowTag = tag;
+      _selectedCow = breed.isNotEmpty ? '$tag ($breed)' : tag;
+      _showCowList = false;
+      _searchController.clear();
+    });
+  }
+
+  void _clearAnimal() {
+    setState(() {
+      _selectedCow = '';
+      _selectedCowTag = '';
+      _searchController.clear();
+      _showCowList = true;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       body: SingleChildScrollView(
         physics: const ClampingScrollPhysics(),
         child: Padding(
@@ -124,14 +147,14 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Date and Emergency Card - Now part of scrollable content
+              // Date and Emergency Card
               Container(
                 margin: const EdgeInsets.only(top: 16),
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.cardColor,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: context.borderColor),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withOpacity(0.05),
@@ -150,7 +173,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                           width: 32,
                           height: 32,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFDCFCE7),
+                            color: context.successBorderColor,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: const Icon(
@@ -160,13 +183,13 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                           ),
                         ),
                         const SizedBox(width: 12),
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             'Date of Issue',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF1E293B),
+                              color: context.textPrimary,
                             ),
                           ),
                         ),
@@ -175,24 +198,24 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
+                              color: context.bgColor,
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                              border: Border.all(color: context.borderColor),
                             ),
                             child: Row(
                               children: [
                                 Text(
                                   _selectedDate.toLocal().toString().split(' ')[0],
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 14,
-                                    color: Color(0xFF1E293B),
+                                    color: context.textPrimary,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                const Icon(
+                                Icon(
                                   Icons.calendar_month,
-                                  color: Color(0xFF64748B),
+                                  color: context.textSecondary,
                                   size: 16,
                                 ),
                               ],
@@ -202,7 +225,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    
+
                     // Emergency & Follow-up Checkboxes
                     Row(
                       children: [
@@ -210,14 +233,14 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: _isEmergency 
-                                  ? const Color(0xFFFEF2F2)
-                                  : const Color(0xFFF8FAFC),
+                              color: _isEmergency
+                                  ? context.errorBgColor
+                                  : context.bgColor,
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: _isEmergency 
-                                    ? const Color(0xFFFECACA)
-                                    : const Color(0xFFE2E8F0),
+                                color: _isEmergency
+                                    ? context.errorBorderColor
+                                    : context.borderColor,
                               ),
                             ),
                             child: Row(
@@ -254,14 +277,14 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: _isFollowupRequired 
-                                  ? const Color(0xFFEFF6FF)
-                                  : const Color(0xFFF8FAFC),
+                              color: _isFollowupRequired
+                                  ? context.infoBgColor
+                                  : context.bgColor,
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: _isFollowupRequired 
-                                    ? const Color(0xFFBFDBFE)
-                                    : const Color(0xFFE2E8F0),
+                                color: _isFollowupRequired
+                                    ? context.infoBorderColor
+                                    : context.borderColor,
                               ),
                             ),
                             child: Row(
@@ -304,9 +327,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFEF3C7),
+                  color: context.warningBgColor,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFFDE68A), width: 1),
+                  border: Border.all(color: context.warningBorderColor, width: 1),
                 ),
                 child: const Row(
                   children: [
@@ -327,11 +350,10 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Cow Selection Card with Search and QR
+              // Cow Selection Card
               _buildCowSelectionCard(),
 
-              // Show cow list if needed
-              if (_showCowList && !_selectedCow.isNotEmpty) ...[
+              if (_showCowList && _selectedCow.isEmpty) ...[
                 const SizedBox(height: 8),
                 _buildCowList(),
               ],
@@ -383,7 +405,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
               SizedBox(
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: _saveHealthEntry,
+                  onPressed: _submitting ? null : _saveHealthEntry,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFFDC2626),
                     foregroundColor: Colors.white,
@@ -401,7 +423,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 24), // Extra padding at bottom
+              const SizedBox(height: 24),
             ],
           ),
         ),
@@ -412,9 +434,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   Widget _buildCowSelectionCard() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.03),
@@ -445,27 +467,33 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Select Cow',
+                    'Select Animal',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                 ),
+                if (_isLoadingCows)
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
               ],
             ),
             const SizedBox(height: 16),
-            
-            // Selected Cow Display
+
+            // Selected animal display
             if (_selectedCow.isNotEmpty) ...[
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0F9FF),
+                  color: context.skyBgColor,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: const Color(0xFF0EA5E9)),
                 ),
@@ -479,18 +507,18 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                         children: [
                           Text(
                             _selectedCow,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF1E293B),
+                              color: context.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 2),
-                          const Text(
-                            'Cow selected',
+                          Text(
+                            'Animal selected',
                             style: TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF64748B),
+                              color: context.textSecondary,
                             ),
                           ),
                         ],
@@ -498,14 +526,8 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                     ),
                     IconButton(
                       icon: const Icon(Icons.close, size: 18),
-                      color: const Color(0xFF64748B),
-                      onPressed: () {
-                        setState(() {
-                          _selectedCow = '';
-                          _searchController.clear();
-                          _showCowList = true;
-                        });
-                      },
+                      color: context.textSecondary,
+                      onPressed: _clearAnimal,
                     ),
                   ],
                 ),
@@ -513,45 +535,43 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
               const SizedBox(height: 12),
             ],
 
-            // Search and QR Section
+            // Search and QR row
             Row(
               children: [
                 Expanded(
                   child: Container(
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
+                      color: context.bgColor,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: context.borderColor),
                     ),
                     child: Row(
                       children: [
                         const SizedBox(width: 12),
-                        const Icon(Icons.search, color: Color(0xFF64748B), size: 18),
+                        Icon(Icons.search, color: context.textSecondary, size: 18),
                         const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
                             controller: _searchController,
-                            decoration: const InputDecoration(
-                              hintText: 'Search by ID or breed...',
-                              hintStyle: TextStyle(color: Color(0xFF94A3B8)),
+                            decoration: InputDecoration(
+                              hintText: _isLoadingCows
+                                  ? 'Loading animals...'
+                                  : 'Search by tag or breed...',
+                              hintStyle: const TextStyle(color: Color(0xFF94A3B8)),
                               border: InputBorder.none,
-                              contentPadding: EdgeInsets.symmetric(vertical: 12),
+                              contentPadding: const EdgeInsets.symmetric(vertical: 12),
                             ),
-                            onTap: () {
-                              setState(() {
-                                _showCowList = true;
-                              });
-                            },
+                            enabled: !_isLoadingCows,
+                            onTap: () => setState(() => _showCowList = true),
                           ),
                         ),
                         if (_searchController.text.isNotEmpty)
                           IconButton(
                             icon: const Icon(Icons.clear, size: 18),
-                            color: const Color(0xFF64748B),
+                            color: context.textSecondary,
                             onPressed: () {
                               setState(() {
                                 _searchController.clear();
-                                _filteredCows = _cows;
                               });
                             },
                           ),
@@ -583,11 +603,40 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   }
 
   Widget _buildCowList() {
+    if (_isLoadingCows) {
+      return Container(
+        height: 80,
+        decoration: BoxDecoration(
+          color: context.cardColor,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: context.borderColor),
+        ),
+        child: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_filteredCows.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: context.cardColor,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: context.borderColor),
+        ),
+        child: Center(
+          child: Text(
+            _animals.query.isEmpty ? 'No animals found' : 'No results for "${_searchController.text}"',
+            style: TextStyle(color: context.textSecondary, fontSize: 14),
+          ),
+        ),
+      );
+    }
+
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -596,28 +645,34 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
           ),
         ],
       ),
-      constraints: const BoxConstraints(maxHeight: 200),
+      constraints: const BoxConstraints(maxHeight: 220),
       child: Scrollbar(
-        child: ListView.builder(
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (n) => _animals.onScroll(n, threshold: 120),
+          child: ListView.builder(
           shrinkWrap: true,
           padding: EdgeInsets.zero,
-          itemCount: _filteredCows.length,
+          itemCount: _filteredCows.length + (_animals.hasMore ? 1 : 0),
           itemBuilder: (context, index) {
-            final cow = _filteredCows[index];
+            if (index >= _filteredCows.length) {
+              return const Padding(
+                padding: EdgeInsets.all(12),
+                child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+              );
+            }
+            final animal = _filteredCows[index];
+            final tag = animal['tag_number'] ?? 'N/A';
+            final breed = animal['breed'] ?? 'Unknown';
+            final isCalf = animal['is_calf'] == true;
             return Material(
               color: Colors.transparent,
               child: InkWell(
-                onTap: () {
-                  setState(() {
-                    _selectedCow = cow;
-                    _showCowList = false;
-                  });
-                },
+                onTap: () => _selectAnimal(animal),
                 child: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     border: index < _filteredCows.length - 1
-                        ? const Border(bottom: BorderSide(color: Color(0xFFF1F5F9)))
+                        ? Border(bottom: BorderSide(color: context.borderColor))
                         : null,
                   ),
                   child: Row(
@@ -626,13 +681,17 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                         width: 32,
                         height: 32,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFDCFCE7),
+                          color: isCalf
+                              ? const Color(0xFF3B82F6).withOpacity(0.1)
+                              : context.successBorderColor,
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: const Icon(
-                          Icons.agriculture,
+                        child: Icon(
+                          isCalf ? Icons.child_care : Icons.agriculture,
                           size: 16,
-                          color: Color(0xFF16A34A),
+                          color: isCalf
+                              ? const Color(0xFF3B82F6)
+                              : const Color(0xFF16A34A),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -641,18 +700,18 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              cow,
-                              style: const TextStyle(
+                              '$tag ($breed)',
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w500,
-                                color: Color(0xFF1E293B),
+                                color: context.textPrimary,
                               ),
                             ),
                             Text(
-                              'ID: ${cow.split(' ')[0]}',
-                              style: const TextStyle(
+                              isCalf ? 'Calf' : 'Cow',
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: Color(0xFF64748B),
+                                color: context.textSecondary,
                               ),
                             ),
                           ],
@@ -664,7 +723,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
               ),
             );
           },
-        ),
+        )),
       ),
     );
   }
@@ -672,9 +731,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   Widget _buildInputCard(String title, IconData icon, Color iconColor, Widget child) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.03),
@@ -688,7 +747,6 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header
             Row(
               children: [
                 Container(
@@ -698,28 +756,22 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                     color: iconColor.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(
-                    icon,
-                    color: iconColor,
-                    size: 18,
-                  ),
+                  child: Icon(icon, color: iconColor, size: 18),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            
-            // Child widget
             child,
           ],
         ),
@@ -735,9 +787,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: context.bgColor,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
@@ -747,10 +799,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text(
               hint,
-              style: const TextStyle(
-                color: Color(0xFF94A3B8),
-                fontSize: 14,
-              ),
+              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
             ),
           ),
           items: items.map((String item) {
@@ -760,20 +809,17 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
                   item,
-                  style: const TextStyle(
-                    color: Color(0xFF1E293B),
-                    fontSize: 14,
-                  ),
+                  style: TextStyle(color: context.textPrimary, fontSize: 14),
                 ),
               ),
             );
           }).toList(),
           onChanged: onChanged,
-          icon: const Padding(
-            padding: EdgeInsets.only(right: 12),
-            child: Icon(Icons.arrow_drop_down, color: Color(0xFF64748B)),
+          icon: Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Icon(Icons.arrow_drop_down, color: context.textSecondary),
           ),
-          dropdownColor: Colors.white,
+          dropdownColor: context.cardColor,
           borderRadius: BorderRadius.circular(8),
         ),
       ),
@@ -783,9 +829,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   Widget _buildNotesCard() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.03),
@@ -799,7 +845,6 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header
             Row(
               children: [
                 Container(
@@ -809,50 +854,38 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                     color: const Color(0xFF8B5CF6).withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(
-                    Icons.notes,
-                    color: const Color(0xFF8B5CF6),
-                    size: 18,
-                  ),
+                  child: const Icon(Icons.notes, color: Color(0xFF8B5CF6), size: 18),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Notes',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            
-            // Text Field
             Container(
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: context.bgColor,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: context.borderColor),
               ),
               child: TextField(
                 controller: _notesController,
                 maxLines: 4,
-                decoration: InputDecoration(
+                decoration: const InputDecoration(
                   hintText: 'Enter additional notes...',
-                  hintStyle: const TextStyle(
-                    color: Color(0xFF94A3B8),
-                    fontSize: 14,
-                  ),
+                  hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
                   border: InputBorder.none,
-                  contentPadding: const EdgeInsets.all(12),
+                  contentPadding: EdgeInsets.all(12),
                 ),
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: Color(0xFF1E293B),
-                ),
+                style: TextStyle(fontSize: 14, color: context.textPrimary),
               ),
             ),
           ],
@@ -880,124 +913,103 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
       },
     );
     if (picked != null && picked != _selectedDate) {
-      setState(() {
-        _selectedDate = picked;
-      });
+      setState(() => _selectedDate = picked);
     }
   }
 
   void _saveHealthEntry() async {
+    if (_selectedCowTag.isEmpty || _selectedIssue.isEmpty || _selectedTreatment.isEmpty) {
+      _showSnackBar('Please fill all required fields');
+      return;
+    }
+    if (_submitting) return;
+    setState(() => _submitting = true);
 
-  if (_selectedCow.isEmpty ||
-      _selectedIssue.isEmpty ||
-      _selectedTreatment.isEmpty) {
+    try {
+      final entry = HealthEntryModel(
+        cowTag: _selectedCowTag,
+        issue: _selectedIssue,
+        treatment: _selectedTreatment,
+        notes: _notesController.text,
+        date: _selectedDate.toIso8601String().split('T').first,
+        isEmergency: _isEmergency,
+        isFollowUp: _isFollowupRequired,
+      );
 
-    _showSnackBar('Please fill all required fields');
-    return;
-
+      await HealthService.saveHealthEntry(entry);
+      if (!mounted) return;
+      _showSuccessDialog();
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackBar('Failed to save health entry');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
-  try {
-
-    final entry = HealthEntryModel(
-      cowTag: _selectedCow,
-      issue: _selectedIssue,
-      treatment: _selectedTreatment,
-      notes: _notesController.text,
-      date: _selectedDate.toIso8601String(),
-      isEmergency: _isEmergency,
-      isFollowUp: _isFollowupRequired,
-    );
-
-    await HealthService.saveHealthEntry(entry);
-
-    _showSuccessDialog();
-
-  } catch (e) {
-
-    _showSnackBar("Failed to save health entry");
-
-  }
-
-}
-  
   void _showSuccessDialog() {
-
-  showDialog(
-    context: context,
-    builder: (context) => Dialog(
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                color: const Color(0xFFDCFCE7),
-                borderRadius: BorderRadius.circular(30),
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: context.cardColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: context.successBorderColor,
+                  borderRadius: BorderRadius.circular(30),
+                ),
+                child: const Icon(Icons.check, color: Color(0xFF16A34A), size: 30),
               ),
-              child: const Icon(
-                Icons.check,
-                color: Color(0xFF16A34A),
-                size: 30,
+              const SizedBox(height: 16),
+              Text(
+                'Health Entry Saved',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: context.textPrimary,
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Health Entry Saved',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
+              const SizedBox(height: 8),
+              Text(
+                '$_selectedIssue recorded for $_selectedCow.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: context.textSecondary),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '$_selectedIssue recorded for $_selectedCow.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 14,
-                color: Color(0xFF64748B),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  setState(() {
+                    _selectedCow = '';
+                    _selectedCowTag = '';
+                    _selectedIssue = '';
+                    _selectedTreatment = '';
+                    _notesController.clear();
+                    _searchController.clear();
+                    _isEmergency = false;
+                    _isFollowupRequired = false;
+                    _showCowList = false;
+                  });
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFDC2626),
+                ),
+                child: const Text('Add Another'),
               ),
-            ),
-            const SizedBox(height: 20),
-
-            ElevatedButton(
-              onPressed: () {
-
-                Navigator.pop(context);
-
-                setState(() {
-                  _selectedCow = '';
-                  _selectedIssue = '';
-                  _selectedTreatment = '';
-                  _notesController.clear();
-                  _searchController.clear();
-                  _isEmergency = false;
-                  _isFollowupRequired = false;
-                  _showCowList = false;
-                  _filteredCows = _cows;
-                });
-
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFDC2626),
-              ),
-              child: const Text("Add Another"),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
-}
   void _showSnackBar(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

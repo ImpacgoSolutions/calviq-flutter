@@ -1,4 +1,4 @@
-// lib/screens/herd/alerts_screen.dart
+﻿// lib/screens/herd/alerts_screen.dart
 //
 // DAIRYPRO V2 — Farm Alerts Screen
 // Shows all pending livestock management actions:
@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../services/cow_api_service.dart';
 import '../../utils/constants.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
 
 class AlertsScreen extends StatefulWidget {
   const AlertsScreen({super.key});
@@ -61,13 +63,13 @@ class _AlertsScreenState extends State<AlertsScreen> {
     final total = _data['total'] ?? 0;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       body: SafeArea(child: Column(children: [
         _appBar(hp, total),
-        const Divider(height: 1, color: Color(0xFFE7E5E4)),
+        Divider(height: 1, color: context.dividerColor),
         if (!_loading) _filterBar(hp),
         Expanded(child: _loading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF166534)))
+          ? const Center(child: CircularProgressIndicator(color: Color(0xFF166634)))
           : RefreshIndicator(
               onRefresh: _load,
               child: _filtered.isEmpty
@@ -84,25 +86,23 @@ class _AlertsScreenState extends State<AlertsScreen> {
   }
 
   Widget _appBar(double hp, int total) => Container(
-    color: Colors.white,
+    color: context.cardColor,
     padding: EdgeInsets.symmetric(horizontal: hp, vertical: 8),
     child: Row(children: [
       SizedBox(width: 48, height: 48, child: IconButton(
         onPressed: () => context.pop(),
         icon: const Icon(Icons.arrow_back, size: 20), padding: EdgeInsets.zero)),
       Expanded(child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Text('Farm Alerts', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Color(0xFF1E293B))),
+        Text('Farm Alerts', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: context.textPrimary)),
         if (total > 0) Text('$total pending action${total == 1 ? '' : 's'}',
-          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+          style: TextStyle(fontSize: 12, color: context.textSecondary)),
       ]))),
-      SizedBox(width: 48, height: 48, child: IconButton(
-        onPressed: _load,
-        icon: const Icon(Icons.refresh, size: 20), padding: EdgeInsets.zero)),
+      const SizedBox(width: 48, height: 48),
     ]));
 
   Widget _filterBar(double hp) => Container(
     height: 44,
-    color: Colors.white,
+    color: context.cardColor,
     child: ListView(
       scrollDirection: Axis.horizontal,
       padding: EdgeInsets.symmetric(horizontal: hp, vertical: 6),
@@ -116,12 +116,12 @@ class _AlertsScreenState extends State<AlertsScreen> {
             margin: const EdgeInsets.only(right: 8),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
-              color: on ? AppColors.primary : Colors.white,
+              color: on ? AppColors.primary : context.cardColor,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: on ? AppColors.primary : const Color(0xFFE2E8F0))),
+              border: Border.all(color: on ? AppColors.primary : context.borderColor)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Text(f.$2, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600,
-                color: on ? Colors.white : AppColors.textSecondary)),
+                color: on ? Colors.white : context.textSecondary)),
               if (count > 0) ...[
                 const SizedBox(width: 4),
                 Container(
@@ -151,9 +151,9 @@ class _AlertsScreenState extends State<AlertsScreen> {
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE7E5E4)),
+          border: Border.all(color: context.borderColor),
           boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 4, offset: const Offset(0, 2))],
         ),
         child: IntrinsicHeight(child: Row(children: [
@@ -173,21 +173,21 @@ class _AlertsScreenState extends State<AlertsScreen> {
                 Expanded(child: Text(alert['title']?.toString() ?? '',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)))),
+                  style: TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w700, color: context.textPrimary))),
                 _severityBadge(severity, sevColor),
               ]),
               const SizedBox(height: 3),
               Text(alert['message']?.toString() ?? '',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12, color: Color(0xFF64748B))),
+                style: TextStyle(
+                  fontSize: 12, color: context.textSecondary)),
               const SizedBox(height: 6),
               Row(children: [
                 Flexible(
                   child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(6)),
+                    decoration: BoxDecoration(color: context.neutralBgColor, borderRadius: BorderRadius.circular(6)),
                     child: Text(alert['tag_number']?.toString() ?? '',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -195,13 +195,13 @@ class _AlertsScreenState extends State<AlertsScreen> {
                 const SizedBox(width: 6),
                 if (isCalf)
                   Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(color: const Color(0xFFFCE7F3), borderRadius: BorderRadius.circular(6)),
+                    decoration: BoxDecoration(color: context.pinkBgColor, borderRadius: BorderRadius.circular(6)),
                     child: const Text('Calf', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFFEC4899)))),
               ]),
             ]))),
-          const Padding(
-            padding: EdgeInsets.only(right: 12),
-            child: Icon(Icons.chevron_right, size: 18, color: Color(0xFFCBD5E1))),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Icon(Icons.chevron_right, size: 18, color: context.iconColor)),
         ])),
       ),
     );
@@ -212,34 +212,24 @@ class _AlertsScreenState extends State<AlertsScreen> {
     decoration: BoxDecoration(color: c.withOpacity(0.1), borderRadius: BorderRadius.circular(6)),
     child: Text(severity.toUpperCase(), style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: c)));
 
-  Widget _emptyState() => ListView(
-    physics: const AlwaysScrollableScrollPhysics(),
-    children: [
-      const SizedBox(height: 80),
-      const Icon(Icons.check_circle_outline, size: 64, color: Color(0xFF10B981)),
-      const SizedBox(height: 16),
-      const Text('No Pending Alerts', textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
-      const SizedBox(height: 8),
-      Text(_filter == 'all' ? 'All animals are on track.' : 'No ${_filterLabel(_filter)} alerts.',
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 14, color: Color(0xFF64748B))),
-    ]);
-
-  String _filterLabel(String f) => _filters.firstWhere((x) => x.$1 == f, orElse: () => (f, f)).$2;
+  Widget _emptyState() => const EmptyStateWidget(
+    icon: Icons.notifications_none_rounded,
+    title: 'No Alerts',
+    subtitle: 'You\'re all caught up! Alerts and reminders will appear here when they arise.',
+  );
 
   Color _severityColor(String s) => switch (s) {
     'critical' => const Color(0xFFDC2626),
     'high'     => const Color(0xFFEA580C),
     'medium'   => const Color(0xFFF59E0B),
-    _          => const Color(0xFF6B7280),
+    _          => context.textSecondary,
   };
 
   (IconData, Color) _alertConfig(String type) => switch (type) {
     'calving_due'      => (Icons.child_friendly,         const Color(0xFF7C3AED)),
     'dry_off_due'      => (Icons.wb_sunny,               const Color(0xFFF59E0B)),
     'heat_return'      => (Icons.favorite,               const Color(0xFFEC4899)),
-    'open_cow'         => (Icons.radio_button_unchecked, const Color(0xFF6B7280)),
+    'open_cow'         => (Icons.radio_button_unchecked, context.textSecondary),
     'weaning_due'      => (Icons.no_food,                const Color(0xFF3B82F6)),
     'insurance_expiry' => (Icons.shield,                 const Color(0xFF059669)),
     _                  => (Icons.notifications,          const Color(0xFF64748B)),

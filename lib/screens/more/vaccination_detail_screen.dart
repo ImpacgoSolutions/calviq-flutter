@@ -1,8 +1,8 @@
-// lib/screens/health/vaccination_detail_screen.dart
+﻿// lib/screens/health/vaccination_detail_screen.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/health_management_service.dart';
-import '../../utils/constants.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class VaccinationDetailScreen extends StatefulWidget {
   final String vaccinationId;
@@ -74,11 +74,11 @@ class _VaccinationDetailScreenState extends State<VaccinationDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
         title: const Text('Vaccination Details'),
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF1E293B),
+        backgroundColor: context.surfaceColor,
+        foregroundColor: context.textPrimary,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
@@ -97,7 +97,7 @@ class _VaccinationDetailScreenState extends State<VaccinationDetailScreen> {
                           size: 48, color: Color(0xFFEF4444)),
                       const SizedBox(height: 16),
                       Text(_error!,
-                          style: const TextStyle(color: Color(0xFF6B7280))),
+                          style: TextStyle(color: context.textSecondary)),
                       const SizedBox(height: 24),
                       ElevatedButton(
                         onPressed: _fetchDetail,
@@ -108,14 +108,18 @@ class _VaccinationDetailScreenState extends State<VaccinationDetailScreen> {
                     ],
                   ),
                 )
-              : SingleChildScrollView(
+              : RefreshIndicator(
+                  onRefresh: _fetchDetail,
+                  color: const Color(0xFF166634),
+                  child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     children: [
                       // Main card
                       Container(
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: context.cardColor,
                           borderRadius: BorderRadius.circular(16),
                           boxShadow: [
                             BoxShadow(
@@ -132,7 +136,7 @@ class _VaccinationDetailScreenState extends State<VaccinationDetailScreen> {
                             Container(
                               padding: const EdgeInsets.all(20),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF0FDF4),
+                                color: context.successBgColor,
                                 borderRadius: const BorderRadius.only(
                                   topLeft: Radius.circular(16),
                                   topRight: Radius.circular(16),
@@ -144,7 +148,7 @@ class _VaccinationDetailScreenState extends State<VaccinationDetailScreen> {
                                     width: 48,
                                     height: 48,
                                     decoration: BoxDecoration(
-                                      color: Colors.white,
+                                      color: context.cardColor,
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: const Center(
@@ -164,19 +168,19 @@ class _VaccinationDetailScreenState extends State<VaccinationDetailScreen> {
                                         Text(
                                           _data?['vaccine_name'] ??
                                               'Unknown Vaccine',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 20,
                                             fontWeight: FontWeight.w700,
-                                            color: Color(0xFF1E293B),
+                                            color: context.textPrimary,
                                           ),
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
                                           _data?['disease'] ??
                                               'No disease specified',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 14,
-                                            color: Color(0xFF6B7280),
+                                            color: context.textSecondary,
                                           ),
                                         ),
                                       ],
@@ -193,14 +197,14 @@ class _VaccinationDetailScreenState extends State<VaccinationDetailScreen> {
                                 children: [
                                   Row(
                                     children: [
-                                      const Icon(Icons.calendar_today,
-                                          size: 16, color: Color(0xFF6B7280)),
+                                      Icon(Icons.calendar_today,
+                                          size: 16, color: context.textSecondary),
                                       const SizedBox(width: 8),
                                       Text(
                                         _formatDate(_data?['scheduled_date']),
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 14,
-                                          color: Color(0xFF6B7280),
+                                          color: context.textSecondary,
                                         ),
                                       ),
                                     ],
@@ -208,15 +212,15 @@ class _VaccinationDetailScreenState extends State<VaccinationDetailScreen> {
                                   const SizedBox(height: 12),
                                   Row(
                                     children: [
-                                      const Icon(Icons.location_on,
-                                          size: 16, color: Color(0xFF6B7280)),
+                                      Icon(Icons.location_on,
+                                          size: 16, color: context.textSecondary),
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
                                           _getTargetSummary(),
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 14,
-                                            color: Color(0xFF6B7280),
+                                            color: context.textSecondary,
                                           ),
                                         ),
                                       ),
@@ -243,19 +247,19 @@ class _VaccinationDetailScreenState extends State<VaccinationDetailScreen> {
                                 ],
                               ),
                             ),
-                            const Divider(height: 1, color: Color(0xFFE5E7EB)),
+                            Divider(height: 1, color: context.borderColor),
                             // Additional Information section
                             Padding(
                               padding: const EdgeInsets.all(20),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
+                                  Text(
                                     'Additional Information',
                                     style: TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w700,
-                                      color: Color(0xFF1E293B),
+                                      color: context.textPrimary,
                                     ),
                                   ),
                                   const SizedBox(height: 16),
@@ -279,6 +283,7 @@ class _VaccinationDetailScreenState extends State<VaccinationDetailScreen> {
                       ),
                     ],
                   ),
+                  ),
                 ),
     );
   }
@@ -293,19 +298,19 @@ class _VaccinationDetailScreenState extends State<VaccinationDetailScreen> {
             width: 120,
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF6B7280),
+                color: context.textSecondary,
               ),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
-                color: Color(0xFF1E293B),
+                color: context.textPrimary,
               ),
             ),
           ),

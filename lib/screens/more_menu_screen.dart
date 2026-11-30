@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/auth/auth_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class MoreMenuScreen extends StatefulWidget {
   const MoreMenuScreen({super.key});
@@ -35,7 +37,7 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
     if (!mounted) return;
     setState(() {
       _isAdmin = role == 'admin';
-      _userRole = role == 'admin' ? 'Admin Access' : 'Staff Access';
+      _userRole = role == 'admin' ? 'Admin Access'.tr() : 'Staff Access'.tr();
     });
   }
 
@@ -44,178 +46,178 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
     final menuItems = [
       _MenuItem(
         icon: Icons.layers,
-        label: 'Block Management',
+        label: 'more_block_mgmt'.tr(),
         color: const Color(0xFF2563EB),
-        bgColor: const Color(0xFFDBEAFE),
+        bgColor: context.infoBgColor,
         route: '/more/block-management',
       ),
       _MenuItem(
         icon: Icons.inventory,
-        label: 'Inventory & Stock',
+        label: 'more_inventory'.tr(),
         color: const Color(0xFFD97706),
-        bgColor: const Color(0xFFFEF3C7),
+        bgColor: context.warningBgColor,
         route: '/inventory',
       ),
       _MenuItem(
         icon: Icons.assignment,
-        label: 'Reports',
+        label: 'reports_pdf'.tr(),
         color: const Color(0xFF16A34A),
-        bgColor: const Color(0xFFDCFCE7),
+        bgColor: context.successBgColor,
         route: '/health/reports',
       ),
       _MenuItem(
         icon: Icons.pregnant_woman,
-        label: 'Reproduction',
+        label: 'breeding_reproduction'.tr(),
         color: const Color(0xFF7C3AED),
-        bgColor: const Color(0xFFEDE9FE),
+        bgColor: context.purpleBgColor,
         route: '/herd/reproduction',
       ),
       _MenuItem(
         icon: Icons.grass,
-        label: 'Feed & Nutrition',
+        label: 'more_feed'.tr(),
         color: const Color(0xFF166534),
-        bgColor: const Color(0xFFDCFCE7),
+        bgColor: context.successBgColor,
         route: '/feed',
       ),
       _MenuItem(
         icon: Icons.account_balance_wallet,
-        label: 'Finance & Analytics',
+        label: 'more_finance'.tr(),
         color: const Color(0xFFB45309),
-        bgColor: const Color(0xFFFEF3C7),
+        bgColor: context.warningBgColor,
         route: '/finance',
       ),
       _MenuItem(
         icon: Icons.verified_user_outlined,
-        label: 'Compliance & Reporting',
+        label: 'more_compliance'.tr(),
         color: const Color(0xFFDC2626),
-        bgColor: const Color(0xFFFEE2E2),
+        bgColor: context.errorBgColor,
         route: '/compliance',
       ),
       _MenuItem(
         icon: Icons.task_alt,
-        label: 'Task Manager',
+        label: 'more_tasks'.tr(),
         color: const Color(0xFFEA580C),
-        bgColor: const Color(0xFFFFF7ED),
+        bgColor: context.amberBgColor,
         route: '/tasks',
       ),
       _MenuItem(
         icon: Icons.male,
-        label: 'Bull & Breeding',
+        label: 'more_breeding'.tr(),
         color: const Color(0xFF7C3AED),
-        bgColor: const Color(0xFFEDE9FE),
+        bgColor: context.purpleBgColor,
         route: '/herd/bulls',
       ),
       _MenuItem(
         icon: Icons.vaccines,
-        label: 'Insemination Log',
+        label: 'breeding_insemination'.tr(),
         color: const Color(0xFF7C3AED),
-        bgColor: const Color(0xFFEDE9FE),
+        bgColor: context.purpleBgColor,
         route: '/breeding/insemination',
       ),
       _MenuItem(
         icon: Icons.favorite,
-        label: 'Heat Detection',
+        label: 'breeding_heat_detection'.tr(),
         color: const Color(0xFFDB2777),
-        bgColor: const Color(0xFFFCE7F3),
+        bgColor: context.pinkBgColor,
         route: '/breeding/heat-detection',
       ),
       _MenuItem(
         icon: Icons.child_friendly,
-        label: 'Calving Records',
+        label: 'breeding_calving_records'.tr(),
         color: const Color(0xFF059669),
-        bgColor: const Color(0xFFD1FAE5),
+        bgColor: context.successBgColor,
         route: '/herd/calvings',
       ),
       _MenuItem(
         icon: Icons.grass,
-        label: 'Dry Cow Management',
+        label: 'breeding_dry_cow'.tr(),
         color: const Color(0xFF059669),
-        bgColor: const Color(0xFFD1FAE5),
+        bgColor: context.successBgColor,
         route: '/herd/dry-cows',
       ),
       _MenuItem(
         icon: Icons.monitor_weight_outlined,
-        label: 'Body Condition Score',
+        label: 'breeding_bcs'.tr(),
         color: const Color(0xFF4F46E5),
-        bgColor: const Color(0xFFE0E7FF),
+        bgColor: context.purpleBgColor,
         route: '/herd/bcs',
       ),
       _MenuItem(
         icon: Icons.medical_services_outlined,
-        label: 'Mastitis Records',
+        label: 'health_title'.tr(),
         color: const Color(0xFFDC2626),
-        bgColor: const Color(0xFFFEE2E2),
+        bgColor: context.errorBgColor,
         route: '/health/mastitis',
-      ),
+      ), 
       _MenuItem(
         icon: Icons.people_alt_outlined,
-        label: 'Staff Attendance',
+        label: 'staff_attendance'.tr(),
         color: const Color(0xFF0891B2),
-        bgColor: const Color(0xFFCFFAFE),
+        bgColor: context.skyBgColor,
         route: '/staff/attendance',
       ),
       _MenuItem(
         icon: Icons.payments_outlined,
-        label: 'Staff Payroll',
+        label: 'staff_payroll'.tr(),
         color: const Color(0xFF0891B2),
-        bgColor: const Color(0xFFCFFAFE),
+        bgColor: context.skyBgColor,
         route: '/staff/payroll',
       ),
       _MenuItem(
         icon: Icons.pregnant_woman_outlined,
-        label: 'Pregnancy Scan',
+        label: 'breeding_pregnancy_scan'.tr(),
         color: const Color(0xFF7C3AED),
-        bgColor: const Color(0xFFEDE9FE),
+        bgColor: context.purpleBgColor,
         route: '/breeding/pregnancy-scan',
       ),
       _MenuItem(
         icon: Icons.calendar_month_outlined,
-        label: 'Calving Calendar',
+        label: 'breeding_calving_calendar'.tr(),
         color: const Color(0xFF059669),
-        bgColor: const Color(0xFFD1FAE5),
+        bgColor: context.successBgColor,
         route: '/herd/calving-calendar',
       ),
       _MenuItem(
         icon: Icons.water_drop_outlined,
-        label: 'Individual Cow SCC',
+        label: 'milk_quality_alerts_label'.tr(),
         color: const Color(0xFF7C3AED),
-        bgColor: const Color(0xFFEDE9FE),
+        bgColor: context.purpleBgColor,
         route: '/milk/cow-scc',
       ),
       _MenuItem(
         icon: Icons.build_outlined,
-        label: 'Equipment Maintenance',
+        label: 'maintenance_title'.tr(),
         color: const Color(0xFFF97316),
-        bgColor: const Color(0xFFFFF7ED),
+        bgColor: context.amberBgColor,
         route: '/maintenance/equipment',
       ),
       _MenuItem(
         icon: Icons.water_outlined,
-        label: 'Water Management',
+        label: 'water_title'.tr(),
         color: const Color(0xFF0EA5E9),
-        bgColor: const Color(0xFFE0F2FE),
+        bgColor: context.skyBgColor,
         route: '/farm/water',
       ),
       _MenuItem(
         icon: Icons.picture_as_pdf_outlined,
-        label: 'PDF Reports',
+        label: 'reports_pdf'.tr(),
         color: const Color(0xFFDC2626),
-        bgColor: const Color(0xFFFEE2E2),
+        bgColor: context.errorBgColor,
         route: '/reports/pdf',
       ),
       if (_isAdmin)
         _MenuItem(
           icon: Icons.people,
-          label: 'User Management',
+          label: 'staff_management'.tr(),
           color: const Color(0xFF0891B2),
-          bgColor: const Color(0xFFCFFAFE),
+          bgColor: context.skyBgColor,
           route: '/more/staff-management',
         ),
       _MenuItem(
         icon: Icons.settings,
-        label: 'Settings',
+        label: 'more_settings'.tr(),
         color: const Color(0xFF57534E),
-        bgColor: const Color(0xFFF5F5F4),
+        bgColor: context.iconBoxColor,
         route: '/more/settings',
       ),
     ];
@@ -223,29 +225,29 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
     final quickLinks = [
       _QuickLink(
         icon: Icons.qr_code,
-        label: 'QR Scanner',
+        label: 'more_qr_scanner'.tr(),
         color: const Color(0xFF0891B2),
-        bgColor: const Color(0xFFCFFAFE),
+        bgColor: context.skyBgColor,
         route: '/more/qr-scanner',
       ),
       _QuickLink(
         icon: Icons.help_outline,
-        label: 'Help Center',
+        label: 'more_help_center'.tr(),
         color: const Color(0xFF4F46E5),
-        bgColor: const Color(0xFFE0E7FF),
+        bgColor: context.purpleBgColor,
         route: '/more/help-center',
       ),
       _QuickLink(
         icon: Icons.info_outline,
-        label: 'About',
+        label: 'more_about'.tr(),
         color: const Color(0xFF059669),
-        bgColor: const Color(0xFFD1FAE5),
+        bgColor: context.successBgColor,
         route: '/more/about',
       ),
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       body: SafeArea(
         bottom: false,
         child: Center(
@@ -302,7 +304,7 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             const Text(
-                              'Farm Manager',
+                              'CALVIQ',
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w700,
@@ -349,7 +351,7 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
                             style: TextStyle(
                               fontSize: _responsiveFontSize(11),
                               fontWeight: FontWeight.w600,
-                              color: const Color(0xFF64748B),
+                              color: context.textSecondary,
                               letterSpacing: 0.5,
                             ),
                           ),
@@ -374,7 +376,7 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
                             style: TextStyle(
                               fontSize: _responsiveFontSize(11),
                               fontWeight: FontWeight.w600,
-                              color: const Color(0xFF64748B),
+                              color: context.textSecondary,
                               letterSpacing: 0.5,
                             ),
                           ),
@@ -393,7 +395,7 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
                             style: TextStyle(
                               fontSize: _responsiveFontSize(11),
                               fontWeight: FontWeight.w600,
-                              color: const Color(0xFF64748B),
+                              color: context.textSecondary,
                               letterSpacing: 0.5,
                             ),
                           ),
@@ -402,12 +404,14 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
                             context,
                             _MenuItem(
                               icon: Icons.update,
-                              label: 'App Version 1.0.0',
+                              label: 'about_version'.tr(),
                               color: const Color(0xFF57534E),
-                              bgColor: const Color(0xFFF5F5F4),
+                              bgColor: context.iconBoxColor,
                               route: '/more/about',
                             ),
                           ),
+                          const SizedBox(height: 12),
+                          _buildDeleteAccountButton(context),
                           const SizedBox(height: 12),
                           _buildLogoutButton(context),
                           const SizedBox(height: 32),
@@ -434,9 +438,9 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
         borderRadius: BorderRadius.circular(12),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardColor,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE7E5E4), width: 1),
+            border: Border.all(color: context.borderColor, width: 1),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.05),
@@ -466,7 +470,7 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
                   style: TextStyle(
                     fontSize: _responsiveFontSize(12),
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFF1E293B),
+                    color: context.textPrimary,
                   ),
                 ),
               ],
@@ -480,9 +484,9 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
   Widget _buildMenuItem(BuildContext context, _MenuItem item) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE7E5E4), width: 1),
+        border: Border.all(color: context.borderColor, width: 1),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.05),
@@ -517,11 +521,64 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
                     style: TextStyle(
                       fontSize: _responsiveFontSize(14),
                       fontWeight: FontWeight.w600,
-                      color: const Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                 ),
-                const Icon(Icons.arrow_forward_ios, size: 16, color: Color(0xFF64748B)),
+                Icon(Icons.arrow_forward_ios, size: 16, color: context.textSecondary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDeleteAccountButton(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: context.cardColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFECACA), width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 3,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => context.push('/more/delete-account'),
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEE2E2),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Icon(Icons.delete_forever_outlined,
+                      size: 20, color: Color(0xFFDC2626)),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    'Delete Account',
+                    style: TextStyle(
+                      fontSize: _responsiveFontSize(14),
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFFDC2626),
+                    ),
+                  ),
+                ),
+                Icon(Icons.arrow_forward_ios,
+                    size: 16, color: context.textSecondary),
               ],
             ),
           ),
@@ -533,9 +590,9 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
   Widget _buildLogoutButton(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFFEE2E2), width: 1),
+        border: Border.all(color: context.errorBgColor, width: 1),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.05),
@@ -556,16 +613,16 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEE2E2),
+                    color: context.errorBgColor,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: const Icon(Icons.logout, size: 20, color: Color(0xFFDC2626)),
                 ),
                 const SizedBox(width: 16),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Log Out',
-                    style: TextStyle(
+                    'nav_log_out'.tr(),
+                    style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                       color: Color(0xFFDC2626),
@@ -585,19 +642,19 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
       context: outerContext,
       barrierDismissible: true,
       builder: (dialogContext) => AlertDialog(
-        title: const Text(
-          'Log Out',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+        title: Text(
+          'nav_log_out'.tr(),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: outerContext.textPrimary),
         ),
-        content: const Text(
-          'Are you sure you want to log out?',
-          style: TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+        content: Text(
+          'nav_logout_confirm'.tr(),
+          style: TextStyle(fontSize: 14, color: outerContext.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             style: TextButton.styleFrom(foregroundColor: const Color(0xFF64748B)),
-            child: const Text('Cancel'),
+            child: Text('common_cancel'.tr()),
           ),
           ElevatedButton(
             onPressed: () {
@@ -609,11 +666,11 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
-            child: const Text('Log Out'),
+            child: Text('nav_log_out'.tr()),
           ),
         ],
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        backgroundColor: Colors.white,
+        backgroundColor: outerContext.cardColor,
       ),
     );
   }
@@ -632,7 +689,7 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Logout failed. Please try again.'), backgroundColor: Color(0xFFDC2626)),
+            SnackBar(content: Text('nav_logout_error'.tr()), backgroundColor: const Color(0xFFDC2626)),
           );
         }
       }

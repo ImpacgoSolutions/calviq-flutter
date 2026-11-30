@@ -1,13 +1,14 @@
-import 'dart:convert';
-import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+﻿import 'package:flutter/material.dart';
+import 'package:calviq/widgets/report_truncation_note.dart';
+import '../../../widgets/export_sheet.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:intl/intl.dart';
-import '../../../utils/constants.dart';
-import '../../../services/auth/api_client.dart';
+import '../../../services/report_service.dart';
+import 'package:calviq/utils/app_theme.dart';
+import 'package:calviq/widgets/custom_date_range_picker.dart';
 
 class InventoryReportDetailScreen extends StatefulWidget {
   const InventoryReportDetailScreen({super.key});
@@ -21,7 +22,9 @@ class _InventoryReportDetailScreenState
   String _filter = 'month';
   bool _isLoading = true;
   Map<String, dynamic> _data = {};
-  final List<String> _filters = ['day', 'week', 'month'];
+  DateTime? _customStart;
+  DateTime? _customEnd;
+  final List<String> _filters = ['day', 'week', 'month', 'custom'];
 
   static const _amber = Color(0xFFF59E0B);
   static const _darkAmber = Color(0xFFB45309);
@@ -32,14 +35,30 @@ class _InventoryReportDetailScreenState
     _loadReport();
   }
 
+  Future<void> _pickRange() async {
+    final now = DateTime.now();
+    final range = await showCustomDateRangePicker(
+      context,
+      initialStart: _customStart ?? now.subtract(const Duration(days: 30)),
+      initialEnd:   _customEnd   ?? now,
+      accentColor:  const Color(0xFFB45309),
+    );
+    if (range != null) {
+      setState(() { _filter = 'custom'; _customStart = range.start; _customEnd = range.end; });
+      _loadReport();
+    }
+  }
+
   Future<void> _loadReport() async {
     if (!mounted) return;
     setState(() => _isLoading = true);
     try {
-      final res = await ApiClient.get('/reports/inventory?filter=$_filter');
-      if (res is Map<String, dynamic> && mounted) {
-        setState(() => _data = res);
-      }
+      final res = await ReportService.fetchInventoryReport(
+        filter:    _filter,
+        startDate: _customStart != null ? DateFormat('yyyy-MM-dd').format(_customStart!) : null,
+        endDate:   _customEnd   != null ? DateFormat('yyyy-MM-dd').format(_customEnd!)   : null,
+      );
+      if (mounted) setState(() => _data = res);
     } catch (e) {
       if (mounted) _showSnack('Unable to load report — check connection');
     } finally {
@@ -70,15 +89,16 @@ class _InventoryReportDetailScreenState
   }
 
   String _getDateRange() {
+    if (_filter == 'custom' && _customStart != null && _customEnd != null) {
+      return '${DateFormat('dd MMM').format(_customStart!)} – ${DateFormat('dd MMM yyyy').format(_customEnd!)}';
+    }
     final now = DateTime.now();
     switch (_filter) {
-      case 'day':
-        return DateFormat('dd MMM yyyy').format(now);
+      case 'day':  return DateFormat('dd MMM yyyy').format(now);
       case 'week':
         final s = now.subtract(Duration(days: now.weekday - 1));
         return '${DateFormat('dd MMM').format(s)} – ${DateFormat('dd MMM yyyy').format(s.add(const Duration(days: 6)))}';
-      default:
-        return DateFormat('MMMM yyyy').format(now);
+      default:     return DateFormat('MMMM yyyy').format(now);
     }
   }
 
@@ -175,6 +195,15 @@ class _InventoryReportDetailScreenState
               style: pw.TextStyle(
                   fontSize: 10, fontWeight: isHeader ? pw.FontWeight.bold : pw.FontWeight.normal)));
 
+  // Export (Excel / CSV) with the period currently shown.
+  void _export() {
+    final range = exportRangeForFilter(_filter, _customStart, _customEnd);
+    showExportSheet(context,
+      reportTypes: const ['inventory_movements'],
+      start: range.start, end: range.end,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final summary = _data['summary'] ?? {};
@@ -182,8 +211,12 @@ class _InventoryReportDetailScreenState
     final net = double.tryParse(summary['net_movement']?.toString() ?? '0') ?? 0;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
-      body: CustomScrollView(
+      backgroundColor: context.bgColor,
+      body: RefreshIndicator(
+        onRefresh: _loadReport,
+        color: const Color(0xFF166634),
+        child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverAppBar(
             expandedHeight: 180,
@@ -194,6 +227,7 @@ class _InventoryReportDetailScreenState
               onPressed: () => Navigator.pop(context),
             ),
             actions: [
+              IconButton(icon: const Icon(Icons.file_download_outlined, color: Colors.white), tooltip: 'Export', onPressed: _export),
               IconButton(
                 icon: const Icon(Icons.picture_as_pdf_rounded, color: Colors.white),
                 onPressed: _sharePDF,
@@ -236,20 +270,27 @@ class _InventoryReportDetailScreenState
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: _filters.map((f) {
                     final sel = _filter == f;
+                    final label = f == 'custom'
+                        ? (sel && _customStart != null ? DateFormat('dd MMM').format(_customStart!) : 'CUSTOM')
+                        : f.toUpperCase();
                     return GestureDetector(
-                      onTap: () => setState(() {
-                        _filter = f;
-                        _loadReport();
-                      }),
+                      onTap: () {
+                        if (f == 'custom') {
+                          _pickRange();
+                        } else {
+                          setState(() { _filter = f; _customStart = null; _customEnd = null; });
+                          _loadReport();
+                        }
+                      },
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 200),
                         margin: const EdgeInsets.symmetric(horizontal: 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                         decoration: BoxDecoration(
                           color: sel ? Colors.white : Colors.white.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: Text(f.toUpperCase(),
+                        child: Text(label,
                             style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -264,7 +305,7 @@ class _InventoryReportDetailScreenState
           if (_isLoading)
             const SliverFillRemaining(
                 child: Center(child: CircularProgressIndicator(color: _amber)))
-          else
+          else ...[
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -274,10 +315,10 @@ class _InventoryReportDetailScreenState
                     // Stat Cards
                     Row(children: [
                       _statCard('Total In', _fmt(summary['total_in']), 'Units',
-                          Icons.arrow_downward_rounded, const Color(0xFF10B981), const Color(0xFFF0FDF4)),
+                          Icons.arrow_downward_rounded, const Color(0xFF10B981), context.successBgColor),
                       const SizedBox(width: 10),
                       _statCard('Total Out', _fmt(summary['total_out']), 'Units',
-                          Icons.arrow_upward_rounded, const Color(0xFFEF4444), const Color(0xFFFEF2F2)),
+                          Icons.arrow_upward_rounded, const Color(0xFFEF4444), context.errorBgColor),
                     ]),
                     const SizedBox(height: 10),
                     _wideStatCard(
@@ -286,21 +327,21 @@ class _InventoryReportDetailScreenState
                       'Units',
                       net >= 0 ? Icons.trending_up_rounded : Icons.trending_down_rounded,
                       net >= 0 ? const Color(0xFF10B981) : const Color(0xFFEF4444),
-                      net >= 0 ? const Color(0xFFF0FDF4) : const Color(0xFFFEF2F2),
+                      net >= 0 ? context.successBgColor : context.errorBgColor,
                     ),
                     const SizedBox(height: 24),
 
                     // Chart
-                    const Text('STOCK MOVEMENT TREND',
+                    Text('STOCK MOVEMENT TREND',
                         style: TextStyle(
                             fontSize: 11, fontWeight: FontWeight.w800,
-                            color: Color(0xFF64748B), letterSpacing: 0.8)),
+                            color: context.textSecondary, letterSpacing: 0.8)),
                     const SizedBox(height: 10),
                     Container(
                       height: 200,
                       padding: const EdgeInsets.fromLTRB(12, 16, 16, 8),
                       decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: context.cardColor,
                           borderRadius: BorderRadius.circular(16),
                           boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 10)]),
                       child: _buildChart().isEmpty
@@ -311,7 +352,7 @@ class _InventoryReportDetailScreenState
                                 show: true,
                                 drawVerticalLine: false,
                                 getDrawingHorizontalLine: (_) =>
-                                    FlLine(color: const Color(0xFFF1F5F9), strokeWidth: 1),
+                                    FlLine(color: context.neutralBgColor, strokeWidth: 1),
                               ),
                               borderData: FlBorderData(show: false),
                               titlesData: FlTitlesData(show: false),
@@ -330,21 +371,35 @@ class _InventoryReportDetailScreenState
                     const SizedBox(height: 24),
 
                     // List
-                    const Text('INVENTORY MOVEMENTS',
+                    Text('INVENTORY MOVEMENTS',
                         style: TextStyle(
                             fontSize: 11, fontWeight: FontWeight.w800,
-                            color: Color(0xFF64748B), letterSpacing: 0.8)),
+                            color: context.textSecondary, letterSpacing: 0.8)),
                     const SizedBox(height: 10),
                     if (list.isEmpty)
-                      _emptyState('No inventory movements found')
-                    else
-                      ...list.map((r) => _inventoryRow(r)),
-                    const SizedBox(height: 20),
+                      _emptyState('No inventory movements found'),
+                    if (_data['detail_truncated'] == true)
+                      ReportTruncationNote(
+                        shown: (list as List).length,
+                        total: _data['detail_total'],
+                        onExport: _export,
+                      ),
                   ],
                 ),
               ),
             ),
+            // Rows are built as they scroll into view (a year can hold
+            // thousands of item-days); same row widget as before.
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+              sliver: SliverList.builder(
+                itemCount: (list as List).length,
+                itemBuilder: (context, i) => _inventoryRow(list[i]),
+              ),
+            ),
+          ],
         ],
+        ),
       ),
     );
   }
@@ -354,7 +409,7 @@ class _InventoryReportDetailScreenState
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardColor,
             borderRadius: BorderRadius.circular(14),
             boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8, offset: const Offset(0, 2))]),
         child: Row(children: [
@@ -366,7 +421,7 @@ class _InventoryReportDetailScreenState
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: color)),
-            Text(title, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+            Text(title, style: TextStyle(fontSize: 11, color: context.textSecondary)),
           ])),
         ]),
       ),
@@ -377,7 +432,7 @@ class _InventoryReportDetailScreenState
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(14),
           boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8, offset: const Offset(0, 2))]),
       child: Row(children: [
@@ -389,7 +444,7 @@ class _InventoryReportDetailScreenState
         const SizedBox(width: 12),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
-          Text(title, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+          Text(title, style: TextStyle(fontSize: 12, color: context.textSecondary)),
         ]),
       ]),
     );
@@ -402,7 +457,7 @@ class _InventoryReportDetailScreenState
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
           boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 6, offset: const Offset(0, 2))]),
       child: Row(children: [
@@ -414,10 +469,10 @@ class _InventoryReportDetailScreenState
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(r['item_name'] ?? 'Unknown',
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Color(0xFF0F172A))),
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: context.textPrimary)),
           const SizedBox(height: 2),
           Text('${r['category'] ?? '—'} · ${_fmtDate(r['date'])}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+              style: TextStyle(fontSize: 12, color: context.textSecondary)),
         ])),
         Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text('Out: ${totalOut.toStringAsFixed(0)}',
@@ -427,7 +482,7 @@ class _InventoryReportDetailScreenState
           Text('Stock: ${stock.toStringAsFixed(0)}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+              style: TextStyle(fontSize: 12, color: context.textSecondary)),
         ])),
       ]),
     );

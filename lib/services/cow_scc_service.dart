@@ -32,6 +32,11 @@ class CowSccService {
     await ApiClient.delete('/cow-scc/$id');
   }
 
+  static Future<Map<String, dynamic>> estimateScc(String cowTag) async {
+    final r = await ApiClient.get('/scc/estimate?cow_tag=${Uri.encodeComponent(cowTag)}');
+    return r is Map<String, dynamic> ? r : {};
+  }
+
   static String sccCategory(int sccValue) {
     if (sccValue < 100000) return 'Excellent';
     if (sccValue < 200000) return 'Good';

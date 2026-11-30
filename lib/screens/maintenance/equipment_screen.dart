@@ -1,5 +1,9 @@
-import 'package:flutter/material.dart';
-import 'package:dfms/services/equipment_service.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:calviq/services/equipment_service.dart';
+import 'package:calviq/services/ocr_service.dart';
+import 'package:calviq/services/paginated_list_controller.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
 
 class EquipmentScreen extends StatefulWidget {
   const EquipmentScreen({super.key});
@@ -12,13 +16,19 @@ class _EquipmentScreenState extends State<EquipmentScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabs;
 
+  // Both lists load 50 at a time from the server (cursor paging) and are
+  // built lazily; the next page loads near the bottom of each tab.
+  final PaginatedListController _equipList = PaginatedListController(
+      endpoint: EquipmentService.equipmentEndpoint, pageSize: 50);
+  final PaginatedListController _logList = PaginatedListController(
+      endpoint: EquipmentService.maintenanceLogsEndpoint(), pageSize: 50);
+
   List<Map<String, dynamic>> _equipment = [];
   List<Map<String, dynamic>> _allLogs = [];
-  bool _loadingEquipment = true;
-  bool _loadingLogs = true;
+  bool get _loadingEquipment => _equipList.isLoading || !_equipList.hasStarted;
+  bool get _loadingLogs => _logList.isLoading || !_logList.hasStarted;
 
   static const _orange = Color(0xFFF97316);
-  static const _bg = Color(0xFFF8FAFC);
 
   @override
   void initState() {
@@ -27,71 +37,89 @@ class _EquipmentScreenState extends State<EquipmentScreen>
     _tabs.addListener(() {
       if (!_tabs.indexIsChanging) setState(() {});
     });
+    _equipList.addListener(_onEquipChanged);
+    _logList.addListener(_onLogsChanged);
     _loadEquipment();
     _loadAllLogs();
+    _checkOverdue();
   }
 
   @override
   void dispose() {
+    _equipList.removeListener(_onEquipChanged);
+    _logList.removeListener(_onLogsChanged);
+    _equipList.dispose();
+    _logList.dispose();
     _tabs.dispose();
     super.dispose();
   }
 
-  Future<void> _loadEquipment() async {
-    setState(() => _loadingEquipment = true);
-    final data = await EquipmentService.getEquipment();
-    if (!mounted) return;
-    setState(() {
-      _equipment = data;
-      _loadingEquipment = false;
-    });
+  void _onEquipChanged() {
+    if (mounted) setState(() => _equipment = _equipList.items);
   }
 
-  Future<void> _loadAllLogs() async {
-    setState(() => _loadingLogs = true);
-    final data = await EquipmentService.getMaintenanceLogs();
-    if (!mounted) return;
-    setState(() {
-      _allLogs = data;
-      _loadingLogs = false;
-    });
+  void _onLogsChanged() {
+    if (mounted) setState(() => _allLogs = _logList.items);
   }
 
-  Future<void> _refreshAll() async {
-    await Future.wait([_loadEquipment(), _loadAllLogs()]);
+  Future<void> _checkOverdue() async {
+    final data = await EquipmentService.getOverdueEquipment();
+    if (!mounted) return;
+    if (data.isNotEmpty) {
+      final names = data.map((e) => e['name']?.toString() ?? '').where((n) => n.isNotEmpty).take(3).join(', ');
+      final extra = data.length > 3 ? ' +${data.length - 3} more' : '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: const Color(0xFFDC2626),
+          duration: const Duration(seconds: 6),
+          content: Row(children: [
+            const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 18),
+            const SizedBox(width: 8),
+            Expanded(child: Text(
+              'Service Overdue: $names$extra',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
+            )),
+          ]),
+          action: SnackBarAction(
+            label: 'View',
+            textColor: Colors.white,
+            onPressed: () => _tabs.animateTo(0),
+          ),
+        ),
+      );
+    }
   }
+
+  Future<void> _loadEquipment() => _equipList.refresh();
+
+  Future<void> _loadAllLogs() => _logList.refresh();
 
   // ── Build ──────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           'Equipment Maintenance',
           style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF1E293B)),
+              color: context.textPrimary),
         ),
         centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: _orange),
-            onPressed: _refreshAll,
-          ),
-        ],
+        actions: const [],
         bottom: TabBar(
           controller: _tabs,
           labelColor: _orange,
-          unselectedLabelColor: const Color(0xFF64748B),
+          unselectedLabelColor: context.textSecondary,
           indicatorColor: _orange,
           tabs: const [
             Tab(text: 'Equipment List'),
@@ -105,6 +133,7 @@ class _EquipmentScreenState extends State<EquipmentScreen>
           _EquipmentTab(
             equipment: _equipment,
             loading: _loadingEquipment,
+            pager: _equipList,
             onRefresh: _loadEquipment,
             onAdd: _showAddEquipmentDialog,
             onTap: _showEquipmentBottomSheet,
@@ -113,6 +142,7 @@ class _EquipmentScreenState extends State<EquipmentScreen>
           _MaintenanceLogTab(
             logs: _allLogs,
             loading: _loadingLogs,
+            pager: _logList,
             onRefresh: _loadAllLogs,
             onDelete: _deleteLog,
           ),
@@ -198,6 +228,7 @@ class _EquipmentScreenState extends State<EquipmentScreen>
     String purchaseDate = '';
     String lastServiceDate = '';
     String nextServiceDate = '';
+    bool ocrBusy = false;
 
     const types = [
       'milking_machine',
@@ -216,12 +247,60 @@ class _EquipmentScreenState extends State<EquipmentScreen>
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSt) => AlertDialog(
+        builder: (ctx, setSt) {
+          Future<void> runOcr() async {
+            setSt(() => ocrBusy = true);
+            try {
+              final file = await OcrService.pickFile();
+              if (file == null) { setSt(() => ocrBusy = false); return; }
+              final result = await OcrService.extract(file, type: 'equipment');
+              final fields = result.fields;
+              // Auto-fill name from OCR
+              if (fields['name'] != null && fields['name']!.isNotEmpty && nameCtrl.text.trim().isEmpty) {
+                nameCtrl.text = fields['name']!;
+              }
+              // Auto-detect type from equipment category field
+              String detectedType = type;
+              final cat = (fields['category'] ?? fields['type'] ?? '').toLowerCase();
+              if (cat.contains('milking') || cat.contains('milk')) detectedType = 'milking_machine';
+              else if (cat.contains('tractor')) detectedType = 'tractor';
+              else if (cat.contains('pump')) detectedType = 'pump';
+              else if (cat.contains('generator') || cat.contains('genset')) detectedType = 'generator';
+              // Auto-fill notes from any additional info
+              if (fields['notes'] != null && fields['notes']!.isNotEmpty && notesCtrl.text.trim().isEmpty) {
+                notesCtrl.text = fields['notes']!;
+              }
+              setSt(() { ocrBusy = false; type = detectedType; });
+            } catch (_) {
+              setSt(() => ocrBusy = false);
+            }
+          }
+
+          return AlertDialog(
           title: const Text('Add Equipment'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // OCR Scan button
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _orange,
+                      side: const BorderSide(color: Color(0xFFF97316)),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    onPressed: ocrBusy ? null : runOcr,
+                    icon: ocrBusy
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFF97316)))
+                        : const Icon(Icons.document_scanner_outlined, size: 18),
+                    label: Text(ocrBusy ? 'Scanning…' : 'Scan Equipment Label / Manual',
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  ),
+                ),
+                const SizedBox(height: 10),
                 _tf(nameCtrl, 'Name*'),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
@@ -294,11 +373,13 @@ class _EquipmentScreenState extends State<EquipmentScreen>
                 });
                 if (!mounted) return;
                 _loadEquipment();
+                _checkOverdue();
               },
               child: const Text('Save'),
             ),
           ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -394,11 +475,50 @@ class _EquipmentScreenState extends State<EquipmentScreen>
   }
 }
 
+// ── Pagination footer (shared by the paged lists below) ───────────────────────
+
+/// Last row of a paged list: spinner while the next page loads (and asks for
+/// it when the list is shorter than the screen), or a retry link on error.
+class _PagerFooter extends StatelessWidget {
+  final PaginatedListController pager;
+  const _PagerFooter({required this.pager});
+
+  static bool shows(PaginatedListController p) => p.hasNext || p.hasError;
+
+  @override
+  Widget build(BuildContext context) {
+    if (pager.hasError) {
+      return Center(
+        child: TextButton.icon(
+          onPressed: pager.retry,
+          icon: const Icon(Icons.refresh, size: 18, color: Color(0xFFF97316)),
+          label: const Text('Failed to load. Retry',
+              style: TextStyle(color: Color(0xFFF97316))),
+        ),
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) pager.loadMore();
+    });
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+                strokeWidth: 2.5, color: Color(0xFFF97316))),
+      ),
+    );
+  }
+}
+
 // ── Tab 1: Equipment List ──────────────────────────────────────────────────────
 
 class _EquipmentTab extends StatelessWidget {
   final List<Map<String, dynamic>> equipment;
   final bool loading;
+  final PaginatedListController pager;
   final Future<void> Function() onRefresh;
   final VoidCallback onAdd;
   final void Function(Map<String, dynamic>) onTap;
@@ -407,6 +527,7 @@ class _EquipmentTab extends StatelessWidget {
   const _EquipmentTab({
     required this.equipment,
     required this.loading,
+    required this.pager,
     required this.onRefresh,
     required this.onAdd,
     required this.onTap,
@@ -424,36 +545,11 @@ class _EquipmentTab extends StatelessWidget {
         color: const Color(0xFFF97316),
         onRefresh: onRefresh,
         child: ListView(
-          children: [
-            SizedBox(
-              height: MediaQuery.of(context).size.height * 0.5,
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 80,
-                      height: 80,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFF7ED),
-                        borderRadius: BorderRadius.circular(40),
-                      ),
-                      child: const Icon(Icons.build_outlined,
-                          size: 40, color: Color(0xFFF97316)),
-                    ),
-                    const SizedBox(height: 20),
-                    const Text('No equipment yet',
-                        style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF1E293B))),
-                    const SizedBox(height: 8),
-                    const Text('Tap the + button to add equipment.',
-                        style:
-                            TextStyle(fontSize: 13, color: Color(0xFF64748B))),
-                  ],
-                ),
-              ),
+          children: const [
+            EmptyStateWidget(
+              icon: Icons.build_outlined,
+              title: 'No Equipment Listed',
+              subtitle: 'Add farm equipment to track usage, maintenance, and service schedules.',
             ),
           ],
         ),
@@ -462,13 +558,18 @@ class _EquipmentTab extends StatelessWidget {
     return RefreshIndicator(
       color: const Color(0xFFF97316),
       onRefresh: onRefresh,
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-        itemCount: equipment.length,
-        itemBuilder: (_, i) => _EquipmentCard(
-          item: equipment[i],
-          onTap: () => onTap(equipment[i]),
-          onDelete: () => onDelete(equipment[i]['id'].toString()),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: pager.onScroll,
+        child: ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+          itemCount: equipment.length + (_PagerFooter.shows(pager) ? 1 : 0),
+          itemBuilder: (_, i) => i >= equipment.length
+              ? _PagerFooter(pager: pager)
+              : _EquipmentCard(
+                  item: equipment[i],
+                  onTap: () => onTap(equipment[i]),
+                  onDelete: () => onDelete(equipment[i]['id'].toString()),
+                ),
         ),
       ),
     );
@@ -515,7 +616,7 @@ class _EquipmentCard extends StatelessWidget {
         side: BorderSide(
           color: pastDue
               ? const Color(0xFFEF4444).withValues(alpha: 0.5)
-              : const Color(0xFFE2E8F0),
+              : context.borderColor,
         ),
       ),
       child: InkWell(
@@ -545,17 +646,17 @@ class _EquipmentCard extends StatelessWidget {
                       children: [
                         Text(
                           item['name']?.toString() ?? 'Unknown',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF1E293B)),
+                              color: context.textPrimary),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           EquipmentService.typeLabel(
                               item['type']?.toString() ?? ''),
-                          style: const TextStyle(
-                              fontSize: 12, color: Color(0xFF64748B)),
+                          style: TextStyle(
+                              fontSize: 12, color: context.textSecondary),
                         ),
                       ],
                     ),
@@ -590,12 +691,14 @@ class _EquipmentCard extends StatelessWidget {
               Row(
                 children: [
                   _dateChip(
+                    context,
                     'Last Service',
                     _fmtDate(item['last_service_date']),
                     false,
                   ),
                   const SizedBox(width: 8),
                   _dateChip(
+                    context,
                     'Next Service',
                     _fmtDate(nextService),
                     pastDue,
@@ -607,9 +710,9 @@ class _EquipmentCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   item['notes'].toString(),
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF64748B),
+                      color: context.textSecondary,
                       height: 1.4),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -618,12 +721,12 @@ class _EquipmentCard extends StatelessWidget {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  const Icon(Icons.touch_app_outlined,
-                      size: 13, color: Color(0xFF94A3B8)),
+                  Icon(Icons.touch_app_outlined,
+                      size: 13, color: context.textSecondary),
                   const SizedBox(width: 4),
-                  const Text('Tap to view maintenance logs',
+                  Text('Tap to view maintenance logs',
                       style: TextStyle(
-                          fontSize: 11, color: Color(0xFF94A3B8))),
+                          fontSize: 11, color: context.textSecondary)),
                 ],
               ),
             ],
@@ -633,14 +736,14 @@ class _EquipmentCard extends StatelessWidget {
     );
   }
 
-  Widget _dateChip(String label, String value, bool highlight) {
+  Widget _dateChip(BuildContext context, String label, String value, bool highlight) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
           color: highlight
-              ? const Color(0xFFFEE2E2)
-              : const Color(0xFFF1F5F9),
+              ? context.errorBgColor
+              : context.neutralBgColor,
           borderRadius: BorderRadius.circular(8),
         ),
         child: Column(
@@ -651,7 +754,7 @@ class _EquipmentCard extends StatelessWidget {
                     fontSize: 10,
                     color: highlight
                         ? const Color(0xFFEF4444)
-                        : const Color(0xFF94A3B8),
+                        : context.textSecondary,
                     fontWeight: FontWeight.w600)),
             const SizedBox(height: 1),
             Text(value,
@@ -688,12 +791,14 @@ class _EquipmentCard extends StatelessWidget {
 class _MaintenanceLogTab extends StatelessWidget {
   final List<Map<String, dynamic>> logs;
   final bool loading;
+  final PaginatedListController pager;
   final Future<void> Function() onRefresh;
   final void Function(String) onDelete;
 
   const _MaintenanceLogTab({
     required this.logs,
     required this.loading,
+    required this.pager,
     required this.onRefresh,
     required this.onDelete,
   });
@@ -716,28 +821,11 @@ class _MaintenanceLogTab extends StatelessWidget {
         color: const Color(0xFFF97316),
         onRefresh: onRefresh,
         child: ListView(
-          children: [
-            SizedBox(
-              height: MediaQuery.of(context).size.height * 0.5,
-              child: const Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.history_outlined,
-                        size: 56, color: Color(0xFF94A3B8)),
-                    SizedBox(height: 16),
-                    Text('No maintenance logs yet',
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF1E293B))),
-                    SizedBox(height: 6),
-                    Text('Tap an equipment card to add a log.',
-                        style: TextStyle(
-                            fontSize: 13, color: Color(0xFF64748B))),
-                  ],
-                ),
-              ),
+          children: const [
+            EmptyStateWidget(
+              icon: Icons.build_outlined,
+              title: 'No Equipment Listed',
+              subtitle: 'Add farm equipment to track usage, maintenance, and service schedules.',
             ),
           ],
         ),
@@ -746,10 +834,13 @@ class _MaintenanceLogTab extends StatelessWidget {
     return RefreshIndicator(
       color: const Color(0xFFF97316),
       onRefresh: onRefresh,
-      child: ListView.builder(
+      child: NotificationListener<ScrollNotification>(
+        onNotification: pager.onScroll,
+        child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        itemCount: logs.length,
+        itemCount: logs.length + (_PagerFooter.shows(pager) ? 1 : 0),
         itemBuilder: (_, i) {
+          if (i >= logs.length) return _PagerFooter(pager: pager);
           final log = logs[i];
           final mType = log['maintenance_type']?.toString() ?? '';
           final Color typeColor;
@@ -771,7 +862,7 @@ class _MaintenanceLogTab extends StatelessWidget {
             elevation: 0,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
+              side: BorderSide(color: context.borderColor),
             ),
             child: IntrinsicHeight(
               child: Row(
@@ -800,10 +891,10 @@ class _MaintenanceLogTab extends StatelessWidget {
                                   log['equipment_name']?.toString() ??
                                       log['equipment_id']?.toString() ??
                                       'Equipment',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w700,
-                                      color: Color(0xFF1E293B)),
+                                      color: context.textPrimary),
                                 ),
                               ),
                               Container(
@@ -829,15 +920,17 @@ class _MaintenanceLogTab extends StatelessWidget {
                             runSpacing: 4,
                             children: [
                               _chip(
-                                  _fmtDate(log['date']),
+                                  context,
+                                  _fmtDate(log['maintenance_date']),
                                   Icons.calendar_today_outlined),
                               if (log['cost'] != null)
                                 _chip(
+                                    context,
                                     '₹${log['cost']}',
                                     Icons.currency_rupee),
                               if (log['technician'] != null &&
                                   log['technician'].toString().isNotEmpty)
-                                _chip(log['technician'].toString(),
+                                _chip(context, log['technician'].toString(),
                                     Icons.person_outline),
                             ],
                           ),
@@ -846,9 +939,9 @@ class _MaintenanceLogTab extends StatelessWidget {
                             const SizedBox(height: 5),
                             Text(
                               log['description'].toString(),
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF64748B),
+                                  color: context.textSecondary,
                                   height: 1.4),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -859,15 +952,15 @@ class _MaintenanceLogTab extends StatelessWidget {
                             const SizedBox(height: 4),
                             Row(
                               children: [
-                                const Icon(Icons.settings_outlined,
-                                    size: 12, color: Color(0xFF94A3B8)),
+                                Icon(Icons.settings_outlined,
+                                    size: 12, color: context.textSecondary),
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
                                     'Parts: ${log['parts_replaced']}',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 11,
-                                        color: Color(0xFF94A3B8)),
+                                        color: context.textSecondary),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -899,20 +992,21 @@ class _MaintenanceLogTab extends StatelessWidget {
           );
         },
       ),
+      ),
     );
   }
 
-  Widget _chip(String label, IconData icon) {
+  Widget _chip(BuildContext context, String label, IconData icon) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
+        color: context.neutralBgColor,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 11, color: const Color(0xFF64748B)),
+          Icon(icon, size: 11, color: context.textSecondary),
           const SizedBox(width: 3),
           Text(label,
               style: const TextStyle(
@@ -943,25 +1037,35 @@ class _EquipmentBottomSheet extends StatefulWidget {
 }
 
 class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
+  // This equipment's logs, 50 per page; exact count for the header.
+  late final PaginatedListController _pager = PaginatedListController(
+    endpoint: EquipmentService.maintenanceLogsEndpoint(
+        equipmentId: widget.equipment['id'].toString()),
+    pageSize: 50,
+    includeTotal: true,
+  );
   List<Map<String, dynamic>> _logs = [];
-  bool _loading = true;
+  bool get _loading => _pager.isLoading || !_pager.hasStarted;
 
   @override
   void initState() {
     super.initState();
+    _pager.addListener(_onPagerChanged);
     _loadLogs();
   }
 
-  Future<void> _loadLogs() async {
-    setState(() => _loading = true);
-    final data = await EquipmentService.getMaintenanceLogs(
-        equipmentId: widget.equipment['id'].toString());
-    if (!mounted) return;
-    setState(() {
-      _logs = data;
-      _loading = false;
-    });
+  @override
+  void dispose() {
+    _pager.removeListener(_onPagerChanged);
+    _pager.dispose();
+    super.dispose();
   }
+
+  void _onPagerChanged() {
+    if (mounted) setState(() => _logs = _pager.items);
+  }
+
+  Future<void> _loadLogs() => _pager.refresh();
 
   String _fmtDate(dynamic d) {
     if (d == null) return '—';
@@ -981,9 +1085,9 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
       minChildSize: 0.4,
       maxChildSize: 0.95,
       builder: (ctx, scrollCtrl) => Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        decoration: BoxDecoration(
+          color: context.cardColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         ),
         child: Stack(
           children: [
@@ -996,7 +1100,7 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFCBD5E1),
+                      color: context.borderColor,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -1023,17 +1127,17 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
                           children: [
                             Text(
                               eq['name']?.toString() ?? 'Equipment',
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF1E293B)),
+                                  color: context.textPrimary),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               EquipmentService.typeLabel(
                                   eq['type']?.toString() ?? ''),
-                              style: const TextStyle(
-                                  fontSize: 13, color: Color(0xFF64748B)),
+                              style: TextStyle(
+                                  fontSize: 13, color: context.textSecondary),
                             ),
                           ],
                         ),
@@ -1061,10 +1165,10 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                   child: Row(
                     children: [
-                      _infoChip('Last Service',
+                      _infoChip(context, 'Last Service',
                           _fmtDate(eq['last_service_date'])),
                       const SizedBox(width: 8),
-                      _infoChip('Next Service',
+                      _infoChip(context, 'Next Service',
                           _fmtDate(eq['next_service_date'])),
                     ],
                   ),
@@ -1078,19 +1182,19 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(
                     children: [
-                      const Text(
+                      Text(
                         'Maintenance Logs',
                         style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF1E293B)),
+                            color: context.textPrimary),
                       ),
                       const Spacer(),
                       if (_logs.isNotEmpty)
                         Text(
-                          '${_logs.length} record${_logs.length == 1 ? '' : 's'}',
-                          style: const TextStyle(
-                              fontSize: 12, color: Color(0xFF64748B)),
+                          '${_pager.total} record${_pager.total == 1 ? '' : 's'}',
+                          style: TextStyle(
+                              fontSize: 12, color: context.textSecondary),
                         ),
                     ],
                   ),
@@ -1103,27 +1207,32 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
                           child: CircularProgressIndicator(
                               color: Color(0xFFF97316)))
                       : _logs.isEmpty
-                          ? const Center(
+                          ? Center(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Icon(Icons.history_outlined,
-                                      size: 48, color: Color(0xFF94A3B8)),
-                                  SizedBox(height: 12),
+                                      size: 48, color: context.textSecondary),
+                                  const SizedBox(height: 12),
                                   Text('No logs for this equipment',
                                       style: TextStyle(
-                                          color: Color(0xFF64748B),
+                                          color: context.textSecondary,
                                           fontSize: 14)),
                                 ],
                               ),
                             )
-                          : ListView.builder(
-                              controller: scrollCtrl,
-                              padding:
-                                  const EdgeInsets.fromLTRB(16, 0, 16, 100),
-                              itemCount: _logs.length,
-                              itemBuilder: (_, i) =>
-                                  _logCard(_logs[i]),
+                          : NotificationListener<ScrollNotification>(
+                              onNotification: _pager.onScroll,
+                              child: ListView.builder(
+                                controller: scrollCtrl,
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                                itemCount: _logs.length +
+                                    (_PagerFooter.shows(_pager) ? 1 : 0),
+                                itemBuilder: (_, i) => i >= _logs.length
+                                    ? _PagerFooter(pager: _pager)
+                                    : _logCard(context, _logs[i]),
+                              ),
                             ),
                 ),
               ],
@@ -1147,7 +1256,7 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
     );
   }
 
-  Widget _logCard(Map<String, dynamic> log) {
+  Widget _logCard(BuildContext context, Map<String, dynamic> log) {
     final mType = log['maintenance_type']?.toString() ?? '';
     final Color typeColor;
     switch (mType) {
@@ -1168,7 +1277,7 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: BorderSide(color: context.borderColor),
       ),
       child: IntrinsicHeight(
         child: Row(
@@ -1209,9 +1318,9 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
                         ),
                         const Spacer(),
                         Text(
-                          _fmtDate(log['date']),
-                          style: const TextStyle(
-                              fontSize: 12, color: Color(0xFF64748B)),
+                          _fmtDate(log['maintenance_date']),
+                          style: TextStyle(
+                              fontSize: 12, color: context.textSecondary),
                         ),
                       ],
                     ),
@@ -1220,9 +1329,9 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
                       const SizedBox(height: 5),
                       Text(
                         log['description'].toString(),
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 13,
-                            color: Color(0xFF1E293B),
+                            color: context.textPrimary,
                             height: 1.4),
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
@@ -1234,13 +1343,13 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
                       runSpacing: 4,
                       children: [
                         if (log['cost'] != null)
-                          _miniChip('₹${log['cost']}'),
+                          _miniChip(context, '₹${log['cost']}'),
                         if (log['technician'] != null &&
                             log['technician'].toString().isNotEmpty)
-                          _miniChip(log['technician'].toString()),
+                          _miniChip(context, log['technician'].toString()),
                         if (log['parts_replaced'] != null &&
                             log['parts_replaced'].toString().isNotEmpty)
-                          _miniChip('Parts: ${log['parts_replaced']}'),
+                          _miniChip(context, 'Parts: ${log['parts_replaced']}'),
                       ],
                     ),
                   ],
@@ -1271,22 +1380,22 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
     );
   }
 
-  Widget _infoChip(String label, String value) {
+  Widget _infoChip(BuildContext context, String label, String value) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
+          color: context.bgColor,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: context.borderColor),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 10,
-                    color: Color(0xFF94A3B8),
+                    color: context.textSecondary,
                     fontWeight: FontWeight.w600)),
             const SizedBox(height: 1),
             Text(value,
@@ -1300,11 +1409,11 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
     );
   }
 
-  Widget _miniChip(String label) {
+  Widget _miniChip(BuildContext context, String label) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
+        color: context.neutralBgColor,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(label,
@@ -1451,7 +1560,7 @@ class _EquipmentBottomSheetState extends State<_EquipmentBottomSheet> {
                 Navigator.pop(ctx);
                 await widget.onAddLog({
                   'maintenance_type': mType,
-                  'date': date,
+                  'maintenance_date': date,
                   if (costCtrl.text.trim().isNotEmpty)
                     'cost': double.tryParse(costCtrl.text.trim()) ??
                         costCtrl.text.trim(),

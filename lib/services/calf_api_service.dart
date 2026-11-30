@@ -17,11 +17,7 @@ class CalfApiService {
       // The backend returns a single object directly (no 'data' wrapper)
       Map<String, dynamic> calfData;
       if (response is Map<String, dynamic>) {
-        // Direct row
         calfData = response;
-      } else if (response is Map && response.containsKey('data')) {
-        // Fallback in case backend changes
-        calfData = response['data'] as Map<String, dynamic>;
       } else {
         throw Exception('Unexpected response format: ${response.runtimeType}');
       }
@@ -51,10 +47,8 @@ class CalfApiService {
       List rawList = [];
       if (response is List) {
         rawList = response;
-      } else if (response is Map && response.containsKey('data')) {
-        rawList = response['data'] as List? ?? [];
       }
-      return rawList.map((e) => e as Map<String, dynamic>).toList();
+      return rawList.whereType<Map<String, dynamic>>().toList();
     } catch (e) {
       print('Error fetching calf health records: $e');
       return [];

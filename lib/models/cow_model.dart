@@ -510,10 +510,10 @@ class ReproductionRecord {
     bullCode: j['bull_code']?.toString(),
     semenBatch: j['semen_batch']?.toString(),
     technician: j['technician']?.toString(),
-    serviceNumber: j['service_number'] is int ? j['service_number'] : null,
+    serviceNumber: CowData._toIntN(j['service_number']),
     pregResult: j['preg_result']?.toString(),
-    pregDays: j['preg_days'] is int ? j['preg_days'] : null,
-    calvingEase: j['calving_ease'] is int ? j['calving_ease'] : null,
+    pregDays: CowData._toIntN(j['preg_days']),
+    calvingEase: CowData._toIntN(j['calving_ease']),
     notes: j['notes']?.toString(),
   );
 }
@@ -542,8 +542,8 @@ class BcsRecord {
     bcsScore: (j['bcs_score'] is num
         ? j['bcs_score'].toDouble()
         : double.tryParse(j['bcs_score']?.toString() ?? '') ?? 3.0),
-    lamenessScore: j['lameness_score'] is int ? j['lameness_score'] : null,
-    hygieneScore: j['hygiene_score'] is int ? j['hygiene_score'] : null,
+    lamenessScore: CowData._toIntN(j['lameness_score']),
+    hygieneScore: CowData._toIntN(j['hygiene_score']),
     scorerName: j['scorer_name']?.toString(),
     notes: j['notes']?.toString(),
   );

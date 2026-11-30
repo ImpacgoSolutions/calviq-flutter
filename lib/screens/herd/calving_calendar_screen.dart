@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/herd_service.dart';
 import '../../services/task_service.dart';
 import '../../services/calving_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 // ---------------------------------------------------------------------------
 // Data model
@@ -43,12 +45,15 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
   List<Map<String, dynamic>> _tasks = [];
   List<Map<String, dynamic>> _calvings = [];
 
+  /// Bumped on every month request so a slow response for a month the user
+  /// already left cannot overwrite the events of the visible month.
+  int _monthRequest = 0;
+
   // ── Constants ──────────────────────────────────────────────────────────────
 
   static const _teal = Color(0xFF059669);
   static const _blue = Color(0xFF2563EB);
   static const _orange = Color(0xFFEA580C);
-  static const _bgColor = Color(0xFFF8FAFC);
 
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
@@ -116,19 +121,52 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
     }
   }
 
+  // Tasks and calvings are requested only for the displayed month (server
+  // start_date/end_date on due_date / calving_date). The range is padded by
+  // one day on each side so a date that the API serialises as the previous /
+  // next UTC day still lands in the grid exactly as before.
+  // Dry cows: /herd/dry-cows has no date filter and is a small list of
+  // not-yet-calved cows, so it is still loaded once in full.
+  Future<List<List<Map<String, dynamic>>>> _fetchMonth(DateTime month) {
+    final from = DateTime(month.year, month.month, 1)
+        .subtract(const Duration(days: 1));
+    final to = DateTime(month.year, month.month + 1, 1);
+    return Future.wait([
+      TaskService.getTasksDueBetween(from, to),
+      CalvingService.getCalvingsBetween(from, to),
+    ]);
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
+    final request = ++_monthRequest;
+    final month = _focusedMonth;
     final results = await Future.wait([
       HerdService.getDryCows(),
-      TaskService.getTasks(),
-      CalvingService.getCalvings(),
+      _fetchMonth(month),
     ]);
     if (!mounted) return;
-    _dryCows = results[0];
-    _tasks = results[1];
-    _calvings = results[2];
+    _dryCows = results[0] as List<Map<String, dynamic>>;
+    if (request == _monthRequest) {
+      final monthData = results[1] as List<List<Map<String, dynamic>>>;
+      _tasks = monthData[0];
+      _calvings = monthData[1];
+    }
     _buildEvents();
     setState(() => _loading = false);
+  }
+
+  /// Re-requests tasks/calvings for the newly displayed month. The calendar
+  /// stays visible (no full-screen loader) and dots appear when data arrives.
+  Future<void> _loadMonth() async {
+    final request = ++_monthRequest;
+    final month = _focusedMonth;
+    final monthData = await _fetchMonth(month);
+    if (!mounted || request != _monthRequest) return;
+    _tasks = monthData[0];
+    _calvings = monthData[1];
+    _buildEvents();
+    setState(() {});
   }
 
   void _previousMonth() {
@@ -137,6 +175,7 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
           DateTime(_focusedMonth.year, _focusedMonth.month - 1);
       _selectedDate = null;
     });
+    _loadMonth();
   }
 
   void _nextMonth() {
@@ -145,6 +184,7 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
           DateTime(_focusedMonth.year, _focusedMonth.month + 1);
       _selectedDate = null;
     });
+    _loadMonth();
   }
 
   // ── Build ──────────────────────────────────────────────────────────────────
@@ -152,31 +192,29 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _bgColor,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.cardColor,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        title: const Text(
-          'Calving Calendar',
+        title: Text(
+          'breeding_calving_calendar'.tr(),
           style: TextStyle(
-            color: Color(0xFF1F2937),
+            color: context.textPrimary,
             fontWeight: FontWeight.w700,
             fontSize: 20,
           ),
         ),
-        iconTheme: const IconThemeData(color: Color(0xFF1F2937)),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: _teal),
-            tooltip: 'Refresh',
-            onPressed: _load,
-          ),
-        ],
+        iconTheme: IconThemeData(color: context.textPrimary),
+        actions: const [],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: _teal))
-          : ListView(
+          : RefreshIndicator(
+              onRefresh: _load,
+              color: const Color(0xFF166634),
+              child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.symmetric(vertical: 16),
               children: [
                 _buildMonthNav(),
@@ -191,6 +229,7 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
                 const SizedBox(height: 24),
               ],
             ),
+            ),
     );
   }
 
@@ -202,7 +241,7 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
@@ -217,21 +256,21 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
         children: [
           IconButton(
             icon: const Icon(Icons.chevron_left_rounded, size: 28),
-            color: const Color(0xFF374151),
+            color: context.textPrimary,
             splashRadius: 20,
             onPressed: _previousMonth,
           ),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF111827),
+              color: context.textPrimary,
             ),
           ),
           IconButton(
             icon: const Icon(Icons.chevron_right_rounded, size: 28),
-            color: const Color(0xFF374151),
+            color: context.textPrimary,
             splashRadius: 20,
             onPressed: _nextMonth,
           ),
@@ -245,9 +284,9 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
   Widget _buildCalendarCard() {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
@@ -260,7 +299,7 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
       child: Column(
         children: [
           _buildWeekdayHeaders(),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           _buildDayGrid(),
         ],
       ),
@@ -268,53 +307,54 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
   }
 
   Widget _buildWeekdayHeaders() {
-    const labels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const labels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
     return Row(
-      children: labels
-          .map(
-            (l) => Expanded(
-              child: Center(
-                child: Text(
-                  l,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF9CA3AF),
-                    letterSpacing: 0.3,
-                  ),
-                ),
-              ),
+      children: List.generate(7, (i) => Expanded(
+        child: Center(
+          child: Text(
+            labels[i],
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: i == 0 || i == 6
+                  ? const Color(0xFFEF4444).withValues(alpha: 0.7)
+                  : const Color(0xFF9CA3AF),
+              letterSpacing: 0.2,
             ),
-          )
-          .toList(),
+          ),
+        ),
+      )),
     );
   }
 
   Widget _buildDayGrid() {
     final firstWeekday = _firstWeekday(_focusedMonth);
     final daysInMonth = _daysInMonth(_focusedMonth);
-    final totalCells = firstWeekday + daysInMonth;
+    // Round up to complete week rows
+    final totalCells = ((firstWeekday + daysInMonth) / 7).ceil() * 7;
 
-    return GridView.count(
-      crossAxisCount: 7,
+    return GridView.builder(
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 7,
+        childAspectRatio: 1.0,
+        mainAxisSpacing: 2,
+        crossAxisSpacing: 0,
+      ),
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: 0.8,
-      mainAxisSpacing: 4,
-      crossAxisSpacing: 0,
-      children: List.generate(totalCells, (index) {
-        if (index < firstWeekday) {
+      itemCount: totalCells,
+      itemBuilder: (_, index) {
+        if (index < firstWeekday || index >= firstWeekday + daysInMonth) {
           return const SizedBox.shrink();
         }
         final day = index - firstWeekday + 1;
         return _buildDayCell(day);
-      }),
+      },
     );
   }
 
   Widget _buildDayCell(int day) {
-    final date =
-        DateTime.utc(_focusedMonth.year, _focusedMonth.month, day);
+    final date = DateTime.utc(_focusedMonth.year, _focusedMonth.month, day);
     final dayEvents = _events[date] ?? [];
 
     final now = DateTime.now();
@@ -325,6 +365,7 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
         _selectedDate!.year == date.year &&
         _selectedDate!.month == date.month &&
         _selectedDate!.day == date.day;
+    final isWeekend = date.weekday == DateTime.sunday || date.weekday == DateTime.saturday;
 
     // Collect unique event type colors (up to 3 dots)
     final dotColors = <Color>[];
@@ -337,8 +378,9 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
       }
     }
 
-    Color? circleBg;
-    Color numColor = const Color(0xFF374151);
+    Color circleBg;
+    Color numColor;
+    bool hasRing = false;
 
     if (isSelected) {
       circleBg = _blue;
@@ -346,57 +388,59 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
     } else if (isToday) {
       circleBg = _teal;
       numColor = Colors.white;
+    } else if (dayEvents.isNotEmpty) {
+      circleBg = dayEvents.first.color.withValues(alpha: 0.12);
+      numColor = isWeekend ? const Color(0xFFEF4444) : context.textPrimary;
+      hasRing = true;
+    } else {
+      circleBg = Colors.transparent;
+      numColor = isWeekend ? const Color(0xFFEF4444).withValues(alpha: 0.6) : context.textPrimary;
     }
 
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          if (isSelected) {
-            _selectedDate = null;
-          } else {
-            _selectedDate = date;
-          }
-        });
-      },
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          const SizedBox(height: 2),
-          Container(
-            width: 30,
-            height: 30,
-            decoration: circleBg != null
-                ? BoxDecoration(color: circleBg, shape: BoxShape.circle)
-                : null,
-            alignment: Alignment.center,
-            child: Text(
+      onTap: () => setState(() {
+        _selectedDate = isSelected ? null : date;
+      }),
+      child: Container(
+        margin: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: circleBg,
+          shape: BoxShape.circle,
+          border: hasRing && !isSelected && !isToday
+              ? Border.all(color: dayEvents.first.color.withValues(alpha: 0.4), width: 1.2)
+              : null,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
               '$day',
               style: TextStyle(
                 fontSize: 13,
-                fontWeight:
-                    isToday || isSelected ? FontWeight.w700 : FontWeight.w500,
+                fontWeight: isToday || isSelected || dayEvents.isNotEmpty
+                    ? FontWeight.w700
+                    : FontWeight.w400,
                 color: numColor,
+                height: 1,
               ),
             ),
-          ),
-          const SizedBox(height: 3),
-          if (dotColors.isNotEmpty)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: dotColors
-                  .map(
-                    (c) => Container(
-                      width: 5,
-                      height: 5,
-                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                      decoration:
-                          BoxDecoration(color: c, shape: BoxShape.circle),
-                    ),
-                  )
-                  .toList(),
-            ),
-        ],
+            if (dotColors.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: dotColors.map((c) => Container(
+                  width: 4,
+                  height: 4,
+                  margin: const EdgeInsets.symmetric(horizontal: 0.8),
+                  decoration: BoxDecoration(
+                    color: isSelected || isToday ? Colors.white.withValues(alpha: 0.9) : c,
+                    shape: BoxShape.circle,
+                  ),
+                )).toList(),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -429,7 +473,7 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
@@ -446,14 +490,14 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: Text(
               'Events for $formatted',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF111827),
+                color: context.textPrimary,
               ),
             ),
           ),
-          const Divider(height: 1, thickness: 1, color: Color(0xFFF3F4F6)),
+          Divider(height: 1, thickness: 1, color: context.dividerColor),
           if (dayEvents.isEmpty)
             Padding(
               padding: const EdgeInsets.all(24),
@@ -462,7 +506,7 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
                   'No events on this day',
                   style: TextStyle(
                     fontSize: 14,
-                    color: Colors.grey.shade500,
+                    color: context.textSecondary,
                   ),
                 ),
               ),
@@ -509,10 +553,10 @@ class _CalvingCalendarScreenState extends State<CalvingCalendarScreen> {
           Expanded(
             child: Text(
               event.label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF1F2937),
+                color: context.textPrimary,
               ),
             ),
           ),
@@ -553,7 +597,7 @@ class _LegendChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
@@ -574,10 +618,10 @@ class _LegendChip extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: Color(0xFF374151),
+              color: context.textSecondary,
             ),
           ),
         ],

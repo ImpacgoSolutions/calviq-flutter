@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'herd_snapshot_service.dart';
 import 'sync_service.dart';
 
 class ConnectivityService {
@@ -21,14 +22,17 @@ class ConnectivityService {
       _isOnline = online;
       _controller.add(online);
       if (online) {
-        // Back online — flush any queued writes
+        // Back online — flush any queued writes, then refresh the offline herd
+        // snapshot if it is older than 6 h (pickers search it when offline)
         SyncService.flushQueue();
+        HerdSnapshotService.refreshIfStale();
       }
     });
 
     // Attempt flush on startup in case there are pending ops from last session
     if (_isOnline) {
       SyncService.flushQueue();
+      HerdSnapshotService.refreshIfStale();
     }
   }
 

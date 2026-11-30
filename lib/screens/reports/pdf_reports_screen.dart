@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:calviq/utils/app_theme.dart';
 import '../../services/pdf_report_service.dart';
 
 class PdfReportsScreen extends StatefulWidget {
@@ -54,7 +55,7 @@ class _PdfReportsScreenState extends State<PdfReportsScreen> {
         index: 1,
         icon: Icons.medical_services,
         iconColor: const Color(0xFFDC2626),
-        iconBg: const Color(0xFFFEE2E2),
+        iconBg: context.errorBgColor,
         title: 'Health Records Report',
         description: 'Treatments, vaccinations and vet visit history',
         onGenerate: PdfReportService.generateHealthReport,
@@ -63,7 +64,7 @@ class _PdfReportsScreenState extends State<PdfReportsScreen> {
         index: 2,
         icon: Icons.account_balance_wallet,
         iconColor: const Color(0xFFD97706),
-        iconBg: const Color(0xFFFEF3C7),
+        iconBg: context.warningBgColor,
         title: 'Finance Report',
         description:
             'Income, expenses and net profit summary with all transactions',
@@ -73,7 +74,7 @@ class _PdfReportsScreenState extends State<PdfReportsScreen> {
         index: 3,
         icon: Icons.water_drop,
         iconColor: const Color(0xFF2563EB),
-        iconBg: const Color(0xFFDBEAFE),
+        iconBg: context.infoBgColor,
         title: 'Milk Production Report',
         description:
             'Weekly milk totals with morning and evening session breakdown',
@@ -82,13 +83,13 @@ class _PdfReportsScreenState extends State<PdfReportsScreen> {
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
         title: const Text('PDF Reports'),
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         foregroundColor: Colors.black87,
         elevation: 0,
-        surfaceTintColor: Colors.white,
+        surfaceTintColor: context.surfaceColor,
       ),
       body: ListView.builder(
         padding: const EdgeInsets.all(16),
@@ -145,8 +146,8 @@ class _ReportCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: context.cardColor,
+        border: Border.all(color: context.borderColor),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Padding(
@@ -179,9 +180,9 @@ class _ReportCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     config.description,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF64748B),
+                      color: context.textSecondary,
                       height: 1.3,
                     ),
                   ),

@@ -1,6 +1,6 @@
 ﻿import 'dart:async';
-import 'package:dfms/models/inventory_item.dart';
-import 'package:dfms/services/cow_api_service.dart';
+import 'package:calviq/models/inventory_item.dart';
+import 'package:calviq/services/cow_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -98,24 +98,24 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Future<void> _loadComplianceData() async {
     try {
-      final results = await Future.wait([
-        ComplianceService.getWithdrawals(),
-        TaskService.getTodayTasks(),
-        TaskService.getOverdueTasks(),
+      // Only COUNTS are shown → ask the server for totals instead of
+      // downloading lists. Withdrawals: total + "ends within 2 days" from the
+      // server's summary (the old per-row check read a field the list never
+      // had, so the urgent count was always 0).
+      final results = await Future.wait<Object>([
+        ComplianceService.getWithdrawalStats(),
+        TaskService.getTodayTaskCount(),
+        TaskService.getOverdueTaskCount(),
       ]);
       if (!mounted) return;
-      final withdrawals = results[0];
-      final todayTasks = results[1];
-      final overdueTasks = results[2];
-      final urgent = withdrawals.where((w) {
-        final days = w['days_remaining'] as int? ?? 99;
-        return days <= 2;
-      }).length;
+      final withdrawals = results[0] as ({int total, int urgent});
+      final todayTaskCount = results[1] as int;
+      final overdueTaskCount = results[2] as int;
       setState(() {
-        _withdrawalCount = withdrawals.length;
-        _urgentWithdrawalCount = urgent;
-        _todayTaskCount = todayTasks.length;
-        _overdueTaskCount = overdueTasks.length;
+        _withdrawalCount = withdrawals.total;
+        _urgentWithdrawalCount = withdrawals.urgent;
+        _todayTaskCount = todayTaskCount;
+        _overdueTaskCount = overdueTaskCount;
         _loadingCompliance = false;
       });
       _generateAlertsAndNotifications();
@@ -132,9 +132,14 @@ class _DashboardScreenState extends State<DashboardScreen>
         _errorMessage = null;
       });
 
-      await DashboardService.getDashboardSummary();
-      final todayMilk = await DashboardService.getTodayMilk();
-      final animalData = await DashboardService.getTotalAnimals();
+      // The two values shown here, requested in parallel. (A third call,
+      // /dashboard/summary, was awaited first and its result never used.)
+      final results = await Future.wait<Object>([
+        DashboardService.getTodayMilk(),
+        DashboardService.getTotalAnimals(),
+      ]);
+      final todayMilk = results[0] as double;
+      final animalData = results[1] as Map<String, dynamic>;
 
       if (!mounted) return;
 
@@ -191,7 +196,8 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Future<void> _loadInventoryData() async {
     try {
-      final items = await DashboardService.getInventory();
+      // Only used for the low-stock alerts → ask for low-stock items only.
+      final items = await DashboardService.getInventory(lowStockOnly: true);
       if (!mounted) return;
       setState(() => _inventoryItems = items);
       _generateAlertsAndNotifications();

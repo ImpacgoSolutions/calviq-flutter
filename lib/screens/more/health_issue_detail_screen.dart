@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/health_management_service.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class HealthIssueDetailScreen extends StatefulWidget {
   final String issueId;
@@ -60,7 +61,7 @@ class _HealthIssueDetailScreenState extends State<HealthIssueDetailScreen> {
       case 'low':
         return const Color(0xFF10B981);
       default:
-        return const Color(0xFF6B7280);
+        return context.textSecondary;
     }
   }
 
@@ -69,7 +70,7 @@ class _HealthIssueDetailScreenState extends State<HealthIssueDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Health Issue Details'),
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         foregroundColor: Colors.black87,
         elevation: 0,
       ),
@@ -79,7 +80,11 @@ class _HealthIssueDetailScreenState extends State<HealthIssueDetailScreen> {
               ? Center(child: Text('Error: $_error'))
               : _issue == null
                   ? const Center(child: Text('No data'))
-                  : SingleChildScrollView(
+                  : RefreshIndicator(
+                      onRefresh: _fetchIssueDetail,
+                      color: const Color(0xFF166634),
+                      child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,6 +182,7 @@ class _HealthIssueDetailScreenState extends State<HealthIssueDetailScreen> {
                           ),
                         ],
                       ),
+                    ),
                     ),
     );
   }

@@ -25,6 +25,11 @@ class MastitisService {
     await ApiClient.delete('/mastitis/$id');
   }
 
+  static Future<Map<String, dynamic>> estimateMastitis(String cowTag) async {
+    final r = await ApiClient.get('/mastitis/estimate?cow_tag=${Uri.encodeComponent(cowTag)}');
+    return r is Map<String, dynamic> ? r : {};
+  }
+
   static String severityLabel(String? s) {
     switch (s) {
       case 'subclinical': return 'Subclinical';

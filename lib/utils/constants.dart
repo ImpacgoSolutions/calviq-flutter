@@ -51,9 +51,19 @@ class AppColors {
 /// API CONFIGURATION
 /// --------------------------------------------------------------------------
 class ApiConstants {
-  /// Base URL  — swap the comment to toggle environments
-  static String get baseUrl => "http://18.60.110.140:3000/api";
-  //  static String get baseUrl => "https://dfms.impacgo.com/api";
+  /// Environment name, set at build time:
+  ///   flutter run --dart-define-from-file=env/test.json
+  /// Defaults to production when nothing is passed (release builds unchanged).
+  static const String appEnv =
+      String.fromEnvironment('APP_ENV', defaultValue: 'production');
+  static bool get isProduction => appEnv == 'production';
+
+  /// Base URL — comes from API_BASE_URL in the env file; production by default.
+  static const String _baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://api.dfms.impacgo.com/api',
+  );
+  static String get baseUrl => _baseUrl;
  
   /// ── Endpoints (relative path only — always combined with baseUrl) ────────
   static const String login = "/login";

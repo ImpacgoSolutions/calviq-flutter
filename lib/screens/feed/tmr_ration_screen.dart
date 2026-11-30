@@ -1,5 +1,8 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../../services/feed_nutrition_service.dart';
+import '../../widgets/empty_state.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class TmrRationScreen extends StatefulWidget {
   const TmrRationScreen({super.key});
@@ -36,18 +39,18 @@ class _TmrRationScreenState extends State<TmrRationScreen> {
   Widget build(BuildContext context) {
     final hp = MediaQuery.of(context).size.width > 800 ? 32.0 : 16.0;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text('TMR Ration Builder',
-            style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+            style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: context.textPrimary)),
         centerTitle: true,
-        actions: [IconButton(icon: const Icon(Icons.refresh, color: Color(0xFF166634)), onPressed: _load)],
+        actions: const [],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showRationDialog(context),
@@ -59,17 +62,21 @@ class _TmrRationScreenState extends State<TmrRationScreen> {
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF166534)))
           : _recipes.isEmpty
               ? _emptyState()
-              : ListView(
-                  padding: EdgeInsets.fromLTRB(hp, 16, hp, 100),
-                  children: [
-                    _infoBanner(),
-                    const SizedBox(height: 16),
-                    Text('YOUR RATION RECIPES (${_recipes.length})',
-                        style: TextStyle(fontSize: _rfs(11), fontWeight: FontWeight.w600,
-                            color: const Color(0xFF64748B), letterSpacing: 0.5)),
-                    const SizedBox(height: 10),
-                    ..._recipes.map((r) => _recipeCard(r)),
-                  ],
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  color: const Color(0xFF166634),
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(hp, 16, hp, 100),
+                    children: [
+                      _infoBanner(),
+                      const SizedBox(height: 16),
+                      Text('YOUR RATION RECIPES (${_recipes.length})',
+                          style: TextStyle(fontSize: _rfs(11), fontWeight: FontWeight.w600,
+                              color: context.textSecondary, letterSpacing: 0.5)),
+                      const SizedBox(height: 10),
+                      ..._recipes.map((r) => _recipeCard(r)),
+                    ],
+                  ),
                 ),
     );
   }
@@ -78,7 +85,7 @@ class _TmrRationScreenState extends State<TmrRationScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
+        color: context.successBgColor,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFFBBF7D0)),
       ),
@@ -95,36 +102,10 @@ class _TmrRationScreenState extends State<TmrRationScreen> {
   }
 
   Widget _emptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Container(
-            width: 72, height: 72,
-            decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(36)),
-            child: const Icon(Icons.science_outlined, size: 36, color: Color(0xFF166534)),
-          ),
-          const SizedBox(height: 16),
-          Text('No ration recipes yet',
-              style: TextStyle(fontSize: _rfs(17), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
-          const SizedBox(height: 10),
-          Text('A ration recipe is the daily meal plan for your cows — what they eat, in what quantity, and its nutritional value.\n\nCreate your first recipe by tapping the button below.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: _rfs(13), color: const Color(0xFF64748B), height: 1.5)),
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            onPressed: () => _showRationDialog(context),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF166534),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            icon: const Icon(Icons.add),
-            label: Text('Create First Recipe', style: TextStyle(fontSize: _rfs(14), fontWeight: FontWeight.w600)),
-          ),
-        ]),
-      ),
+    return const EmptyStateWidget(
+      icon: Icons.blender_outlined,
+      title: 'No Ration Records',
+      subtitle: 'Total mixed ration formulations and feeding records will appear here.',
     );
   }
 
@@ -138,7 +119,7 @@ class _TmrRationScreenState extends State<TmrRationScreen> {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: BorderSide(color: context.borderColor),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -149,7 +130,7 @@ class _TmrRationScreenState extends State<TmrRationScreen> {
             Row(children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(20)),
+                decoration: BoxDecoration(color: context.successBorderColor, borderRadius: BorderRadius.circular(20)),
                 child: Text(r['target_group'] ?? 'All',
                     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF166534))),
               ),
@@ -163,10 +144,10 @@ class _TmrRationScreenState extends State<TmrRationScreen> {
             ]),
             const SizedBox(height: 8),
             Text(r['name'] ?? '',
-                style: TextStyle(fontSize: _rfs(16), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+                style: TextStyle(fontSize: _rfs(16), fontWeight: FontWeight.w700, color: context.textPrimary)),
             if (r['notes'] != null && r['notes'].toString().isNotEmpty) ...[
               const SizedBox(height: 4),
-              Text(r['notes'], style: TextStyle(fontSize: _rfs(12), color: const Color(0xFF64748B)),
+              Text(r['notes'], style: TextStyle(fontSize: _rfs(12), color: context.textSecondary),
                   maxLines: 2, overflow: TextOverflow.ellipsis),
             ],
             const Divider(height: 18),
@@ -198,12 +179,12 @@ class _TmrRationScreenState extends State<TmrRationScreen> {
         message: hint,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 6),
-          decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(color: context.bgColor, borderRadius: BorderRadius.circular(8)),
           child: Column(children: [
             Icon(icon, size: 14, color: const Color(0xFF166534)),
             const SizedBox(height: 2),
-            Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
-            Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+            Text(value, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: context.textPrimary)),
+            Text(label, style: TextStyle(fontSize: 10, color: context.textSecondary)),
           ]),
         ),
       ),
@@ -224,9 +205,9 @@ class _TmrRationScreenState extends State<TmrRationScreen> {
         title: const Text('Delete Recipe'),
         content: const Text('This will permanently delete the recipe and all its ingredients. Continue?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('common_cancel'.tr())),
           TextButton(onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Delete', style: TextStyle(color: Color(0xFFDC2626)))),
+              child: Text('common_delete'.tr(), style: const TextStyle(color: Color(0xFFDC2626)))),
         ],
       ),
     ) ?? false;
@@ -277,7 +258,7 @@ class _TmrRationScreenState extends State<TmrRationScreen> {
           ]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('common_cancel'.tr())),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF166534), foregroundColor: Colors.white),
             onPressed: () async {
@@ -335,17 +316,17 @@ class _RationDetailScreenState extends State<_RationDetailScreen> {
     final hp = MediaQuery.of(context).size.width > 800 ? 32.0 : 16.0;
     final ingredients = (_recipe['ingredients'] as List?)?.cast<Map<String, dynamic>>() ?? [];
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(_recipe['name'] ?? '',
-            style: TextStyle(fontSize: _rfs(16), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
-        actions: [IconButton(icon: const Icon(Icons.refresh, color: Color(0xFF166534)), onPressed: _refresh)],
+            style: TextStyle(fontSize: _rfs(16), fontWeight: FontWeight.w700, color: context.textPrimary)),
+        actions: const [],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _addIngredientDialog(context),
@@ -355,7 +336,11 @@ class _RationDetailScreenState extends State<_RationDetailScreen> {
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF166534)))
-          : SingleChildScrollView(
+          : RefreshIndicator(
+              onRefresh: _refresh,
+              color: const Color(0xFF166634),
+              child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.fromLTRB(hp, 16, hp, 100),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // Totals card
@@ -365,7 +350,7 @@ class _RationDetailScreenState extends State<_RationDetailScreen> {
                 Row(children: [
                   Text('INGREDIENTS (${ingredients.length})',
                       style: TextStyle(fontSize: _rfs(11), fontWeight: FontWeight.w600,
-                          color: const Color(0xFF64748B), letterSpacing: 0.5)),
+                          color: context.textSecondary, letterSpacing: 0.5)),
                 ]),
                 const SizedBox(height: 10),
                 if (ingredients.isEmpty)
@@ -374,6 +359,7 @@ class _RationDetailScreenState extends State<_RationDetailScreen> {
                   ...ingredients.map((ing) => _ingredientRow(ing)),
               ]),
             ),
+          ),
     );
   }
 
@@ -430,18 +416,18 @@ class _RationDetailScreenState extends State<_RationDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white, borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: context.cardColor, borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.borderColor),
       ),
       child: Column(children: [
         const Icon(Icons.add_circle_outline, size: 40, color: Color(0xFF94A3B8)),
         const SizedBox(height: 12),
         Text('No ingredients added yet',
-            style: TextStyle(fontSize: _rfs(15), fontWeight: FontWeight.w600, color: const Color(0xFF1E293B))),
+            style: TextStyle(fontSize: _rfs(15), fontWeight: FontWeight.w600, color: context.textPrimary)),
         const SizedBox(height: 6),
         Text('Add the feed items in this ration (e.g. maize silage, wheat straw, soybean meal, mineral mix). The app will calculate total nutrition automatically.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: _rfs(12), color: const Color(0xFF64748B), height: 1.4)),
+            style: TextStyle(fontSize: _rfs(12), color: context.textSecondary, height: 1.4)),
       ]),
     );
   }
@@ -450,20 +436,20 @@ class _RationDetailScreenState extends State<_RationDetailScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: Color(0xFFE2E8F0))),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: context.borderColor)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(children: [
           Container(
             width: 36, height: 36,
-            decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(8)),
+            decoration: BoxDecoration(color: context.successBorderColor, borderRadius: BorderRadius.circular(8)),
             child: const Icon(Icons.grass, color: Color(0xFF166534), size: 18),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(ing['ingredient_name'] ?? '',
-                  style: TextStyle(fontSize: _rfs(14), fontWeight: FontWeight.w600, color: const Color(0xFF1E293B))),
+                  style: TextStyle(fontSize: _rfs(14), fontWeight: FontWeight.w600, color: context.textPrimary)),
               const SizedBox(height: 4),
               Wrap(spacing: 6, runSpacing: 4, children: [
                 _chip('${_n(ing['quantity_kg']).toStringAsFixed(1)} kg/cow/day', const Color(0xFF166534)),
@@ -516,7 +502,7 @@ class _RationDetailScreenState extends State<_RationDetailScreen> {
                 hint: 'How many kg does each cow get per day?', num: true),
             const Divider(height: 20),
             Text('Nutritional Values (optional — ask your feed supplier)',
-                style: TextStyle(fontSize: _rfs(11), color: const Color(0xFF64748B), fontWeight: FontWeight.w600)),
+                style: TextStyle(fontSize: _rfs(11), color: context.textSecondary, fontWeight: FontWeight.w600)),
             const SizedBox(height: 10),
             Row(children: [
               Expanded(child: _tf(dmCtrl, 'DM% (Dry Matter)',
@@ -539,7 +525,7 @@ class _RationDetailScreenState extends State<_RationDetailScreen> {
           ]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('common_cancel'.tr())),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF166534), foregroundColor: Colors.white),
             onPressed: () async {

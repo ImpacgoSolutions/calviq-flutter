@@ -1,6 +1,11 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/breeding_service.dart';
+import '../../services/ocr_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
+import 'package:dio/dio.dart';
 
 class BullManagementScreen extends StatefulWidget {
   const BullManagementScreen({super.key});
@@ -44,23 +49,21 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white, elevation: 0,
+        backgroundColor: context.surfaceColor, elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('Bull & Breeding',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+        title: Text('breeding_bull_management'.tr(),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.textPrimary)),
         centerTitle: true,
-        actions: [
-          IconButton(icon: const Icon(Icons.refresh, color: Color(0xFF7C3AED)), onPressed: _load),
-        ],
+        actions: const [],
         bottom: TabBar(
           controller: _tabs,
           labelColor: const Color(0xFF7C3AED),
-          unselectedLabelColor: const Color(0xFF64748B),
+          unselectedLabelColor: context.textSecondary,
           indicatorColor: const Color(0xFF7C3AED),
           tabs: [
             Tab(text: 'Bulls (${_bulls.length})'),
@@ -73,7 +76,7 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
         backgroundColor: const Color(0xFF7C3AED),
         icon: const Icon(Icons.add, color: Colors.white),
         label: Text(
-          _tabs.index == 0 ? 'Add Bull' : 'Add Semen',
+          _tabs.index == 0 ? 'common_add'.tr() : 'common_add'.tr(),
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
         ),
       ),
@@ -87,7 +90,11 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
   }
 
   Widget _buildBullsTab() {
-    if (_bulls.isEmpty) return _emptyState('No bulls registered', Icons.male, 'Add bulls to manage your breeding program.');
+    if (_bulls.isEmpty) return const EmptyStateWidget(
+      icon: Icons.pets,
+      title: 'No Bulls Registered',
+      subtitle: 'Add bulls to your herd to track breeding performance and records.',
+    );
     return RefreshIndicator(
       color: const Color(0xFF7C3AED),
       onRefresh: _load,
@@ -100,16 +107,20 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
   }
 
   Widget _buildSemenTab() {
-    if (_semen.isEmpty) return _emptyState('No semen inventory', Icons.science_outlined, 'Add semen batches to track your frozen semen stock.');
+    if (_semen.isEmpty) return const EmptyStateWidget(
+      icon: Icons.science_outlined,
+      title: 'No Bulls Registered',
+      subtitle: 'Add bulls to your herd to track breeding performance and records.',
+    );
     return Column(children: [
       // Summary strip
       Container(
-        color: Colors.white,
+        color: context.cardColor,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(children: [
-          _sumChip('Total Batches', '${_semen.length}', const Color(0xFF7C3AED), const Color(0xFFEDE9FE)),
+          _sumChip('Total Batches', '${_semen.length}', const Color(0xFF7C3AED), context.purpleBgColor),
           const SizedBox(width: 8),
-          _sumChip('Total Straws', '$_totalStraws', const Color(0xFF2563EB), const Color(0xFFDBEAFE)),
+          _sumChip('Total Straws', '$_totalStraws', const Color(0xFF2563EB), context.infoBgColor),
         ]),
       ),
       Expanded(
@@ -134,7 +145,7 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: BorderSide(color: context.borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -142,7 +153,7 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
           Container(
             width: 48, height: 48,
             decoration: BoxDecoration(
-              color: isActive ? const Color(0xFFEDE9FE) : const Color(0xFFF1F5F9),
+              color: isActive ? context.purpleBgColor : context.neutralBgColor,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(Icons.male, color: isActive ? const Color(0xFF7C3AED) : const Color(0xFF94A3B8), size: 24),
@@ -154,21 +165,21 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
                 bull['name'] != null && bull['name'].toString().isNotEmpty
                     ? bull['name'].toString()
                     : 'Tag: ${bull['tag_number'] ?? '?'}',
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.textPrimary),
               )),
               if (!isActive)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(6)),
+                  decoration: BoxDecoration(color: context.neutralBgColor, borderRadius: BorderRadius.circular(6)),
                   child: const Text('Inactive', style: TextStyle(fontSize: 10, color: Color(0xFF94A3B8))),
                 ),
             ]),
             const SizedBox(height: 3),
             Wrap(spacing: 8, children: [
               Text('# ${bull['tag_number'] ?? '?'}',
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                  style: TextStyle(fontSize: 12, color: context.textSecondary)),
               if (bull['breed'] != null && bull['breed'].toString().isNotEmpty)
-                Text('• ${bull['breed']}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                Text('• ${bull['breed']}', style: TextStyle(fontSize: 12, color: context.textSecondary)),
               if (straws > 0)
                 Text('• $straws straws',
                     style: const TextStyle(fontSize: 12, color: Color(0xFF7C3AED), fontWeight: FontWeight.w600)),
@@ -192,14 +203,14 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: BorderSide(color: context.borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(children: [
           Container(
             width: 48, height: 48,
-            decoration: BoxDecoration(color: const Color(0xFFDBEAFE), borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(color: context.infoBgColor, borderRadius: BorderRadius.circular(12)),
             child: const Icon(Icons.science_outlined, color: Color(0xFF2563EB), size: 22),
           ),
           const SizedBox(width: 12),
@@ -208,27 +219,27 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
               item['bull_name'] != null && item['bull_name'].toString().isNotEmpty
                   ? item['bull_name'].toString()
                   : 'Unknown Bull',
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.textPrimary),
             ),
             const SizedBox(height: 3),
             Wrap(spacing: 8, children: [
               if (item['breed'] != null && item['breed'].toString().isNotEmpty)
-                Text(item['breed'].toString(), style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                Text(item['breed'].toString(), style: TextStyle(fontSize: 12, color: context.textSecondary)),
               if (item['supplier'] != null && item['supplier'].toString().isNotEmpty)
-                Text('• ${item['supplier']}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                Text('• ${item['supplier']}', style: TextStyle(fontSize: 12, color: context.textSecondary)),
               if (item['batch_number'] != null && item['batch_number'].toString().isNotEmpty)
-                Text('Batch: ${item['batch_number']}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                Text('Batch: ${item['batch_number']}', style: TextStyle(fontSize: 12, color: context.textSecondary)),
             ]),
             if (item['purchase_date'] != null) ...[
               const SizedBox(height: 2),
               Text('Purchased: ${_fmtDate(item['purchase_date'])}',
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
+                  style: TextStyle(fontSize: 11, color: context.textSecondary)),
             ],
           ])),
           Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text('$straws',
                 style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF2563EB))),
-            const Text('straws', style: TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+            Text('straws', style: TextStyle(fontSize: 10, color: context.textSecondary)),
           ]),
           const SizedBox(width: 8),
           IconButton(
@@ -264,7 +275,7 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSt) => AlertDialog(
-          title: const Text('Add Bull'),
+          title: Text('common_add'.tr()),
           content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
               Expanded(child: _tf(tagCtrl, 'Tag Number*')),
@@ -277,7 +288,7 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
             _tf(notesCtrl, 'Notes'),
             const SizedBox(height: 8),
             Row(children: [
-              const Text('Active', style: TextStyle(fontSize: 14, color: Color(0xFF1E293B))),
+              Text('Active', style: TextStyle(fontSize: 14, color: context.textPrimary)),
               const Spacer(),
               Switch(
                 value: isActive,
@@ -287,7 +298,7 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
             ]),
           ])),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text('common_cancel'.tr())),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7C3AED), foregroundColor: Colors.white),
               onPressed: () async {
@@ -302,7 +313,7 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
                 });
                 _load();
               },
-              child: const Text('Save'),
+              child: Text('common_save'.tr()),
             ),
           ],
         ),
@@ -320,93 +331,167 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
     String? selectedBullId;
     String date = '';
     final dateCtrl = TextEditingController();
+    bool ocrBusy = false;
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSt) => AlertDialog(
-          title: const Text('Add Semen Batch'),
-          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (_bulls.isNotEmpty) ...[
-              DropdownButtonFormField<String>(
-                value: selectedBullId,
-                decoration: const InputDecoration(labelText: 'Bull (optional)', border: OutlineInputBorder(), isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
-                items: [
-                  const DropdownMenuItem<String>(value: null, child: Text('— External / Unknown —')),
-                  ..._bulls.map((b) => DropdownMenuItem(
-                    value: b['id']?.toString(),
-                    child: Text('${b['tag_number']} ${b['name'] != null ? '(${b['name']})' : ''}'),
-                  )),
-                ],
-                onChanged: (v) {
-                  setSt(() {
-                    selectedBullId = v;
-                    if (v != null) {
-                      final bull = _bulls.firstWhere((b) => b['id']?.toString() == v, orElse: () => {});
-                      if (bull.isNotEmpty) {
-                        bullNameCtrl.text = bull['name']?.toString() ?? bull['tag_number']?.toString() ?? '';
-                        breedCtrl.text = bull['breed']?.toString() ?? '';
-                      }
+        builder: (ctx, setSt) {
+          Future<void> runOcr() async {
+            setSt(() => ocrBusy = true);
+            try {
+              final file = await OcrService.pickFile();
+              if (file == null) { setSt(() => ocrBusy = false); return; }
+              final result = await OcrService.extract(file, type: 'semen_cert');
+              final f = result.fields;
+              setSt(() {
+                ocrBusy = false;
+                if (f['batch_number'] != null) batchCtrl.text = f['batch_number']!;
+                if (f['supplier'] != null) supplierCtrl.text = f['supplier']!;
+                if (f['straw_count'] != null) strawCtrl.text = f['straw_count']!;
+                if (f['cost_per_straw'] != null) costCtrl.text = f['cost_per_straw']!;
+                if (f['bull_name'] != null && bullNameCtrl.text.isEmpty) bullNameCtrl.text = f['bull_name']!;
+                if (f['breed'] != null && breedCtrl.text.isEmpty) breedCtrl.text = f['breed']!;
+                if (f['purchase_date'] != null) {
+                  try {
+                    final p = f['purchase_date']!.split('/');
+                    if (p.length == 3) {
+                      final yr = p[2].length == 2 ? '20${p[2]}' : p[2];
+                      final d = DateTime(int.parse(yr), int.parse(p[1]), int.parse(p[0]));
+                      date = DateFormat('yyyy-MM-dd').format(d);
+                      dateCtrl.text = DateFormat('dd/MM/yyyy').format(d);
                     }
-                  });
-                },
-              ),
-              const SizedBox(height: 10),
-            ],
-            _tf(bullNameCtrl, 'Bull Name'),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: _tf(breedCtrl, 'Breed')),
-              const SizedBox(width: 8),
-              Expanded(child: _tf(strawCtrl, 'Straw Count*', num: true)),
-            ]),
-            const SizedBox(height: 10),
-            _tf(supplierCtrl, 'Supplier'),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: _tf(batchCtrl, 'Batch No.')),
-              const SizedBox(width: 8),
-              Expanded(child: _tf(costCtrl, 'Cost/straw (₹)', num: true)),
-            ]),
-            const SizedBox(height: 10),
-            InkWell(
-              onTap: () async {
-                final p = await showDatePicker(context: ctx, initialDate: DateTime.now(),
-                    firstDate: DateTime(2010), lastDate: DateTime.now());
-                if (p != null) {
-                  setSt(() {
-                    date = DateFormat('yyyy-MM-dd').format(p);
-                    dateCtrl.text = DateFormat('dd/MM/yyyy').format(p);
-                  });
+                  } catch (_) {}
                 }
-              },
-              child: IgnorePointer(child: _tf(dateCtrl, 'Purchase Date')),
-            ),
-          ])),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7C3AED), foregroundColor: Colors.white),
-              onPressed: () async {
-                if (strawCtrl.text.trim().isEmpty) return;
-                Navigator.pop(ctx);
-                await BreedingService.addSemen({
-                  'bull_id': selectedBullId,
-                  'bull_name': bullNameCtrl.text.trim().isEmpty ? null : bullNameCtrl.text.trim(),
-                  'breed': breedCtrl.text.trim().isEmpty ? null : breedCtrl.text.trim(),
-                  'straw_count': int.tryParse(strawCtrl.text) ?? 1,
-                  'supplier': supplierCtrl.text.trim().isEmpty ? null : supplierCtrl.text.trim(),
-                  'batch_number': batchCtrl.text.trim().isEmpty ? null : batchCtrl.text.trim(),
-                  'cost_per_straw': double.tryParse(costCtrl.text),
-                  'purchase_date': date.isEmpty ? null : date,
-                });
-                _load();
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
+              });
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Scanned ${result.foundCount} field(s) from delivery cert'),
+                      backgroundColor: const Color(0xFF16A34A)));
+              }
+            } on OcrException catch (e) {
+              setSt(() => ocrBusy = false);
+              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(e.message), backgroundColor: const Color(0xFFDC2626)));
+            } on DioException catch (e) {
+              setSt(() => ocrBusy = false);
+              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Network error: ${e.message ?? 'Unknown'}'), backgroundColor: const Color(0xFFDC2626)));
+            }
+          }
+
+          return AlertDialog(
+            title: const Text('Add Semen Batch'),
+            content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              // OCR scan button
+              GestureDetector(
+                onTap: ocrBusy ? null : runOcr,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [Color(0xFF7C3AED), Color(0xFF9F67FA)]),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: ocrBusy
+                      ? const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                          SizedBox(width: 8),
+                          Text('Scanning...', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
+                        ])
+                      : const Row(children: [
+                          Icon(Icons.document_scanner_outlined, color: Colors.white, size: 18),
+                          SizedBox(width: 8),
+                          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Scan Delivery Certificate', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                            Text('Auto-fills: batch, supplier, straws, cost, date', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                          ])),
+                          Icon(Icons.chevron_right, color: Colors.white70, size: 16),
+                        ]),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (_bulls.isNotEmpty) ...[
+                DropdownButtonFormField<String>(
+                  value: selectedBullId,
+                  decoration: const InputDecoration(labelText: 'Bull (optional)', border: OutlineInputBorder(), isDense: true,
+                      contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
+                  items: [
+                    const DropdownMenuItem<String>(value: null, child: Text('— External / Unknown —')),
+                    ..._bulls.map((b) => DropdownMenuItem(
+                      value: b['id']?.toString(),
+                      child: Text('${b['tag_number']} ${b['name'] != null ? '(${b['name']})' : ''}'),
+                    )),
+                  ],
+                  onChanged: (v) {
+                    setSt(() {
+                      selectedBullId = v;
+                      if (v != null) {
+                        final bull = _bulls.firstWhere((b) => b['id']?.toString() == v, orElse: () => {});
+                        if (bull.isNotEmpty) {
+                          bullNameCtrl.text = bull['name']?.toString() ?? bull['tag_number']?.toString() ?? '';
+                          breedCtrl.text = bull['breed']?.toString() ?? '';
+                        }
+                      }
+                    });
+                  },
+                ),
+                const SizedBox(height: 10),
+              ],
+              _tf(bullNameCtrl, 'Bull Name'),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: _tf(breedCtrl, 'Breed')),
+                const SizedBox(width: 8),
+                Expanded(child: _tf(strawCtrl, 'Straw Count*', num: true)),
+              ]),
+              const SizedBox(height: 10),
+              _tf(supplierCtrl, 'Supplier'),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: _tf(batchCtrl, 'Batch No.')),
+                const SizedBox(width: 8),
+                Expanded(child: _tf(costCtrl, 'Cost/straw (₹)', num: true)),
+              ]),
+              const SizedBox(height: 10),
+              InkWell(
+                onTap: () async {
+                  final p = await showDatePicker(context: ctx, initialDate: DateTime.now(),
+                      firstDate: DateTime(2010), lastDate: DateTime.now());
+                  if (p != null) {
+                    setSt(() {
+                      date = DateFormat('yyyy-MM-dd').format(p);
+                      dateCtrl.text = DateFormat('dd/MM/yyyy').format(p);
+                    });
+                  }
+                },
+                child: IgnorePointer(child: _tf(dateCtrl, 'Purchase Date')),
+              ),
+            ])),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text('common_cancel'.tr())),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7C3AED), foregroundColor: Colors.white),
+                onPressed: () async {
+                  if (strawCtrl.text.trim().isEmpty) return;
+                  Navigator.pop(ctx);
+                  await BreedingService.addSemen({
+                    'bull_id': selectedBullId,
+                    'bull_name': bullNameCtrl.text.trim().isEmpty ? null : bullNameCtrl.text.trim(),
+                    'breed': breedCtrl.text.trim().isEmpty ? null : breedCtrl.text.trim(),
+                    'straw_count': int.tryParse(strawCtrl.text) ?? 1,
+                    'supplier': supplierCtrl.text.trim().isEmpty ? null : supplierCtrl.text.trim(),
+                    'batch_number': batchCtrl.text.trim().isEmpty ? null : batchCtrl.text.trim(),
+                    'cost_per_straw': double.tryParse(costCtrl.text),
+                    'purchase_date': date.isEmpty ? null : date,
+                  });
+                  _load();
+                },
+                child: Text('common_save'.tr()),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -415,12 +500,12 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Bull'),
+        title: Text('common_delete'.tr()),
         content: const Text('Remove this bull record? Semen records linked to this bull will remain.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('common_cancel'.tr())),
           TextButton(onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Delete', style: TextStyle(color: Color(0xFFDC2626)))),
+              child: Text('common_delete'.tr(), style: const TextStyle(color: Color(0xFFDC2626)))),
         ],
       ),
     ) ?? false;
@@ -434,9 +519,9 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
         title: const Text('Delete Semen Batch'),
         content: const Text('Remove this semen batch record?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('common_cancel'.tr())),
           TextButton(onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Delete', style: TextStyle(color: Color(0xFFDC2626)))),
+              child: Text('common_delete'.tr(), style: const TextStyle(color: Color(0xFFDC2626)))),
         ],
       ),
     ) ?? false;
@@ -452,24 +537,6 @@ class _BullManagementScreenState extends State<BullManagementScreen> with Single
         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       ),
     );
-  }
-
-  Widget _emptyState(String title, IconData icon, String subtitle) {
-    return Center(child: Padding(
-      padding: const EdgeInsets.all(40),
-      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Container(
-          width: 80, height: 80,
-          decoration: BoxDecoration(color: const Color(0xFFEDE9FE), borderRadius: BorderRadius.circular(40)),
-          child: Icon(icon, size: 40, color: const Color(0xFF7C3AED)),
-        ),
-        const SizedBox(height: 20),
-        Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
-        const SizedBox(height: 8),
-        Text(subtitle, textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.5)),
-      ]),
-    ));
   }
 
   String _fmtDate(dynamic d) {

@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../services/finance_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class FinanceScreen extends StatefulWidget {
   const FinanceScreen({super.key});
@@ -38,25 +40,25 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final isDesktop = MediaQuery.of(context).size.width > 800;
 
     final features = [
-      _Feature(Icons.receipt_long, 'Income & Expense Tracking',
-          'Record all farm income and expenses with categories', const Color(0xFF166534), const Color(0xFFDCFCE7),
-          '/finance/transactions', 'Record'),
-      _Feature(Icons.analytics, 'Cost per Cow Dashboard',
-          'Annual cost breakdown per cow vs industry benchmarks', const Color(0xFF0891B2), const Color(0xFFCFFAFE),
-          '/finance/cost-per-cow', 'Analyse'),
-      _Feature(Icons.local_atm, 'Milk Income Analyser',
-          'Track pool prices, quality bonuses and levies', const Color(0xFFD97706), const Color(0xFFFEF3C7),
-          '/finance/milk-income', 'Track'),
-      _Feature(Icons.trending_up, 'Cash Flow Forecasting',
-          '12-month forecast using your income/expense history', const Color(0xFF7C3AED), const Color(0xFFEDE9FE),
-          '/finance/cash-flow', 'Forecast'),
-      _Feature(Icons.dashboard_customize, 'Custom Reports & Dashboards',
-          'KPI dashboard — copy report for bank, advisor, or accountant', const Color(0xFFDC2626), const Color(0xFFFEE2E2),
-          '/finance/reports', 'Report'),
+      _Feature(Icons.receipt_long, 'finance_income_expense'.tr(),
+          'finance_income_expense_desc'.tr(), const Color(0xFF166534), context.successBorderColor,
+          '/finance/transactions', 'finance_record_btn'.tr()),
+      _Feature(Icons.analytics, 'finance_cost_per_cow'.tr(),
+          'finance_cost_per_cow_desc'.tr(), const Color(0xFF0891B2), const Color(0xFFCFFAFE),
+          '/finance/cost-per-cow', 'finance_analyse_btn'.tr()),
+      _Feature(Icons.local_atm, 'finance_milk_income'.tr(),
+          'finance_milk_income_desc'.tr(), const Color(0xFFD97706), context.warningBgColor,
+          '/finance/milk-income', 'finance_track_btn'.tr()),
+      _Feature(Icons.trending_up, 'finance_cash_flow'.tr(),
+          'finance_cash_flow_desc'.tr(), const Color(0xFF7C3AED), context.purpleBgColor,
+          '/finance/cash-flow', 'finance_forecast_btn'.tr()),
+      _Feature(Icons.dashboard_customize, 'finance_custom_reports'.tr(),
+          'finance_custom_reports_desc'.tr(), const Color(0xFFDC2626), context.errorBgColor,
+          '/finance/reports', 'finance_report_btn'.tr()),
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -87,15 +89,11 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Finance & Analytics',
+                        Text('finance_title'.tr(),
                             style: TextStyle(fontSize: _rfs(19), fontWeight: FontWeight.w700, color: Colors.white)),
-                        Text('Know your numbers — income, costs, profit',
+                        Text('finance_subtitle'.tr(),
                             style: TextStyle(fontSize: _rfs(12), color: const Color(0xFFFED7AA))),
                       ])),
-                      IconButton(
-                        icon: const Icon(Icons.refresh, color: Colors.white70, size: 20),
-                        onPressed: () { setState(() => _loading = true); _load(); },
-                      ),
                     ]),
                     const SizedBox(height: 16),
                     _loading
@@ -106,18 +104,22 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ),
 
                 Expanded(
-                  child: SingleChildScrollView(
+                  child: RefreshIndicator(
+                    onRefresh: _load,
+                    color: const Color(0xFF166634),
+                    child: SingleChildScrollView(
                     padding: EdgeInsets.all(hp),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       _infoBanner(),
                       const SizedBox(height: 20),
-                      Text('FINANCIAL FEATURES',
+                      Text('finance_features_section'.tr(),
                           style: TextStyle(fontSize: _rfs(11), fontWeight: FontWeight.w600,
-                              color: const Color(0xFF64748B), letterSpacing: 0.5)),
+                              color: context.textSecondary, letterSpacing: 0.5)),
                       const SizedBox(height: 12),
                       isDesktop ? _desktopGrid(features) : _mobileList(features),
                       const SizedBox(height: 24),
                     ]),
+                  ),
                   ),
                 ),
               ],
@@ -134,11 +136,11 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final expense = _n(month['expense']);
     final net = _n(month['net']);
     return Row(children: [
-      Expanded(child: _kpiChip('Income (Month)', income == 0 ? '—' : '₹${income.toInt()}', Icons.arrow_upward, const Color(0xFF4ADE80), 'this month')),
+      Expanded(child: _kpiChip('finance_income_month'.tr(), income == 0 ? '—' : '₹${income.toInt()}', Icons.arrow_upward, const Color(0xFF4ADE80), 'finance_this_month'.tr())),
       const SizedBox(width: 8),
-      Expanded(child: _kpiChip('Expenses (Month)', expense == 0 ? '—' : '₹${expense.toInt()}', Icons.arrow_downward, const Color(0xFFFCA5A5), 'this month')),
+      Expanded(child: _kpiChip('finance_expenses_month'.tr(), expense == 0 ? '—' : '₹${expense.toInt()}', Icons.arrow_downward, const Color(0xFFFCA5A5), 'finance_this_month'.tr())),
       const SizedBox(width: 8),
-      Expanded(child: _kpiChip('Net Profit', net == 0 ? '—' : '₹${net.toInt()}', Icons.account_balance, net >= 0 ? const Color(0xFF86EFAC) : const Color(0xFFFCA5A5), 'this month')),
+      Expanded(child: _kpiChip('finance_net_profit'.tr(), net == 0 ? '—' : '₹${net.toInt()}', Icons.account_balance, net >= 0 ? const Color(0xFF86EFAC) : const Color(0xFFFCA5A5), 'finance_this_month'.tr())),
     ]);
   }
 
@@ -163,7 +165,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF7ED),
+        color: context.amberBgColor,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFFED7AA)),
       ),
@@ -171,14 +173,11 @@ class _FinanceScreenState extends State<FinanceScreen> {
         const Icon(Icons.lightbulb_outline, color: Color(0xFFD97706), size: 18),
         const SizedBox(width: 10),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('How to use Finance & Analytics',
+          Text('finance_how_to_use_title'.tr(),
               style: TextStyle(fontSize: _rfs(13), fontWeight: FontWeight.w700, color: const Color(0xFF92400E))),
           const SizedBox(height: 4),
           Text(
-            '1. Record daily income (milk sales, calf sales) in Income & Expense\n'
-            '2. Record all expenses (feed, vet, labour) regularly\n'
-            '3. Check Cost per Cow monthly to benchmark your farm\n'
-            '4. Use Custom Reports to generate a PDF-ready summary for your bank or accountant',
+            'finance_how_to_use_body'.tr(),
             style: TextStyle(fontSize: _rfs(12), color: const Color(0xFF92400E), height: 1.6),
           ),
         ])),
@@ -215,9 +214,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: context.borderColor),
           boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 4, offset: const Offset(0, 2))],
         ),
         child: Row(children: [
@@ -230,7 +229,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text(f.title,
-                  style: TextStyle(fontSize: _rfs(14), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B)))),
+                  style: TextStyle(fontSize: _rfs(14), fontWeight: FontWeight.w700, color: context.textPrimary))),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(color: f.bgColor, borderRadius: BorderRadius.circular(20)),
@@ -238,7 +237,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
             ]),
             const SizedBox(height: 3),
-            Text(f.subtitle, style: TextStyle(fontSize: _rfs(11), color: const Color(0xFF64748B), height: 1.4)),
+            Text(f.subtitle, style: TextStyle(fontSize: _rfs(11), color: context.textSecondary, height: 1.4)),
           ])),
           const SizedBox(width: 6),
           const Icon(Icons.chevron_right, color: Color(0xFFCBD5E1), size: 18),

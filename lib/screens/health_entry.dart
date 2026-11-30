@@ -1,7 +1,8 @@
-// lib/screens/health_entry.dart
+﻿// lib/screens/health_entry.dart
 import 'package:flutter/material.dart';
 import '../models/health_entry_model.dart';
 import '../services/health_service.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class HealthEntryScreen extends StatefulWidget {
   const HealthEntryScreen({Key? key}) : super(key: key);
@@ -19,7 +20,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   TextEditingController _symptomsController = TextEditingController();
   TextEditingController _treatmentDetailsController = TextEditingController();
   bool _isEmergency = false;
-  
+
   final List<String> _cows = [
     'UK-2023-001 (Holstein)',
     'UK-2023-042 (Jersey)',
@@ -27,7 +28,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
     'UK-2023-104 (Gir)',
     'UK-2024-012 (Holstein)',
   ];
-  
+
   final List<String> _healthIssues = [
     'Mastitis',
     'Foot Rot',
@@ -39,7 +40,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
     'Respiratory Issues',
     'Digestive Problems',
   ];
-  
+
   final List<String> _treatments = [
     'Antibiotics',
     'Anti-inflammatory',
@@ -51,7 +52,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
     'Pain Relief',
     'Surgical Intervention',
   ];
-  
+
   final List<String> _severityLevels = [
     'Mild',
     'Moderate',
@@ -61,20 +62,20 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           'Health Entry',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
         centerTitle: true,
@@ -95,9 +96,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                     margin: const EdgeInsets.only(top: 0),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: context.cardColor,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: context.borderColor),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withOpacity(0.05),
@@ -116,7 +117,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                               width: 32,
                               height: 32,
                               decoration: BoxDecoration(
-                                color: const Color(0xFFDCFCE7),
+                                color: context.successBorderColor,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: const Icon(
@@ -126,13 +127,13 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                               ),
                             ),
                             const SizedBox(width: 12),
-                            const Expanded(
+                            Expanded(
                               child: Text(
                                 'Date of Issue',
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
-                                  color: Color(0xFF1E293B),
+                                  color: context.textPrimary,
                                 ),
                               ),
                             ),
@@ -141,24 +142,24 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFF8FAFC),
+                                  color: context.bgColor,
                                   borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  border: Border.all(color: context.borderColor),
                                 ),
                                 child: Row(
                                   children: [
                                     Text(
                                       _selectedDate.toLocal().toString().split(' ')[0],
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 14,
-                                        color: Color(0xFF1E293B),
+                                        color: context.textPrimary,
                                         fontWeight: FontWeight.w500,
                                       ),
                                     ),
                                     const SizedBox(width: 8),
-                                    const Icon(
+                                    Icon(
                                       Icons.calendar_month,
-                                      color: Color(0xFF64748B),
+                                      color: context.textSecondary,
                                       size: 16,
                                     ),
                                   ],
@@ -168,19 +169,19 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                           ],
                         ),
                         const SizedBox(height: 16),
-                        
+
                         // Emergency Checkbox
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: _isEmergency 
-                                ? const Color(0xFFFEF2F2)
-                                : const Color(0xFFF8FAFC),
+                            color: _isEmergency
+                                ? context.errorBgColor
+                                : context.bgColor,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: _isEmergency 
-                                  ? const Color(0xFFFECACA)
-                                  : const Color(0xFFE2E8F0),
+                              color: _isEmergency
+                                  ? context.errorBorderColor
+                                  : context.borderColor,
                             ),
                           ),
                           child: Row(
@@ -238,9 +239,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
+                      color: context.warningBgColor,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFFDE68A), width: 1),
+                      border: Border.all(color: context.warningBorderColor, width: 1),
                     ),
                     child: const Row(
                       children: [
@@ -327,7 +328,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                           children: _severityLevels.map((severity) {
                             final isSelected = _selectedSeverity == severity;
                             final severityColor = _getSeverityColor(severity);
-                            
+
                             return Expanded(
                               child: GestureDetector(
                                 onTap: () {
@@ -339,14 +340,14 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                                   margin: const EdgeInsets.symmetric(horizontal: 4),
                                   padding: const EdgeInsets.symmetric(vertical: 12),
                                   decoration: BoxDecoration(
-                                    color: isSelected 
+                                    color: isSelected
                                         ? severityColor.withOpacity(0.1)
-                                        : Colors.white,
+                                        : context.cardColor,
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                      color: isSelected 
-                                          ? severityColor 
-                                          : const Color(0xFFE2E8F0),
+                                      color: isSelected
+                                          ? severityColor
+                                          : context.borderColor,
                                       width: isSelected ? 2 : 1,
                                     ),
                                   ),
@@ -356,17 +357,17 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                                         width: 24,
                                         height: 24,
                                         decoration: BoxDecoration(
-                                          color: isSelected 
-                                              ? severityColor 
-                                              : const Color(0xFFE2E8F0),
+                                          color: isSelected
+                                              ? severityColor
+                                              : context.borderColor,
                                           shape: BoxShape.circle,
                                         ),
                                         child: Center(
                                           child: Icon(
                                             _getSeverityIcon(severity),
                                             size: 12,
-                                            color: isSelected 
-                                                ? Colors.white 
+                                            color: isSelected
+                                                ? Colors.white
                                                 : const Color(0xFF94A3B8),
                                           ),
                                         ),
@@ -377,9 +378,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                                         style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w600,
-                                          color: isSelected 
-                                              ? severityColor 
-                                              : const Color(0xFF64748B),
+                                          color: isSelected
+                                              ? severityColor
+                                              : context.textSecondary,
                                         ),
                                       ),
                                     ],
@@ -451,9 +452,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   Widget _buildSelectionCard(String title, IconData icon, Color iconColor, Widget child) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.03),
@@ -487,17 +488,17 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                 Expanded(
                   child: Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            
+
             // Child widget
             child,
           ],
@@ -514,9 +515,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: context.bgColor,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
@@ -539,8 +540,8 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
                   item,
-                  style: const TextStyle(
-                    color: Color(0xFF1E293B),
+                  style: TextStyle(
+                    color: context.textPrimary,
                     fontSize: 14,
                   ),
                 ),
@@ -548,11 +549,11 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
             );
           }).toList(),
           onChanged: onChanged,
-          icon: const Padding(
-            padding: EdgeInsets.only(right: 12),
-            child: Icon(Icons.arrow_drop_down, color: Color(0xFF64748B)),
+          icon: Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Icon(Icons.arrow_drop_down, color: context.textSecondary),
           ),
-          dropdownColor: Colors.white,
+          dropdownColor: context.cardColor,
           borderRadius: BorderRadius.circular(8),
         ),
       ),
@@ -569,9 +570,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   ) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.03),
@@ -605,23 +606,23 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                 Expanded(
                   child: Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            
+
             // Text Field
             Container(
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: context.bgColor,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: context.borderColor),
               ),
               child: TextField(
                 controller: controller,
@@ -635,9 +636,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                   border: InputBorder.none,
                   contentPadding: const EdgeInsets.all(12),
                 ),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
-                  color: Color(0xFF1E293B),
+                  color: context.textPrimary,
                 ),
               ),
             ),
@@ -749,7 +750,7 @@ void _showSuccessDialog() {
   showDialog(
     context: context,
     builder: (context) => Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: context.cardColor,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
       ),
@@ -763,7 +764,7 @@ void _showSuccessDialog() {
               width: 60,
               height: 60,
               decoration: BoxDecoration(
-                color: const Color(0xFFDCFCE7),
+                color: context.successBorderColor,
                 borderRadius: BorderRadius.circular(30),
               ),
               child: const Icon(
@@ -775,12 +776,12 @@ void _showSuccessDialog() {
 
             const SizedBox(height: 16),
 
-            const Text(
+            Text(
               'Health Entry Saved',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
+                color: context.textPrimary,
               ),
             ),
 
@@ -789,9 +790,9 @@ void _showSuccessDialog() {
             Text(
               '$_selectedIssue recorded for $_selectedCow.',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
-                color: Color(0xFF64748B),
+                color: context.textSecondary,
               ),
             ),
 

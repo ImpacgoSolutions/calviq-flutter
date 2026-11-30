@@ -1,6 +1,9 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/finance_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
 
 class CashFlowScreen extends StatefulWidget {
   const CashFlowScreen({super.key});
@@ -37,17 +40,20 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
     final avgNet     = _n(_data['avg_monthly_net']);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white, elevation: 0,
-        leading: IconButton(icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)), onPressed: () => Navigator.pop(context)),
-        title: Text('Cash Flow Forecast', style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+        backgroundColor: context.surfaceColor, elevation: 0,
+        leading: IconButton(icon: Icon(Icons.arrow_back, color: context.textPrimary), onPressed: () => Navigator.pop(context)),
+        title: Text('finance_cash_flow'.tr(), style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: context.textPrimary)),
         centerTitle: true,
-        actions: [IconButton(icon: const Icon(Icons.refresh, color: Color(0xFF7C3AED)), onPressed: _load)],
+        actions: const [],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF7C3AED)))
-          : SingleChildScrollView(
+          : RefreshIndicator(
+              onRefresh: _load,
+              color: const Color(0xFF166634),
+              child: SingleChildScrollView(
               padding: EdgeInsets.all(hp),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 _infoBanner(),
@@ -55,11 +61,15 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
                 _avgRow(avgIncome, avgExpense, avgNet),
                 const SizedBox(height: 20),
                 if (allMonths.isEmpty)
-                  _emptyState()
+                  const EmptyStateWidget(
+                    icon: Icons.trending_up_rounded,
+                    title: 'No Cash Flow Data',
+                    subtitle: 'Cash flow analysis will appear here once financial transactions are recorded.',
+                  )
                 else ...[
                   Text('12-MONTH CASH FLOW (ACTUAL + FORECAST)',
                       style: TextStyle(fontSize: _rfs(11), fontWeight: FontWeight.w600,
-                          color: const Color(0xFF64748B), letterSpacing: 0.5)),
+                          color: context.textSecondary, letterSpacing: 0.5)),
                   const SizedBox(height: 8),
                   _legendRow(),
                   const SizedBox(height: 12),
@@ -67,33 +77,31 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
                   const SizedBox(height: 20),
                   Text('MONTHLY BREAKDOWN',
                       style: TextStyle(fontSize: _rfs(11), fontWeight: FontWeight.w600,
-                          color: const Color(0xFF64748B), letterSpacing: 0.5)),
+                          color: context.textSecondary, letterSpacing: 0.5)),
                   const SizedBox(height: 8),
                   _monthTable(allMonths),
                 ],
               ]),
             ),
+          ),
     );
   }
 
   Widget _infoBanner() {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: const Color(0xFFEDE9FE), borderRadius: BorderRadius.circular(12),
+      decoration: BoxDecoration(color: context.purpleBgColor, borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFFC4B5FD))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           const Icon(Icons.info_outline, color: Color(0xFF7C3AED), size: 16),
           const SizedBox(width: 8),
-          Text('How the forecast works',
+          Text('finance_how_to_use_title'.tr(),
               style: TextStyle(fontSize: _rfs(13), fontWeight: FontWeight.w700, color: const Color(0xFF4C1D95))),
         ]),
         const SizedBox(height: 8),
         Text(
-          'Solid bars = actual income and expenses you have recorded.\n'
-          'Striped bars = forecast based on your average from the last 3 months.\n\n'
-          'The more income & expense entries you record, the more accurate the forecast becomes. '
-          'Use this to plan ahead for large bills (feed stock, vet costs) and bank meetings.',
+          'finance_how_to_use_body'.tr(),
           style: TextStyle(fontSize: _rfs(12), color: const Color(0xFF4C1D95), height: 1.5),
         ),
       ]),
@@ -114,12 +122,12 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
   Widget _avgCard(String label, String value, Color color) {
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0))),
+      decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: context.borderColor)),
       child: Column(children: [
         Text(value, style: TextStyle(fontSize: _rfs(15), fontWeight: FontWeight.w700, color: color)),
         const SizedBox(height: 2),
-        Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(10), color: const Color(0xFF64748B))),
+        Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(10), color: context.textSecondary)),
       ]),
     );
   }
@@ -140,7 +148,7 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
     return Row(children: [
       Container(width: 12, height: 12, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
       const SizedBox(width: 4),
-      Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+      Text(label, style: TextStyle(fontSize: 10, color: context.textSecondary)),
     ]);
   }
 
@@ -153,8 +161,8 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
     return Container(
       height: 200,
       padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0))),
+      decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: context.borderColor)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: months.map((m) {
@@ -167,7 +175,8 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 1),
               child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                Row(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: MainAxisAlignment.center, children: [
+                SizedBox(height: 160,
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: MainAxisAlignment.center, children: [
                   Expanded(child: FractionallySizedBox(
                     alignment: Alignment.bottomCenter,
                     heightFactor: incomePct.toDouble(),
@@ -189,10 +198,10 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
                       ),
                     ),
                   )),
-                ]),
+                ])),
                 const SizedBox(height: 4),
                 Text(_shortMonth(m['month']),
-                    style: TextStyle(fontSize: 8, color: isForecast ? const Color(0xFF94A3B8) : const Color(0xFF64748B))),
+                    style: TextStyle(fontSize: 8, color: isForecast ? const Color(0xFF94A3B8) : context.textSecondary)),
               ]),
             ),
           );
@@ -203,16 +212,16 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
 
   Widget _monthTable(List<Map<String, dynamic>> months) {
     return Container(
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0))),
+      decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: context.borderColor)),
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(children: [
-            Expanded(flex: 2, child: Text('Month', style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: const Color(0xFF64748B)))),
+            Expanded(flex: 2, child: Text('Month', style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: context.textSecondary))),
             Expanded(child: Text('Income', textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: const Color(0xFF166534)))),
             Expanded(child: Text('Expense', textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: const Color(0xFFDC2626)))),
-            Expanded(child: Text('Net', textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: const Color(0xFF64748B)))),
+            Expanded(child: Text('Net', textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(12), fontWeight: FontWeight.w600, color: context.textSecondary))),
           ]),
         ),
         const Divider(height: 1),
@@ -229,12 +238,12 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
               child: Row(children: [
                 Expanded(flex: 2, child: Row(children: [
                   Text(_longMonth(m['month']),
-                      style: TextStyle(fontSize: _rfs(13), color: const Color(0xFF1E293B))),
+                      style: TextStyle(fontSize: _rfs(13), color: context.textPrimary)),
                   if (isForecast)
                     Container(
                       margin: const EdgeInsets.only(left: 6),
                       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                      decoration: BoxDecoration(color: const Color(0xFFEDE9FE), borderRadius: BorderRadius.circular(4)),
+                      decoration: BoxDecoration(color: context.purpleBgColor, borderRadius: BorderRadius.circular(4)),
                       child: const Text('est.', style: TextStyle(fontSize: 9, color: Color(0xFF7C3AED))),
                     ),
                 ])),
@@ -249,25 +258,6 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
             if (e.key < months.length - 1) const Divider(height: 1, indent: 14),
           ]);
         }),
-      ]),
-    );
-  }
-
-  Widget _emptyState() {
-    return Container(
-      padding: const EdgeInsets.all(28), alignment: Alignment.center,
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0))),
-      child: Column(children: [
-        Container(width: 72, height: 72, decoration: BoxDecoration(color: const Color(0xFFEDE9FE), borderRadius: BorderRadius.circular(36)),
-            child: const Icon(Icons.trending_up, size: 36, color: Color(0xFF7C3AED))),
-        const SizedBox(height: 16),
-        Text('No cash flow data yet', style: TextStyle(fontSize: _rfs(15), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
-        const SizedBox(height: 8),
-        Text('Start recording income and expenses in the Income & Expense screen. '
-            'Once you have at least 1 month of data, the forecast will be generated automatically.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: _rfs(13), color: const Color(0xFF64748B), height: 1.5)),
       ]),
     );
   }

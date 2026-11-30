@@ -1,0 +1,10 @@
+Photography used in the CalviQ brochure (Pexels License: free for commercial use, attribution not required).
+Replace with your own farm photos at any time (same file names in assets/).
+
+photo_cover.jpg    https://www.pexels.com/photo/cows-on-farm-against-sky-325257/            (Matthias Zomer)
+photo_field.jpg    https://www.pexels.com/photo/holstein-cows-grazing-in-scenic-bremen-field-34164400/
+photo_jersey.jpg   https://www.pexels.com/photo/cattle-on-farm-18474449/
+photo_milk.jpg     https://www.pexels.com/photo/faceted-glass-of-fresh-milk-on-white-cloth-6341410/
+photo_feedbarn.jpg https://www.pexels.com/photo/man-standing-next-to-tractor-and-looking-at-cows-in-creamery-11357090/ (Mark Stebnicki)
+photo_barn.jpg     https://www.pexels.com/photo/white-and-brown-cow-on-brown-soil-4910809/
+photo_farmer.jpg   https://www.pexels.com/photo/farmer-with-cows-in-a-pastoral-landscape-35270798/

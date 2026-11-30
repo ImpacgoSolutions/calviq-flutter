@@ -1,6 +1,9 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../services/feed_nutrition_service.dart';
+import '../../widgets/empty_state.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class FeedInventoryScreen extends StatefulWidget {
   const FeedInventoryScreen({super.key});
@@ -58,20 +61,18 @@ class _FeedInventoryScreenState extends State<FeedInventoryScreen> {
     final outOfStock = _items.where((i) => _n(i['current_stock']) <= 0).length;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text('Feed Inventory & Stock',
-            style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+        title: Text('feed_inventory'.tr(),
+            style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: context.textPrimary)),
         centerTitle: true,
-        actions: [
-          IconButton(icon: const Icon(Icons.refresh, color: Color(0xFF166534)), onPressed: _load),
-        ],
+        actions: const [],
       ),
       body: Column(
         children: [
@@ -85,7 +86,7 @@ class _FeedInventoryScreenState extends State<FeedInventoryScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Stock data comes from your Inventory & Stock. To add new feed items or record stock in/out, go to:',
+                    'feed_inventory_source_info'.tr(),
                     style: TextStyle(fontSize: _rfs(11), color: const Color(0xFF92400E)),
                   ),
                 ),
@@ -98,7 +99,7 @@ class _FeedInventoryScreenState extends State<FeedInventoryScreen> {
                       color: const Color(0xFFD97706),
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: Text('Open Inventory',
+                    child: Text('inventory_title'.tr(),
                         style: TextStyle(fontSize: _rfs(11), color: Colors.white, fontWeight: FontWeight.w600)),
                   ),
                 ),
@@ -108,14 +109,14 @@ class _FeedInventoryScreenState extends State<FeedInventoryScreen> {
 
           // Summary strip
           Container(
-            color: Colors.white,
+            color: context.surfaceColor,
             padding: EdgeInsets.symmetric(horizontal: hp, vertical: 12),
             child: Row(children: [
-              _summaryChip('Total Items', '$totalItems', const Color(0xFF166534), const Color(0xFFDCFCE7)),
+              _summaryChip('feed_inventory_total_items'.tr(), '$totalItems', const Color(0xFF166534), context.successBorderColor),
               const SizedBox(width: 8),
-              _summaryChip('Low Stock', '$lowStock', const Color(0xFFD97706), const Color(0xFFFEF3C7)),
+              _summaryChip('feed_inventory_low_stock'.tr(), '$lowStock', const Color(0xFFD97706), context.warningBgColor),
               const SizedBox(width: 8),
-              _summaryChip('Out of Stock', '$outOfStock', const Color(0xFFDC2626), const Color(0xFFFEE2E2)),
+              _summaryChip('feed_inventory_out_of_stock'.tr(), '$outOfStock', const Color(0xFFDC2626), context.errorBgColor),
             ]),
           ),
 
@@ -125,12 +126,12 @@ class _FeedInventoryScreenState extends State<FeedInventoryScreen> {
             child: TextField(
               controller: _searchCtrl,
               decoration: InputDecoration(
-                hintText: 'Search feed items...',
+                hintText: 'inventory_search'.tr(),
                 prefixIcon: const Icon(Icons.search, color: Color(0xFF94A3B8)),
                 filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                fillColor: context.inputFillColor,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: context.borderColor)),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: context.borderColor)),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               ),
               onChanged: (v) => setState(() => _search = v),
@@ -140,16 +141,20 @@ class _FeedInventoryScreenState extends State<FeedInventoryScreen> {
           // List
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF166534)))
+                ? const Center(child: CircularProgressIndicator(color: Color(0xFF166634)))
                 : _items.isEmpty
                     ? _emptyState()
                     : _filtered.isEmpty
                         ? Center(child: Text('No items match "$_search"',
-                            style: TextStyle(fontSize: _rfs(14), color: const Color(0xFF64748B))))
-                        : ListView.builder(
-                            padding: EdgeInsets.fromLTRB(hp, 0, hp, 16),
-                            itemCount: _filtered.length,
-                            itemBuilder: (_, i) => _itemCard(_filtered[i]),
+                            style: TextStyle(fontSize: _rfs(14), color: context.textSecondary)))
+                        : RefreshIndicator(
+                            onRefresh: _load,
+                            color: const Color(0xFF166634),
+                            child: ListView.builder(
+                              padding: EdgeInsets.fromLTRB(hp, 0, hp, 16),
+                              itemCount: _filtered.length,
+                              itemBuilder: (_, i) => _itemCard(_filtered[i]),
+                            ),
                           ),
           ),
         ],
@@ -158,39 +163,10 @@ class _FeedInventoryScreenState extends State<FeedInventoryScreen> {
   }
 
   Widget _emptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 72, height: 72,
-              decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(36)),
-              child: const Icon(Icons.inventory_2_outlined, size: 36, color: Color(0xFFD97706)),
-            ),
-            const SizedBox(height: 16),
-            Text('No inventory items yet',
-                style: TextStyle(fontSize: _rfs(17), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
-            const SizedBox(height: 8),
-            Text('Add your feed items (silage, hay, grain, minerals) in Inventory & Stock first. They will automatically appear here with stock tracking.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: _rfs(13), color: const Color(0xFF64748B), height: 1.5)),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: () => context.push('/inventory'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFD97706),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              icon: const Icon(Icons.inventory_2),
-              label: Text('Go to Inventory & Stock', style: TextStyle(fontSize: _rfs(14), fontWeight: FontWeight.w600)),
-            ),
-          ],
-        ),
-      ),
+    return const EmptyStateWidget(
+      icon: Icons.grass_outlined,
+      title: 'No Feed Inventory',
+      subtitle: 'Add feed types and stock levels to manage your farm\'s nutrition supplies.',
     );
   }
 
@@ -217,7 +193,7 @@ class _FeedInventoryScreenState extends State<FeedInventoryScreen> {
     final isLow = current <= reorder && reorder > 0;
     final isOut = current <= 0;
     final stockColor = isOut ? const Color(0xFFDC2626) : isLow ? const Color(0xFFD97706) : const Color(0xFF166534);
-    final stockBg = isOut ? const Color(0xFFFEE2E2) : isLow ? const Color(0xFFFEF3C7) : const Color(0xFFDCFCE7);
+    final stockBg = isOut ? context.errorBgColor : isLow ? context.warningBgColor : context.successBorderColor;
     final pct = capacity > 0 ? (current / capacity).clamp(0.0, 1.0) : 0.0;
 
     return Card(
@@ -225,19 +201,19 @@ class _FeedInventoryScreenState extends State<FeedInventoryScreen> {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: isLow || isOut ? stockColor.withValues(alpha: 0.3) : const Color(0xFFE2E8F0)),
+        side: BorderSide(color: isLow || isOut ? stockColor.withValues(alpha: 0.3) : context.borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text(item['item_name'] ?? '',
-                style: TextStyle(fontSize: _rfs(15), fontWeight: FontWeight.w600, color: const Color(0xFF1E293B)))),
+                style: TextStyle(fontSize: _rfs(15), fontWeight: FontWeight.w600, color: context.textPrimary))),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(color: stockBg, borderRadius: BorderRadius.circular(20)),
               child: Text(
-                isOut ? 'Out of Stock' : isLow ? 'Low Stock' : 'In Stock',
+                isOut ? 'feed_inventory_out_of_stock'.tr() : isLow ? 'feed_inventory_low_stock'.tr() : 'feed_inventory_in_stock'.tr(),
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: stockColor),
               ),
             ),
@@ -245,19 +221,19 @@ class _FeedInventoryScreenState extends State<FeedInventoryScreen> {
           if (item['category'] != null && item['category'].toString().isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Text(item['category'], style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+              child: Text(item['category'], style: TextStyle(fontSize: 12, color: context.textSecondary)),
             ),
           const SizedBox(height: 10),
           // Stock bar
           Row(children: [
-            const SizedBox(width: 56, child: Text('Stock:', style: TextStyle(fontSize: 12, color: Color(0xFF64748B)))),
+            SizedBox(width: 56, child: Text('feed_inventory_stock_label'.tr(), style: TextStyle(fontSize: 12, color: context.textSecondary))),
             Expanded(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(
                   value: pct,
                   minHeight: 8,
-                  backgroundColor: const Color(0xFFE2E8F0),
+                  backgroundColor: context.borderColor,
                   valueColor: AlwaysStoppedAnimation(stockColor),
                 ),
               ),
@@ -272,15 +248,15 @@ class _FeedInventoryScreenState extends State<FeedInventoryScreen> {
               Icon(isOut ? Icons.error_outline : Icons.warning_amber_outlined, size: 14, color: stockColor),
               const SizedBox(width: 4),
               Text(
-                isOut ? 'Stock empty — reorder immediately' : 'Getting low — consider reordering soon',
+                isOut ? 'feed_inventory_reorder_immediately'.tr() : 'feed_inventory_consider_reorder'.tr(),
                 style: TextStyle(fontSize: 11, color: stockColor, fontWeight: FontWeight.w500),
               ),
             ]),
           ],
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 6, children: [
-            if (reorder > 0) _tag('Reorder at: ${reorder.toStringAsFixed(0)} ${item['unit'] ?? ''}', const Color(0xFFFEF3C7), const Color(0xFFD97706)),
-            if (costPer > 0) _tag('₹${costPer.toStringAsFixed(2)} / ${item['unit'] ?? 'unit'}', const Color(0xFFDCFCE7), const Color(0xFF166534)),
+            if (reorder > 0) _tag('Reorder at: ${reorder.toStringAsFixed(0)} ${item['unit'] ?? ''}', context.warningBgColor, const Color(0xFFD97706)),
+            if (costPer > 0) _tag('₹${costPer.toStringAsFixed(2)} / ${item['unit'] ?? 'unit'}', context.successBorderColor, const Color(0xFF166534)),
             if (used7d > 0) _tag('Used last 7 days: ${used7d.toStringAsFixed(1)} ${item['unit'] ?? ''}', const Color(0xFFE0E7FF), const Color(0xFF4F46E5)),
           ]),
         ]),

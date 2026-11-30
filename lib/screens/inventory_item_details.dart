@@ -1,4 +1,4 @@
-// //lib/screens/inventory_item_details.dart
+﻿// //lib/screens/inventory_item_details.dart
 // import 'dart:convert';
 // import 'package:flutter/material.dart';
 // import 'package:http/http.dart' as http;
@@ -286,7 +286,7 @@
 //                 width: 60,
 //                 height: 60,
 //                 decoration: BoxDecoration(
-//                   color: const Color(0xFFDCFCE7),
+//                   color: context.successBorderColor,
 //                   borderRadius: BorderRadius.circular(30),
 //                 ),
 //                 child: const Icon(
@@ -452,7 +452,7 @@
 //             decoration: BoxDecoration(
 //               color: transaction.type == 'In'
 //                   ? const Color(0xFFD1FAE5)
-//                   : const Color(0xFFFEE2E2),
+//                   : context.errorBgColor,
 //               borderRadius: BorderRadius.circular(8),
 //             ),
 //             child: Icon(
@@ -787,7 +787,7 @@
 //                                   Container(
 //                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
 //                                     decoration: BoxDecoration(
-//                                       color: isLowStock ? const Color(0xFFFEF3C7) : const Color(0xFFDCFCE7),
+//                                       color: isLowStock ? context.warningBgColor : context.successBorderColor,
 //                                       borderRadius: BorderRadius.circular(4),
 //                                     ),
 //                                     child: Text(
@@ -992,7 +992,7 @@
 //                           width: 32,
 //                           height: 32,
 //                           decoration: BoxDecoration(
-//                             color: const Color(0xFFDBEAFE),
+//                             color: context.infoBgColor,
 //                             borderRadius: BorderRadius.circular(8),
 //                           ),
 //                           child: const Icon(
@@ -1242,7 +1242,7 @@
 //                 width: 32,
 //                 height: 32,
 //                 decoration: BoxDecoration(
-//                   color: const Color(0xFFDBEAFE),
+//                   color: context.infoBgColor,
 //                   borderRadius: BorderRadius.circular(8),
 //                 ),
 //                 child: const Icon(
@@ -1370,7 +1370,9 @@ import '../models/inventory_models.dart';
 import '../services/inventory_service.dart';
 import '../services/cow_api_service.dart';
 import '../models/cow_model.dart';
-import 'package:collection/collection.dart';
+import '../services/paginated_list_controller.dart';
+import '../widgets/animal_search_sheet.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 // Inventory Details Screen
 class InventoryDetailsScreen extends StatefulWidget {
@@ -1413,11 +1415,11 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
 
   // Cow selection for edit
   CowData? _selectedCowForEdit;
-  List<CowData> _allCows = [];
+  CowData? _itemCow; // the cow the item is associated with (fetched by id)
   bool _loadingCows = true;
 
-  List<Transaction> _loadedTransactions = [];
-  bool _txnsLoading = true;
+  // Transaction history, loaded 50 rows at a time.
+  late final PaginatedListController _txnCtrl;
 
   final List<String> _categories = [
     'Feed',
@@ -1442,36 +1444,113 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
   void initState() {
     super.initState();
     _item = widget.item;
-    _loadCows();
-    _loadTransactions();
+    _txnCtrl = PaginatedListController(
+      endpoint: '/inventory/${_item.id}/transactions',
+      pageSize: 50,
+    )..addListener(_onTxnsChanged);
+    _txnCtrl.refresh();
+    _loadItemCow();
   }
 
-  Future<void> _loadCows() async {
+  @override
+  void dispose() {
+    _txnCtrl.removeListener(_onTxnsChanged);
+    _txnCtrl.dispose();
+    _nameController.dispose();
+    _currentStockController.dispose();
+    _minThresholdController.dispose();
+    _openingBalanceController.dispose();
+    _costPerUnitController.dispose();
+    _transactionQuantityController.dispose();
+    _transactionReasonController.dispose();
+    super.dispose();
+  }
+
+  void _onTxnsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Fetches only the item's associated cow (not the whole herd) so the
+  /// edit form can show it pre-selected.
+  Future<void> _loadItemCow() async {
+    final cowId = _item.cowId;
+    if (cowId == null || cowId.isEmpty) {
+      _loadingCows = false;
+      return;
+    }
     try {
-      final cows = await CowApiService.getCows();
-      if (mounted) setState(() {
-        _allCows = cows;
-        _loadingCows = false;
-        if (_item.cowId != null) {
-          _selectedCowForEdit =
-              _allCows.firstWhereOrNull((c) => c.id == _item.cowId);
-        }
-      });
+      final cow = await CowApiService.getCowById(cowId);
+      if (mounted) {
+        setState(() {
+          _itemCow = cow;
+          if (_showEditForm) _selectedCowForEdit ??= cow;
+          _loadingCows = false;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _loadingCows = false);
     }
   }
 
-  Future<void> _loadTransactions() async {
-    try {
-      final txns = await InventoryService.loadTransactions(_item.id);
-      if (mounted) setState(() {
-        _loadedTransactions = txns;
-        _txnsLoading = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _txnsLoading = false);
-    }
+  // Cow picker: searches the herd on the server (30 rows per page) instead
+  // of downloading every cow for a dropdown.
+  static Map<String, dynamic> _mapCowRow(Map<String, dynamic> c) => {
+        ...c,
+        'id': c['id']?.toString() ?? '',
+        'tag_number': c['tag_number']?.toString() ?? 'N/A',
+        'breed': c['breed']?.toString() ?? '',
+      };
+
+  static String _cowRowLabel(Map<String, dynamic> c) {
+    final breed = (c['breed'] ?? '').toString();
+    return breed.isEmpty ? '${c['tag_number']}' : '${c['tag_number']} — $breed';
+  }
+
+  Future<void> _pickCow(CowData? current, ValueChanged<CowData> onPicked) async {
+    final picked = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (_) => AnimalSearchSheet(
+        includeCalves: false,
+        selectedId: current?.id ?? '',
+        mapCow: _mapCowRow,
+        mapCalf: _mapCowRow,
+        displayName: _cowRowLabel,
+      ),
+    );
+    if (!mounted || picked == null) return;
+    if ((picked['id']?.toString() ?? '').isEmpty) return;
+    onPicked(CowData.fromJson(picked));
+  }
+
+  /// Looks like the former cow DropdownButtonFormField; opens the search
+  /// sheet on tap. The close icon clears the selection ("None").
+  Widget _buildCowPickerField({
+    required CowData? value,
+    required bool loading,
+    required ValueChanged<CowData?> onChanged,
+  }) {
+    return InkWell(
+      onTap: () => _pickCow(value, (c) => onChanged(c)),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          border: const OutlineInputBorder(),
+          suffixIcon: value == null
+              ? const Icon(Icons.arrow_drop_down)
+              : IconButton(
+                  icon: const Icon(Icons.close, size: 18),
+                  tooltip: 'None',
+                  onPressed: () => onChanged(null),
+                ),
+        ),
+        child: Text(
+          value != null ? value.tagNumber : (loading ? 'Loading...' : 'None'),
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
   }
 
   void _initializeFormControllers() {
@@ -1482,7 +1561,7 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
     _costPerUnitController.text = _item.costPerUnit > 0 ? _item.costPerUnit.toString() : '';
     _selectedCategory = _item.category;
     _selectedUnit = _item.unit;
-    _selectedCowForEdit = _allCows.firstWhereOrNull((c) => c.id == _item.cowId);
+    _selectedCowForEdit = _itemCow;
   }
 
 
@@ -1577,13 +1656,6 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
         },
       );
 
-      final newTxn = Transaction(
-        DateTime.now(),
-        _transactionType,
-        quantity,
-        _transactionReasonController.text,
-      );
-
       final updatedItem = _item.copyWith(
         currentStock: newStock ?? (_transactionType == 'In'
             ? _item.currentStock + quantity
@@ -1595,13 +1667,13 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
 
       setState(() {
         _item = updatedItem;
-        _loadedTransactions = [newTxn, ..._loadedTransactions];
         _showTransactionForm = false;
         _transactionQuantityController.clear();
         _transactionReasonController.clear();
         _selectedTransactionCow = null;
       });
 
+      _txnCtrl.refresh(); // reload history so the new row appears
       widget.onItemUpdated(updatedItem);
       _showSuccessDialog('Transaction added successfully!');
     } catch (e) {
@@ -1661,7 +1733,7 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
     showDialog(
       context: context,
       builder: (context) => Dialog(
-        backgroundColor: Colors.white,
+        backgroundColor: context.cardColor,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
@@ -1674,7 +1746,7 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                 width: 60,
                 height: 60,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFDCFCE7),
+                  color: context.successBorderColor,
                   borderRadius: BorderRadius.circular(30),
                 ),
                 child: const Icon(
@@ -1684,21 +1756,21 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Success!',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF1E293B),
+                  color: context.textPrimary,
                 ),
               ),
               const SizedBox(height: 8),
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
-                  color: Color(0xFF64748B),
+                  color: context.textSecondary,
                 ),
               ),
               const SizedBox(height: 20),
@@ -1731,18 +1803,18 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
         const SizedBox(height: 6),
         Container(
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
+            color: context.bgColor,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: context.borderColor),
           ),
           child: TextField(
             controller: controller,
@@ -1757,9 +1829,9 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             ),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
-              color: Color(0xFF1E293B),
+              color: context.textPrimary,
             ),
           ),
         ),
@@ -1778,18 +1850,18 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
         const SizedBox(height: 6),
         Container(
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
+            color: context.bgColor,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: context.borderColor),
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
@@ -1802,8 +1874,8 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Text(
                       item,
-                      style: const TextStyle(
-                        color: Color(0xFF1E293B),
+                      style: TextStyle(
+                        color: context.textPrimary,
                         fontSize: 14,
                       ),
                     ),
@@ -1815,7 +1887,7 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                 padding: EdgeInsets.only(right: 12),
                 child: Icon(Icons.arrow_drop_down, color: Color(0xFF64748B)),
               ),
-              dropdownColor: Colors.white,
+              dropdownColor: context.cardColor,
               borderRadius: BorderRadius.circular(8),
             ),
           ),
@@ -1829,9 +1901,9 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
       ),
       child: Row(
         children: [
@@ -1841,7 +1913,7 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
             decoration: BoxDecoration(
               color: transaction.type == 'In'
                   ? const Color(0xFFD1FAE5)
-                  : const Color(0xFFFEE2E2),
+                  : context.errorBgColor,
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(
@@ -1859,18 +1931,18 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
               children: [
                 Text(
                   transaction.reason,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF1E293B),
+                    color: context.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   _formatDate(transaction.date),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF64748B),
+                    color: context.textSecondary,
                   ),
                 ),
               ],
@@ -1990,27 +2062,27 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
     final totalOut = _item.totalOut;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
           _item.name,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
         centerTitle: true,
         actions: [
           if (_showEditForm) ...[
             IconButton(
-              icon: const Icon(Icons.close, color: Color(0xFF1E293B)),
+              icon: Icon(Icons.close, color: context.textPrimary),
               onPressed: () {
                 setState(() {
                   _showEditForm = false;
@@ -2020,7 +2092,7 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
             ),
           ] else if (_showTransactionForm) ...[
             IconButton(
-              icon: const Icon(Icons.close, color: Color(0xFF1E293B)),
+              icon: Icon(Icons.close, color: context.textPrimary),
               onPressed: () {
                 setState(() {
                   _showTransactionForm = false;
@@ -2032,7 +2104,7 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
             ),
           ] else ...[
             PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert, color: Color(0xFF1E293B)),
+              icon: Icon(Icons.more_vert, color: context.textPrimary),
               onSelected: (value) {
                 if (value == 'edit') {
                   _initializeFormControllers();
@@ -2109,9 +2181,9 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                 margin: const EdgeInsets.only(top: 16),
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.cardColor,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: context.borderColor),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withOpacity(0.05),
@@ -2146,10 +2218,10 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                             children: [
                               Text(
                                 _item.name,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF1E293B),
+                                  color: context.textPrimary,
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -2177,8 +2249,8 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                                         horizontal: 8, vertical: 4),
                                     decoration: BoxDecoration(
                                       color: isLowStock
-                                          ? const Color(0xFFFEF3C7)
-                                          : const Color(0xFFDCFCE7),
+                                          ? context.warningBgColor
+                                          : context.successBorderColor,
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(
@@ -2205,14 +2277,14 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                     if (_item.cowTag != null) ...[
                       Row(
                         children: [
-                          const Icon(Icons.pets,
-                              size: 16, color: Color(0xFF64748B)),
+                          Icon(Icons.pets,
+                              size: 16, color: context.textSecondary),
                           const SizedBox(width: 8),
                           Text(
                             'Assigned to: ${_item.cowTag}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
-                              color: Color(0xFF1E293B),
+                              color: context.textPrimary,
                             ),
                           ),
                         ],
@@ -2224,9 +2296,9 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: context.bgColor,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: context.borderColor),
                       ),
                       child: Column(
                         children: [
@@ -2272,10 +2344,10 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                           Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: context.cardColor,
                               borderRadius: BorderRadius.circular(8),
                               border:
-                                  Border.all(color: const Color(0xFFE2E8F0)),
+                                  Border.all(color: context.borderColor),
                             ),
                             child: Column(
                               children: [
@@ -2283,12 +2355,12 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Text(
+                                    Text(
                                       'Current Stock:',
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w600,
-                                        color: Color(0xFF1E293B),
+                                        color: context.textPrimary,
                                       ),
                                     ),
                                     Text(
@@ -2308,19 +2380,19 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Text(
+                                    Text(
                                       'Minimum Required:',
                                       style: TextStyle(
                                         fontSize: 14,
-                                        color: Color(0xFF64748B),
+                                        color: context.textSecondary,
                                       ),
                                     ),
                                     Text(
                                       '${_item.minThreshold} ${_item.unit}',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w600,
-                                        color: Color(0xFF1E293B),
+                                        color: context.textPrimary,
                                       ),
                                     ),
                                   ],
@@ -2331,7 +2403,7 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                                 Container(
                                   height: 8,
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFE2E8F0),
+                                    color: context.borderColor,
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                   child: FractionallySizedBox(
@@ -2356,9 +2428,9 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                                   children: [
                                     Text(
                                       '${stockPercentage.toStringAsFixed(1)}% of minimum required',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
-                                        color: Color(0xFF64748B),
+                                        color: context.textSecondary,
                                       ),
                                     ),
                                     Text(
@@ -2398,9 +2470,9 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.cardColor,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: context.borderColor),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withOpacity(0.05),
@@ -2418,7 +2490,7 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                           width: 32,
                           height: 32,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFDBEAFE),
+                            color: context.infoBgColor,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: const Icon(
@@ -2428,13 +2500,13 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                           ),
                         ),
                         const SizedBox(width: 12),
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             'Transaction History',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF1E293B),
+                              color: context.textPrimary,
                             ),
                           ),
                         ),
@@ -2450,25 +2522,25 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    if (_txnsLoading)
+                    if (_txnCtrl.isLoading || !_txnCtrl.hasStarted)
                       const Center(child: Padding(
                         padding: EdgeInsets.all(16),
                         child: CircularProgressIndicator(color: Color(0xFF3B82F6), strokeWidth: 2),
                       ))
-                    else if (_loadedTransactions.isEmpty)
+                    else if (_txnCtrl.items.isEmpty)
                       Container(
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: context.bgColor,
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: context.borderColor),
                         ),
                         child: Column(
                           children: [
                             const Icon(Icons.history, size: 48, color: Color(0xFF94A3B8)),
                             const SizedBox(height: 12),
-                            const Text('No Transactions Yet',
-                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
+                            Text('No Transactions Yet',
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: context.textSecondary)),
                             const SizedBox(height: 8),
                             const Text('Add your first transaction to track inventory movements',
                               textAlign: TextAlign.center,
@@ -2484,10 +2556,32 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                           ],
                         ),
                       )
-                    else
-                      ..._loadedTransactions
-                          .map((transaction) => _buildTransactionRow(transaction))
-                          .toList(),
+                    else ...[
+                      // Only the loaded pages are built; more rows are
+                      // fetched on demand with "Load more".
+                      for (final row in _txnCtrl.items)
+                        _buildTransactionRow(InventoryService.transactionFromJson(row)),
+                      if (_txnCtrl.isLoadingMore)
+                        const Center(child: Padding(
+                          padding: EdgeInsets.all(12),
+                          child: SizedBox(width: 20, height: 20,
+                            child: CircularProgressIndicator(color: Color(0xFF3B82F6), strokeWidth: 2)),
+                        ))
+                      else if (_txnCtrl.hasError)
+                        Center(
+                          child: TextButton(
+                            onPressed: _txnCtrl.retry,
+                            child: const Text('Retry'),
+                          ),
+                        )
+                      else if (_txnCtrl.hasNext)
+                        Center(
+                          child: TextButton(
+                            onPressed: _txnCtrl.loadMore,
+                            child: const Text('Load more'),
+                          ),
+                        ),
+                    ],
                   ],
                 ),
               ),
@@ -2503,9 +2597,9 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -2517,12 +2611,12 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Edit Item Details',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF1E293B),
+              color: context.textPrimary,
             ),
           ),
           const SizedBox(height: 16),
@@ -2601,43 +2695,19 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Associate with Cow (Optional)',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF1E293B),
+                  color: context.textPrimary,
                 ),
               ),
               const SizedBox(height: 6),
-              DropdownButtonFormField<String>(
-                value: _selectedCowForEdit?.tagNumber,
-                items: _loadingCows
-                    ? [
-                        const DropdownMenuItem(
-                            value: null, child: Text("Loading..."))
-                      ]
-                    : [
-                        const DropdownMenuItem(
-                            value: null, child: Text("None")),
-                        ..._allCows.map((cow) => DropdownMenuItem(
-                              value: cow.tagNumber,
-                              child: Text(cow.tagNumber),
-                            )),
-                      ],
-                onChanged: (value) {
-                  if (value == null) {
-                    setState(() => _selectedCowForEdit = null);
-                  } else {
-                    setState(() {
-                      _selectedCowForEdit =
-                          _allCows.firstWhere((c) => c.tagNumber == value);
-                    });
-                  }
-                },
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                ),
+              _buildCowPickerField(
+                value: _selectedCowForEdit,
+                loading: _loadingCows,
+                onChanged: (cow) => setState(() => _selectedCowForEdit = cow),
               ),
             ],
           ),
@@ -2674,9 +2744,9 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -2688,12 +2758,12 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Add New Transaction',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF1E293B),
+              color: context.textPrimary,
             ),
           ),
           const SizedBox(height: 16),
@@ -2705,7 +2775,7 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFDBEAFE),
+                  color: context.infoBgColor,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(
@@ -2715,21 +2785,21 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Transaction Type',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF1E293B),
+                    color: context.textPrimary,
                   ),
                 ),
               ),
               Container(
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.cardColor,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: context.borderColor),
                 ),
                 child: Padding(
                   padding:
@@ -2739,9 +2809,9 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
                       value: _transactionType,
                       icon: const Icon(Icons.arrow_drop_down,
                           color: Color(0xFF64748B), size: 20),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
-                        color: Color(0xFF1E293B),
+                        color: context.textPrimary,
                         fontWeight: FontWeight.w500,
                       ),
                       onChanged: (String? newValue) {
@@ -2798,43 +2868,19 @@ class _InventoryDetailsScreenState extends State<InventoryDetailsScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Associate with Cow (Optional)',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF1E293B),
+                  color: context.textPrimary,
                 ),
               ),
               const SizedBox(height: 6),
-              DropdownButtonFormField<String>(
-                value: _selectedTransactionCow?.tagNumber,
-                items: _loadingCows
-                    ? [
-                        const DropdownMenuItem(
-                            value: null, child: Text("Loading..."))
-                      ]
-                    : [
-                        const DropdownMenuItem(
-                            value: null, child: Text("None")),
-                        ..._allCows.map((cow) => DropdownMenuItem(
-                              value: cow.tagNumber,
-                              child: Text(cow.tagNumber),
-                            )),
-                      ],
-                onChanged: (value) {
-                  if (value == null) {
-                    setState(() => _selectedTransactionCow = null);
-                  } else {
-                    setState(() {
-                      _selectedTransactionCow =
-                          _allCows.firstWhere((c) => c.tagNumber == value);
-                    });
-                  }
-                },
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                ),
+              _buildCowPickerField(
+                value: _selectedTransactionCow,
+                loading: false,
+                onChanged: (cow) => setState(() => _selectedTransactionCow = cow),
               ),
             ],
           ),

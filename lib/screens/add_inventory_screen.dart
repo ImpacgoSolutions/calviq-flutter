@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import "../models/inventory_models.dart";
 import "../services/inventory_service.dart";
+import "../widgets/ocr_scan_button.dart";
 
 class AddInventoryScreen extends StatefulWidget {
   final Function(InventoryItem) onItemAdded;
@@ -57,6 +58,21 @@ class _AddInventoryScreenState extends State<AddInventoryScreen> {
     _openingBalanceController.dispose();
     _costPerUnitController.dispose();
     super.dispose();
+  }
+
+  void _applyOcrFields(Map<String, String> f) {
+    setState(() {
+      if (f['item_name']    != null) _nameController.text         = f['item_name']!;
+      if (f['quantity']     != null) {
+        _currentStockController.text  = f['quantity']!;
+        _openingBalanceController.text = f['quantity']!;
+      }
+      if (f['cost_per_unit']!= null) _costPerUnitController.text  = f['cost_per_unit']!;
+      if (f['unit'] != null) {
+        const validUnits = ['kg', 'L', 'units', 'doses', 'bags'];
+        if (validUnits.contains(f['unit'])) _selectedUnit = f['unit']!;
+      }
+    });
   }
 
   // ================================
@@ -212,6 +228,11 @@ class _AddInventoryScreenState extends State<AddInventoryScreen> {
                   child: SingleChildScrollView(
                     child: Column(
                       children: [
+                        OcrScanButton(
+                          type: 'feed_bill',
+                          onExtracted: _applyOcrFields,
+                        ),
+                        const SizedBox(height: 12),
                         _buildField("Item Name", _nameController),
                         const SizedBox(height: 12),
                         _buildDropdown(

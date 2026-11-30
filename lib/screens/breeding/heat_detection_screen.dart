@@ -1,8 +1,14 @@
+﻿import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:dfms/widgets/cow_tag_autocomplete.dart';
-import 'package:dfms/widgets/staff_dropdown.dart';
+import 'package:calviq/widgets/cow_tag_autocomplete.dart';
+import 'package:calviq/widgets/animal_picker_scanner.dart';
+import 'package:calviq/widgets/staff_dropdown.dart';
 import '../../services/heat_detection_service.dart';
+import '../../services/paginated_list_controller.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
 
 class HeatDetectionScreen extends StatefulWidget {
   const HeatDetectionScreen({super.key});
@@ -12,48 +18,62 @@ class HeatDetectionScreen extends StatefulWidget {
 }
 
 class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
-  List<Map<String, dynamic>> _events = [];
-  bool _loading = true;
+  // Server-side pagination: records are loaded 50 at a time as the user
+  // scrolls; the action filter and the cow-tag search are applied by the server.
+  final _list = PaginatedListController(endpoint: '/heat-detection');
+  Timer? _searchDebounce;
   String _filter = 'all';
   final _searchCtrl = TextEditingController();
 
   static const _pink = Color(0xFFDB2777);
-  static const _pinkBg = Color(0xFFFCE7F3);
+  Color get _pinkBg => context.pinkBgColor;
 
   @override
   void initState() {
     super.initState();
-    _load();
-    _searchCtrl.addListener(() => setState(() {}));
+    _list.addListener(_onListChanged);
+    _searchCtrl.addListener(_onSearchChanged);
+    _list.setFilters(_serverFilters()); // first page
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _list.removeListener(_onListChanged);
+    _list.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final data = await HeatDetectionService.getHeatEvents(
-      cowTag: _searchCtrl.text.trim().isEmpty ? null : _searchCtrl.text.trim(),
-      action: _filter == 'all' ? null : _filter,
-    );
-    if (!mounted) return;
-    setState(() {
-      _events = data;
-      _loading = false;
-    });
+  void _onListChanged() {
+    if (mounted) setState(() {});
   }
 
-  List<Map<String, dynamic>> get _filtered {
-    final query = _searchCtrl.text.trim().toLowerCase();
-    if (query.isEmpty) return _events;
-    return _events.where((e) {
-      final tag = (e['cow_tag'] ?? '').toString().toLowerCase();
-      return tag.contains(query);
-    }).toList();
+  /// Reloads page 1 keeping the current filter/search (pull-to-refresh and
+  /// after add / delete).
+  Future<void> _load() => _list.refresh();
+
+  // Same params HeatDetectionService.getHeatEvents sent: `action` (legacy
+  // filter on action_taken) and `cow_tag` (case-insensitive contains).
+  Map<String, String?> _serverFilters() => {
+        'action': _filter == 'all' ? null : _filter,
+        'cow_tag': _searchCtrl.text.trim(),
+      };
+
+  void _applyFilters() => _list.setFilters(_serverFilters());
+
+  String _lastSearch = '';
+  void _onSearchChanged() {
+    final q = _searchCtrl.text.trim();
+    setState(() {}); // clear-icon visibility
+    if (q == _lastSearch) return;
+    _lastSearch = q;
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 400), _applyFilters);
   }
+
+  // Search + filter now happen on the server (applied before paging).
+  List<Map<String, dynamic>> get _filtered => _list.items;
 
   String _signLabel(String s) {
     const labels = {
@@ -78,56 +98,57 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Heat Detection Log',
+        title: Text(
+          'breeding_heat_detection'.tr(),
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
         centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: _pink),
-            onPressed: _load,
-          ),
-        ],
+        actions: const [],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddEventDialog,
         backgroundColor: _pink,
         icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text(
-          'Record Heat',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+        label: Text(
+          'common_record'.tr(),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
         ),
       ),
       body: Column(
         children: [
           _buildFiltersAndSearch(),
           Expanded(
-            child: _loading
+            child: !_list.hasStarted || (_list.isLoading && _filtered.isEmpty)
                 ? const Center(
                     child: CircularProgressIndicator(color: _pink),
                   )
                 : _filtered.isEmpty
-                    ? _emptyState()
+                    ? (_list.hasError ? _buildError() : _emptyState())
                     : RefreshIndicator(
                         color: _pink,
                         onRefresh: _load,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                          itemCount: _filtered.length,
-                          itemBuilder: (_, i) => _eventCard(_filtered[i]),
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: _list.onScroll,
+                          child: ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            itemCount: _filtered.length + (_list.hasNext || _list.hasError ? 1 : 0),
+                            itemBuilder: (_, i) => i < _filtered.length
+                                ? _eventCard(_filtered[i])
+                                : _buildListFooter(),
+                          ),
                         ),
                       ),
           ),
@@ -136,16 +157,53 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
     );
   }
 
+  // ─── Pagination footer / error ──────────────────────────────────────────────
+
+  /// Spinner while the next page loads; a retry link if it failed.
+  Widget _buildListFooter() {
+    if (_list.hasError) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: _list.retry,
+            icon: const Icon(Icons.refresh, size: 18, color: _pink),
+            label: Text('common_failed'.tr(), style: const TextStyle(color: _pink)),
+          ),
+        ),
+      );
+    }
+    // Trigger the next page if the list is shorter than the screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _list.loadMore());
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox(width: 22, height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: _pink)),
+      ),
+    );
+  }
+
+  Widget _buildError() => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off, size: 40, color: Color(0xFF94A3B8)),
+          const SizedBox(height: 8),
+          Text('common_failed'.tr(), style: TextStyle(fontSize: 14, color: context.textSecondary)),
+          const SizedBox(height: 8),
+          TextButton(onPressed: _list.retry, child: const Text('Retry')),
+        ]),
+      );
+
   Widget _buildFiltersAndSearch() {
     final filters = [
-      ('all', 'All'),
+      ('all', 'cow_list_filter_all'.tr()),
       ('none', 'Observed'),
       ('inseminated', 'Inseminated'),
       ('scheduled_ai', 'AI Scheduled'),
     ];
 
     return Container(
-      color: Colors.white,
+      color: context.surfaceColor,
       child: Column(
         children: [
           SizedBox(
@@ -163,20 +221,20 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: selected ? Colors.white : const Color(0xFF64748B),
+                        color: selected ? Colors.white : context.textSecondary,
                       ),
                     ),
                     selected: selected,
                     onSelected: (_) {
                       setState(() => _filter = f.$1);
-                      _load();
+                      _applyFilters(); // resets to page 1 on the server
                     },
                     selectedColor: _pink,
-                    backgroundColor: const Color(0xFFF1F5F9),
+                    backgroundColor: context.neutralBgColor,
                     checkmarkColor: Colors.white,
                     showCheckmark: false,
                     side: BorderSide(
-                      color: selected ? _pink : const Color(0xFFE2E8F0),
+                      color: selected ? _pink : context.borderColor,
                     ),
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                   ),
@@ -189,7 +247,7 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
             child: TextField(
               controller: _searchCtrl,
               decoration: InputDecoration(
-                hintText: 'Search by cow tag…',
+                hintText: 'health_search_hint'.tr(),
                 hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
                 prefixIcon: const Icon(Icons.search, color: Color(0xFF94A3B8), size: 20),
                 suffixIcon: _searchCtrl.text.isNotEmpty
@@ -200,16 +258,16 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
                       )
                     : null,
                 filled: true,
-                fillColor: const Color(0xFFF8FAFC),
+                fillColor: context.bgColor,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  borderSide: BorderSide(color: context.borderColor),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  borderSide: BorderSide(color: context.borderColor),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
@@ -225,9 +283,9 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
 
   Widget _eventCard(Map<String, dynamic> event) {
     final cowTag = event['cow_tag']?.toString() ?? '?';
-    final eventDate = event['event_date']?.toString() ?? event['date']?.toString();
+    final eventDate = event['observation_date']?.toString() ?? event['event_date']?.toString();
     final intensity = event['intensity']?.toString() ?? 'moderate';
-    final action = event['action']?.toString() ?? 'none';
+    final action = event['action_taken']?.toString() ?? event['action']?.toString() ?? 'none';
     final observedBy = event['observed_by']?.toString();
     final id = event['id']?.toString() ?? '';
     final signs = (event['heat_signs'] as String? ?? '')
@@ -240,7 +298,7 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: BorderSide(color: context.borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -263,17 +321,17 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
                 children: [
                   Text(
                     'Cow: $cowTag',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                   if (eventDate != null && eventDate.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(
                       _fmtDate(eventDate),
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 12, color: context.textSecondary),
                     ),
                   ],
                   if (signs.isNotEmpty) ...[
@@ -296,7 +354,7 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
                           Icons.person_outline,
                           observedBy,
                           const Color(0xFF2563EB),
-                          const Color(0xFFDBEAFE),
+                          context.infoBgColor,
                         ),
                     ],
                   ),
@@ -308,7 +366,7 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
               onPressed: () => _deleteEvent(id),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
-              tooltip: 'Delete',
+              tooltip: 'common_delete'.tr(),
             ),
           ],
         ),
@@ -340,15 +398,15 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
     switch (intensity) {
       case 'mild':
         color = const Color(0xFF16A34A);
-        bg = const Color(0xFFDCFCE7);
+        bg = context.successBorderColor;
         break;
       case 'strong':
         color = const Color(0xFFDC2626);
-        bg = const Color(0xFFFEE2E2);
+        bg = context.errorBgColor;
         break;
       default:
         color = const Color(0xFFD97706);
-        bg = const Color(0xFFFEF3C7);
+        bg = context.warningBgColor;
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -366,15 +424,15 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
     switch (action) {
       case 'inseminated':
         color = const Color(0xFF16A34A);
-        bg = const Color(0xFFDCFCE7);
+        bg = context.successBorderColor;
         break;
       case 'scheduled_ai':
         color = const Color(0xFF2563EB);
-        bg = const Color(0xFFDBEAFE);
+        bg = context.infoBgColor;
         break;
       default:
         color = const Color(0xFF64748B);
-        bg = const Color(0xFFF1F5F9);
+        bg = context.neutralBgColor;
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -405,39 +463,10 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
   }
 
   Widget _emptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(40),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: _pinkBg,
-                borderRadius: BorderRadius.circular(40),
-              ),
-              child: const Icon(Icons.favorite_border, size: 40, color: _pink),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'No heat events recorded',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Tap + to record a heat observation.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.5),
-            ),
-          ],
-        ),
-      ),
+    return const EmptyStateWidget(
+      icon: Icons.thermostat_outlined,
+      title: 'No Heat Detection Records',
+      subtitle: 'Detected heat cycles and oestrus events will be recorded here.',
     );
   }
 
@@ -465,13 +494,46 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSt) => AlertDialog(
-          title: const Text(
+        builder: (ctx, setSt) {
+          void applyTemplate(String label, String intensityVal, List<String> signs, String actionVal) {
+            setSt(() {
+              intensity = intensityVal;
+              selectedSigns = List.from(signs);
+              action = actionVal;
+            });
+          }
+
+          Widget _templateBtn(String label, String emoji, Color color, Color bg,
+              String intensityVal, List<String> signs, String actionVal) {
+            final isActive = intensity == intensityVal && signs.every((s) => selectedSigns.contains(s));
+            return Expanded(
+              child: GestureDetector(
+                onTap: () => applyTemplate(label, intensityVal, signs, actionVal),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: isActive ? color : bg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: isActive ? color : color.withValues(alpha: 0.3)),
+                  ),
+                  child: Column(children: [
+                    Text(emoji, style: const TextStyle(fontSize: 18)),
+                    const SizedBox(height: 2),
+                    Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700,
+                        color: isActive ? Colors.white : color), textAlign: TextAlign.center),
+                  ]),
+                ),
+              ),
+            );
+          }
+
+          return AlertDialog(
+          title: Text(
             'Record Heat Event',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF1E293B),
+              color: context.textPrimary,
             ),
           ),
           content: SingleChildScrollView(
@@ -479,8 +541,34 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Quick-fill templates
+                Text('Quick Fill', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: context.textSecondary)),
+                const SizedBox(height: 6),
+                Row(children: [
+                  _templateBtn('Strong\nHeat', '🔴', const Color(0xFFDC2626), const Color(0xFFFEF2F2),
+                      'strong', ['standing_heat', 'mounting', 'discharge'], 'scheduled_ai'),
+                  const SizedBox(width: 6),
+                  _templateBtn('Moderate\nHeat', '🟡', const Color(0xFFD97706), const Color(0xFFFFFBEB),
+                      'moderate', ['standing_heat', 'restlessness'], 'none'),
+                  const SizedBox(width: 6),
+                  _templateBtn('Mild /\nSuspected', '🟢', const Color(0xFF16A34A), const Color(0xFFF0FDF4),
+                      'mild', ['restlessness'], 'none'),
+                ]),
+                const SizedBox(height: 14),
+                const Divider(height: 1),
+                const SizedBox(height: 12),
                 CowTagAutocomplete(
                   onSelected: (tag) => cowTag = tag,
+                  onQrScan: () async {
+                    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+                      MaterialPageRoute(builder: (_) => const AnimalPickerScanner()));
+                    if (result != null) {
+                      final tag = result['tag_number']?.toString() ?? '';
+                      setSt(() { cowTag = tag; });
+                      return tag;
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 10),
                 InkWell(
@@ -502,7 +590,7 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
                     child: TextField(
                       controller: dateCtrl,
                       decoration: InputDecoration(
-                        labelText: 'Date*',
+                        labelText: 'health_date'.tr(),
                         border: const OutlineInputBorder(),
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
@@ -546,9 +634,9 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
+                      color: context.infoBgColor,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
+                      border: Border.all(color: context.infoBorderColor),
                     ),
                     child: const Row(
                       children: [
@@ -569,12 +657,12 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
                   ),
                 ],
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Heat Signs',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF1E293B),
+                    color: context.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -620,7 +708,7 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
                 const SizedBox(height: 10),
                 StaffDropdown(
                   label: 'Observed By',
-                  onChanged: (name) => observedBy = name ?? '',
+                  onChanged: (name) => observedBy = name,
                   includeNoneOption: true,
                 ),
                 const SizedBox(height: 10),
@@ -631,7 +719,7 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text('common_cancel'.tr()),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -643,10 +731,10 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
                 Navigator.pop(ctx);
                 await HeatDetectionService.addHeatEvent({
                   'cow_tag': cowTag,
-                  'event_date': dateValue,
+                  'observation_date': dateValue,
                   'intensity': intensity,
                   'heat_signs': selectedSigns.join(','),
-                  'action': action,
+                  'action_taken': action,
                   'observed_by': observedBy.isEmpty ? null : observedBy,
                   'notes': notesCtrl.text.trim().isEmpty
                       ? null
@@ -655,10 +743,11 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
                 if (!mounted) return;
                 _load();
               },
-              child: const Text('Save'),
+              child: Text('common_save'.tr()),
             ),
           ],
-        ),
+        );
+        },
       ),
     );
   }
@@ -674,13 +763,13 @@ class _HeatDetectionScreenState extends State<HeatDetectionScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+                child: Text('common_cancel'.tr()),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text(
-                  'Delete',
-                  style: TextStyle(color: Color(0xFFDC2626)),
+                child: Text(
+                  'common_delete'.tr(),
+                  style: const TextStyle(color: Color(0xFFDC2626)),
                 ),
               ),
             ],

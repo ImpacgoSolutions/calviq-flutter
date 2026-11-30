@@ -1,7 +1,10 @@
-import 'package:fl_chart/fl_chart.dart';
+﻿import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../services/milk_service.dart';
+import '../../widgets/empty_state.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class YieldVsCostScreen extends StatefulWidget {
   const YieldVsCostScreen({super.key});
@@ -44,7 +47,7 @@ class _YieldVsCostScreenState extends State<YieldVsCostScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       body: SafeArea(child: Column(children: [
         _appBar(),
         const Divider(height: 1),
@@ -73,25 +76,23 @@ class _YieldVsCostScreenState extends State<YieldVsCostScreen> {
   }
 
   Widget _appBar() => Container(
-    color: Colors.white,
+    color: context.cardColor,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
     child: Row(children: [
       SizedBox(width: 44, height: 44, child: IconButton(
         onPressed: () => context.pop(),
         icon: const Icon(Icons.arrow_back, size: 20), padding: EdgeInsets.zero,
       )),
-      const Expanded(child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('Yield vs Cost', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
-        Text('Revenue & feed cost per cow', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+      Expanded(child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('milk_yield_vs_cost'.tr(), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: context.textPrimary)),
+        Text('milk_yield_vs_cost_desc'.tr(), style: TextStyle(fontSize: 11, color: context.textSecondary)),
       ]))),
-      SizedBox(width: 44, height: 44, child: IconButton(
-        onPressed: _load, icon: const Icon(Icons.refresh, size: 20), padding: EdgeInsets.zero,
-      )),
+      const SizedBox(width: 44, height: 44),
     ]),
   );
 
   Widget _periodSelector() => Row(children: [
-    const Text('Period:', style: TextStyle(fontSize: 13, color: Color(0xFF374151))),
+    Text('Period:', style: TextStyle(fontSize: 13, color: context.textPrimary)),
     const SizedBox(width: 8),
     ...[7, 30, 90].map((d) => Padding(
       padding: const EdgeInsets.only(right: 8),
@@ -100,13 +101,13 @@ class _YieldVsCostScreenState extends State<YieldVsCostScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
-            color: _days == d ? const Color(0xFFF59E0B) : Colors.white,
+            color: _days == d ? const Color(0xFFF59E0B) : context.cardColor,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: _days == d ? const Color(0xFFF59E0B) : const Color(0xFFE2E8F0)),
+            border: Border.all(color: _days == d ? const Color(0xFFF59E0B) : context.borderColor),
           ),
           child: Text('${d}d', style: TextStyle(
             fontSize: 12, fontWeight: FontWeight.w600,
-            color: _days == d ? Colors.white : const Color(0xFF64748B),
+            color: _days == d ? Colors.white : context.textSecondary,
           )),
         ),
       ),
@@ -125,16 +126,16 @@ class _YieldVsCostScreenState extends State<YieldVsCostScreen> {
     child: Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
       ),
       child: Column(children: [
         Icon(icon, size: 16, color: c),
         const SizedBox(height: 4),
         Text('₹${_fmt(v.abs().toInt())}',
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c)),
-        Text(label, style: const TextStyle(fontSize: 9, color: Color(0xFF64748B))),
+        Text(label, style: TextStyle(fontSize: 9, color: context.textSecondary)),
       ]),
     ),
   );
@@ -151,11 +152,11 @@ class _YieldVsCostScreenState extends State<YieldVsCostScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
-          color: _showChart ? const Color(0xFFF59E0B) : Colors.white,
+          color: _showChart ? const Color(0xFFF59E0B) : context.cardColor,
           borderRadius: const BorderRadius.horizontal(left: Radius.circular(8)),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: context.borderColor),
         ),
-        child: Icon(Icons.bar_chart, size: 16, color: _showChart ? Colors.white : const Color(0xFF6B7280)),
+        child: Icon(Icons.bar_chart, size: 16, color: _showChart ? Colors.white : context.textSecondary),
       ),
     ),
     GestureDetector(
@@ -163,23 +164,24 @@ class _YieldVsCostScreenState extends State<YieldVsCostScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
-          color: !_showChart ? const Color(0xFFF59E0B) : Colors.white,
+          color: !_showChart ? const Color(0xFFF59E0B) : context.cardColor,
           borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: context.borderColor),
         ),
-        child: Icon(Icons.list, size: 16, color: !_showChart ? Colors.white : const Color(0xFF6B7280)),
+        child: Icon(Icons.list, size: 16, color: !_showChart ? Colors.white : context.textSecondary),
       ),
     ),
     const Spacer(),
     Text('₹${_pricePerLiter.toStringAsFixed(0)}/L  ·  ₹${_feedCostPerDay.toStringAsFixed(0)}/cow/day',
-      style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+      style: TextStyle(fontSize: 10, color: context.textSecondary)),
   ]);
 
   Widget _chart() {
-    if (_rows.isEmpty) return const Center(child: Padding(
-      padding: EdgeInsets.all(40),
-      child: Text('No milk data for this period', style: TextStyle(color: Color(0xFF64748B))),
-    ));
+    if (_rows.isEmpty) return const EmptyStateWidget(
+      icon: Icons.analytics_outlined,
+      title: 'No Yield Data',
+      subtitle: 'Milk yield versus cost analysis will appear here once records are added.',
+    );
     final top = _rows.take(10).toList();
     final maxVal = top.fold<double>(0, (m, r) {
       final v = _toD(r['revenue']);
@@ -190,15 +192,15 @@ class _YieldVsCostScreenState extends State<YieldVsCostScreen> {
       height: 260,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
       ),
       child: BarChart(BarChartData(
         maxY: maxVal * 1.2,
         gridData: FlGridData(
           show: true,
-          getDrawingHorizontalLine: (_) => FlLine(color: const Color(0xFFF1F5F9), strokeWidth: 1),
+          getDrawingHorizontalLine: (_) => FlLine(color: context.neutralBgColor, strokeWidth: 1),
           drawVerticalLine: false,
         ),
         borderData: FlBorderData(show: false),
@@ -206,7 +208,7 @@ class _YieldVsCostScreenState extends State<YieldVsCostScreen> {
           leftTitles: AxisTitles(sideTitles: SideTitles(
             showTitles: true, reservedSize: 36,
             getTitlesWidget: (v, _) => Text('₹${_fmt(v.toInt())}',
-              style: const TextStyle(fontSize: 8, color: Color(0xFF6B7280))),
+              style: TextStyle(fontSize: 8, color: context.textSecondary)),
           )),
           bottomTitles: AxisTitles(sideTitles: SideTitles(
             showTitles: true, reservedSize: 22,
@@ -216,7 +218,7 @@ class _YieldVsCostScreenState extends State<YieldVsCostScreen> {
               return Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(top[i]['tag_number']?.toString() ?? '',
-                  style: const TextStyle(fontSize: 8, color: Color(0xFF6B7280)),
+                  style: TextStyle(fontSize: 8, color: context.textSecondary),
                   overflow: TextOverflow.ellipsis),
               );
             },
@@ -255,36 +257,40 @@ class _YieldVsCostScreenState extends State<YieldVsCostScreen> {
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0xFFF1F5F9),
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(8),
         ),
-        child: const Row(children: [
-          Expanded(flex: 2, child: Text('Cow', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF374151)))),
-          Expanded(child: Text('Milk (L)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF374151)), textAlign: TextAlign.right)),
-          Expanded(child: Text('Revenue', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF374151)), textAlign: TextAlign.right)),
-          Expanded(child: Text('Feed', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF374151)), textAlign: TextAlign.right)),
-          Expanded(child: Text('Profit', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF374151)), textAlign: TextAlign.right)),
+        child: Row(children: [
+          Expanded(flex: 2, child: Text('Cow', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.textPrimary))),
+          Expanded(child: Text('Milk (L)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.textPrimary), textAlign: TextAlign.right)),
+          Expanded(child: Text('Revenue', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.textPrimary), textAlign: TextAlign.right)),
+          Expanded(child: Text('Feed', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.textPrimary), textAlign: TextAlign.right)),
+          Expanded(child: Text('Profit', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.textPrimary), textAlign: TextAlign.right)),
         ]),
       ),
       ...(_rows.isEmpty
-        ? [const Padding(padding: EdgeInsets.all(40), child: Text('No data', style: TextStyle(color: Color(0xFF6B7280))))]
+        ? [const EmptyStateWidget(
+            icon: Icons.analytics_outlined,
+            title: 'No Yield Data',
+            subtitle: 'Milk yield versus cost analysis will appear here once records are added.',
+          )]
         : _rows.map((r) {
             final profit = _toD(r['profit']);
             final pc = profit >= 0 ? const Color(0xFF15803D) : const Color(0xFFDC2626);
             return Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: context.borderColor)),
               ),
               child: Row(children: [
                 Expanded(flex: 2, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(r['tag_number']?.toString() ?? '',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: context.textPrimary)),
                   Text(r['breed']?.toString() ?? '',
-                    style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280))),
+                    style: TextStyle(fontSize: 10, color: context.textSecondary)),
                 ])),
                 Expanded(child: Text(_toD(r['total_milk']).toStringAsFixed(1),
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF1E293B)), textAlign: TextAlign.right)),
+                  style: TextStyle(fontSize: 12, color: context.textPrimary), textAlign: TextAlign.right)),
                 Expanded(child: Text('₹${_fmt(_toD(r['revenue']).toInt())}',
                   style: const TextStyle(fontSize: 12, color: Color(0xFF15803D), fontWeight: FontWeight.w600), textAlign: TextAlign.right)),
                 Expanded(child: Text('₹${_fmt(_toD(r['feed_cost']).toInt())}',

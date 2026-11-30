@@ -1,11 +1,15 @@
-import 'package:flutter/material.dart';
-import 'package:dfms/services/lookup_service.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:calviq/services/lookup_service.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class CowTagAutocomplete extends StatefulWidget {
   final String? initialValue;
   final void Function(String tagNumber) onSelected;
   final String label;
   final bool required;
+  /// Optional: called when user taps the QR scan icon. Should push
+  /// [AnimalPickerScanner] and return the selected tag string, or null.
+  final Future<String?> Function()? onQrScan;
 
   const CowTagAutocomplete({
     super.key,
@@ -13,6 +17,7 @@ class CowTagAutocomplete extends StatefulWidget {
     required this.onSelected,
     this.label = 'Cow Tag',
     this.required = true,
+    this.onQrScan,
   });
 
   @override
@@ -20,7 +25,12 @@ class CowTagAutocomplete extends StatefulWidget {
 }
 
 class _CowTagAutocompleteState extends State<CowTagAutocomplete> {
+  // First 20 tags (shown for an empty field); typed text is searched on the
+  // server (debounced). Stale responses are discarded by RawAutocomplete
+  // itself (each keystroke gets a call id; older results never replace newer).
   List<Map<String,dynamic>> _options = [];
+  bool _loaded = false;
+  String _latestText = '';
   final _controller = TextEditingController();
 
   @override
@@ -31,9 +41,22 @@ class _CowTagAutocompleteState extends State<CowTagAutocomplete> {
   }
 
   Future<void> _loadOptions() async {
-    final tags = await LookupService.getCowTags();
+    final tags = await LookupService.searchCowTags('');
     if (!mounted) return;
-    setState(() => _options = tags);
+    setState(() {
+      _options = tags;
+      _loaded = true;
+    });
+  }
+
+  Future<Iterable<Map<String, dynamic>>> _search(TextEditingValue value) async {
+    final text = value.text.trim();
+    _latestText = text;
+    if (text.isEmpty) return _options;
+    // debounce: only the last keystroke within 300 ms sends a request
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (text != _latestText) return const [];
+    return LookupService.searchCowTags(text);
   }
 
   @override
@@ -48,15 +71,7 @@ class _CowTagAutocompleteState extends State<CowTagAutocomplete> {
       initialValue: widget.initialValue != null
           ? TextEditingValue(text: widget.initialValue!)
           : null,
-      optionsBuilder: (TextEditingValue value) {
-        if (value.text.isEmpty) return _options.take(20);
-        final query = value.text.toLowerCase();
-        return _options.where((c) {
-          final tag = (c['tag_number'] ?? '').toString().toLowerCase();
-          final name = (c['name'] ?? '').toString().toLowerCase();
-          return tag.contains(query) || name.contains(query);
-        });
-      },
+      optionsBuilder: _search,
       displayStringForOption: (option) => option['tag_number']?.toString() ?? '',
       onSelected: (option) {
         widget.onSelected(option['tag_number']?.toString() ?? '');
@@ -71,14 +86,26 @@ class _CowTagAutocompleteState extends State<CowTagAutocomplete> {
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            suffixIcon: _options.isEmpty
+            suffixIcon: !_loaded
                 ? const SizedBox(
                     width: 20, height: 20,
                     child: Padding(
                       padding: EdgeInsets.all(10),
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ))
-                : const Icon(Icons.arrow_drop_down, size: 20),
+                : widget.onQrScan != null
+                    ? IconButton(
+                        icon: const Icon(Icons.qr_code_scanner, size: 18, color: Color(0xFF2563EB)),
+                        tooltip: 'Scan QR tag',
+                        onPressed: () async {
+                          final tag = await widget.onQrScan!();
+                          if (tag != null) {
+                            controller.text = tag;
+                            widget.onSelected(tag);
+                          }
+                        },
+                      )
+                    : const Icon(Icons.arrow_drop_down, size: 20),
           ),
         );
       },
@@ -111,7 +138,7 @@ class _CowTagAutocompleteState extends State<CowTagAutocomplete> {
                             children: [
                               Text(tag, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                               if (name.isNotEmpty)
-                                Text(name, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                                Text(name, style: TextStyle(fontSize: 12, color: context.textSecondary)),
                             ],
                           ),
                         ),
@@ -120,8 +147,8 @@ class _CowTagAutocompleteState extends State<CowTagAutocomplete> {
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
                               color: status == 'active'
-                                  ? const Color(0xFFDCFCE7)
-                                  : const Color(0xFFF1F5F9),
+                                  ? context.successBorderColor
+                                  : context.neutralBgColor,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
@@ -130,7 +157,7 @@ class _CowTagAutocompleteState extends State<CowTagAutocomplete> {
                                 fontSize: 10,
                                 color: status == 'active'
                                     ? const Color(0xFF16A34A)
-                                    : const Color(0xFF64748B),
+                                    : context.textSecondary,
                               ),
                             ),
                           ),

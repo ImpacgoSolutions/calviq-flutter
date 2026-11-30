@@ -1,9 +1,13 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:calviq/widgets/parent_cow_picker_field.dart';
 import 'package:intl/intl.dart';
 import '../services/cow_api_service.dart';
 import '../services/auth/api_client.dart';
 import '../models/block_model.dart';
 import '../utils/constants.dart';
+import '../widgets/ocr_scan_button.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class AddCalfScreen extends StatefulWidget {
   final String? editCalfId;
@@ -30,8 +34,6 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
   Block? _selectedBlock;
   bool _isLoadingBlocks = true;
 
-  List<Map<String, dynamic>> _parentCows = [];
-  bool _isLoadingParentCows = true;
 
   static const List<String> _breedOptions = [
     'Holstein Friesian', 'Jersey', 'Brown Swiss', 'Guernsey',
@@ -44,7 +46,6 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
   void initState() {
     super.initState();
     _loadBlocks();
-    _loadParentCows();
     _prefillEditData();
   }
 
@@ -72,6 +73,22 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
     }
   }
 
+  /// Apply OCR-extracted fields to form controllers / dropdowns.
+  void _applyOcrFields(Map<String, String> f) {
+    setState(() {
+      if (f['tag_number']    != null) _tagNumberController.text    = f['tag_number']!;
+      if (f['serial_number'] != null) _serialNumberController.text = f['serial_number']!;
+      if (f['birth_date']    != null) _birthDateController.text    = f['birth_date']!;
+
+      if (f['breed'] != null && _breedOptions.contains(f['breed'])) {
+        _selectedBreed = f['breed'];
+      }
+      if (f['gender'] != null && (f['gender'] == 'Male' || f['gender'] == 'Female')) {
+        _selectedGender = f['gender'];
+      }
+    });
+  }
+
   @override
   void dispose() {
     _tagNumberController.dispose();
@@ -95,19 +112,6 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
     }
   }
 
-  Future<void> _loadParentCows() async {
-    try {
-      final cows = await CowApiService.getAdultCows();
-      if (!mounted) return;
-      setState(() {
-        _parentCows = cows;
-        _isLoadingParentCows = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _isLoadingParentCows = false);
-    }
-  }
 
   String? _formatDateForApi(String value) {
     if (value.isEmpty) return null;
@@ -133,8 +137,8 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
 
   Future<void> _submitForm() async {
     if (_selectedBlock == null && _blocks.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Please select a block'),
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('add_cow_please_select_block'.tr()),
           backgroundColor: Colors.red));
       return;
     }
@@ -178,11 +182,12 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
       Navigator.pop(context); // close loader
 
       final isQueued = result is Map && result['queued'] == true;
-      final label = _isEditMode ? 'Calf updated successfully!' : 'Calf added successfully!';
+      final label = _isEditMode ? 'add_calf_updated'.tr() : 'add_calf_added'.tr();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(isQueued ? 'Saved offline — will sync when reconnected' : label),
+          content: Text(isQueued ? 'add_calf_saved_offline'.tr() : label),
           backgroundColor: isQueued ? const Color(0xFF92400E) : Colors.green,
           duration: Duration(seconds: isQueued ? 4 : 2)));
+      if (!mounted) return;
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
@@ -213,19 +218,19 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
     final hp = isDesktop ? 32.0 : 16.0;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text(_isEditMode ? 'Edit Calf' : 'Add New Calf',
+        title: Text(_isEditMode ? 'add_calf_edit_title'.tr() : 'add_calf_title'.tr(),
             style: TextStyle(
                 fontSize: _rfs(20),
                 fontWeight: FontWeight.w700,
-                color: const Color(0xFF1E293B))),
+                color: context.textPrimary)),
         centerTitle: true,
       ),
       body: Center(
@@ -238,63 +243,72 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Calf Details',
+                  Text('add_calf_details_section'.tr(),
                       style: TextStyle(
                           fontSize: _rfs(24),
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF1E293B))),
+                          color: context.textPrimary)),
                   const SizedBox(height: 8),
-                  Text('Enter the details of the new calf',
+                  Text('add_calf_details_subtitle'.tr(),
                       style: TextStyle(
-                          fontSize: _rfs(14), color: const Color(0xFF64748B))),
+                          fontSize: _rfs(14), color: context.textSecondary)),
                   const SizedBox(height: 24),
 
-                  _sectionHeader('Basic Information'),
+                  // OCR scan banner (hidden in edit mode)
+                  if (!_isEditMode) ...[
+                    OcrScanButton(
+                      type: 'calf',
+                      onExtracted: _applyOcrFields,
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+
+                  _sectionHeader('add_cow_tag_number'),
                   const SizedBox(height: 16),
                   _formField(
                     controller: _tagNumberController,
-                    label: 'Tag Number*',
-                    hint: 'e.g., CALF-2024-001',
+                    labelKey: 'add_calf_tag',
+                    hintKey: 'add_cow_tag_number',
                     validator: (v) =>
-                        (v == null || v.isEmpty) ? 'Please enter tag number' : null,
+                        (v == null || v.isEmpty) ? 'add_cow_enter_tag'.tr() : null,
                   ),
                   const SizedBox(height: 16),
                   _formField(
                     controller: _serialNumberController,
-                    label: 'Serial Number',
-                    hint: 'e.g., FARM-CALF-001',
+                    labelKey: 'add_calf_serial',
+                    hintKey: 'add_cow_serial_number',
                   ),
                   const SizedBox(height: 16),
                   _dropdown(
-                    label: 'Breed*',
+                    labelKey: 'add_calf_breed',
                     value: _selectedBreed,
-                    hint: 'Select breed',
+                    hintKey: 'add_calf_select_breed',
                     items: _breedOptions,
                     onChanged: (v) => setState(() => _selectedBreed = v),
                     validator: (v) =>
-                        (v == null || v.isEmpty) ? 'Please select breed' : null,
+                        (v == null || v.isEmpty) ? 'add_cow_select_breed'.tr() : null,
                   ),
                   const SizedBox(height: 16),
                   _dateField(
                     controller: _birthDateController,
-                    label: 'Date of Birth*',
-                    hint: 'DD/MM/YYYY',
+                    labelKey: 'add_calf_dob',
+                    hintKey: 'add_cow_date_format',
                     validator: (v) =>
-                        (v == null || v.isEmpty) ? 'Please select birth date' : null,
+                        (v == null || v.isEmpty) ? 'health_please_select_date'.tr() : null,
                   ),
                   const SizedBox(height: 16),
                   _dropdown(
-                    label: 'Gender*',
+                    labelKey: 'add_calf_gender',
                     value: _selectedGender,
-                    hint: 'Select gender',
+                    hintKey: 'add_calf_select_gender',
                     items: const ['Male', 'Female'],
                     onChanged: (v) => setState(() => _selectedGender = v),
                     validator: (v) =>
-                        (v == null || v.isEmpty) ? 'Please select gender' : null,
+                        (v == null || v.isEmpty) ? 'add_cow_select_gender'.tr() : null,
                   ),
                   const SizedBox(height: 24),
 
-                  _sectionHeader('Farm Allocation'),
+                  _sectionHeader('add_calf_block'),
                   const SizedBox(height: 16),
                   _isLoadingBlocks
                       ? const Center(child: CircularProgressIndicator())
@@ -302,34 +316,34 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
                           ? Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
-                                border: Border.all(color: const Color(0xFFFDE68A)),
+                                color: context.warningBgColor,
+                                border: Border.all(color: context.warningBorderColor),
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Row(children: [
-                                Icon(Icons.wifi_off, size: 16, color: Color(0xFF92400E)),
-                                SizedBox(width: 8),
-                                Expanded(child: Text('No blocks loaded yet — connect to internet once to cache block data',
-                                    style: TextStyle(fontSize: 13, color: Color(0xFF92400E)))),
+                              child: Row(children: [
+                                const Icon(Icons.wifi_off, size: 16, color: Color(0xFF92400E)),
+                                const SizedBox(width: 8),
+                                Expanded(child: Text('entry_no_blocks_cached'.tr(),
+                                    style: const TextStyle(fontSize: 13, color: Color(0xFF92400E)))),
                               ]),
                             )
                           : DropdownButtonFormField<Block>(
                               value: _selectedBlock,
                               decoration: InputDecoration(
-                                labelText: 'Block*',
+                                labelText: 'add_calf_block'.tr(),
                                 border: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(12),
                                     borderSide:
-                                        const BorderSide(color: Color(0xFFE2E8F0))),
+                                        BorderSide(color: context.borderColor)),
                                 enabledBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(12),
                                     borderSide:
-                                        const BorderSide(color: Color(0xFFE2E8F0))),
+                                        BorderSide(color: context.borderColor)),
                                 focusedBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(12),
                                     borderSide:
                                         const BorderSide(color: Color(0xFF166534))),
-                                fillColor: Colors.white,
+                                fillColor: context.inputFillColor,
                                 filled: true,
                               ),
                               items: _blocks
@@ -339,22 +353,21 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
                               onChanged: (v) =>
                                   setState(() => _selectedBlock = v),
                               validator: (v) =>
-                                  v == null ? 'Please select block' : null,
+                                  v == null ? 'add_cow_please_select_block'.tr() : null,
                             ),
                   const SizedBox(height: 24),
 
-                  _sectionHeader('Parent Information'),
+                  _sectionHeader('add_calf_dam'),
                   const SizedBox(height: 16),
-                  if (!_isLoadingParentCows) _parentCowDropdown(),
-                  if (_isLoadingParentCows) const SizedBox.shrink(),
+                  _parentCowDropdown(),
                   const SizedBox(height: 24),
 
-                  _sectionHeader('Additional Notes'),
+                  _sectionHeader('add_calf_notes'),
                   const SizedBox(height: 16),
                   _formField(
                     controller: _notesController,
-                    label: 'Notes',
-                    hint: 'Any additional information...',
+                    labelKey: 'add_calf_notes',
+                    hintKey: 'add_calf_notes_hint',
                     maxLines: 4,
                     keyboardType: TextInputType.multiline,
                   ),
@@ -372,7 +385,7 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
                             borderRadius: BorderRadius.circular(12)),
                         elevation: 0,
                       ),
-                      child: Text('Add Calf to Farm',
+                      child: Text('add_calf_save_btn'.tr(),
                           style: TextStyle(
                               fontSize: _rfs(16),
                               fontWeight: FontWeight.w600)),
@@ -392,54 +405,24 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Dam (Mother)',
+        Text('add_calf_dam'.tr(),
             style: TextStyle(
                 fontSize: _rfs(14),
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFF1E293B))),
+                color: context.textPrimary)),
         const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          value: _selectedParentCowId,
-          decoration: InputDecoration(
-            hintText: 'Select mother cow (optional)',
-            hintStyle: TextStyle(
-                fontSize: _rfs(14), color: const Color(0xFF94A3B8)),
-            border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-            enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-            focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFF166534))),
-            fillColor: Colors.white,
-            filled: true,
-          ),
-          items: [
-            DropdownMenuItem<String>(
-              value: null,
-              child: Text('None',
-                  style: TextStyle(
-                      fontSize: _rfs(14),
-                      color: const Color(0xFF94A3B8))),
-            ),
-            ..._parentCows.map((c) => DropdownMenuItem<String>(
-                  value: c['id']?.toString(),
-                  child: Text(
-                      c['tag_number']?.toString() ??
-                          c['id']?.toString() ??
-                          'Unknown',
-                      style: TextStyle(fontSize: _rfs(14))),
-                )),
-          ],
-          onChanged: (v) => setState(() => _selectedParentCowId = v),
+        // Searchable picker (30 at a time, server search) instead of a
+        // dropdown holding every adult cow of the farm.
+        ParentCowPickerField(
+          selectedId: _selectedParentCowId,
+          fontSize: _rfs(14),
+          onChanged: (id) => setState(() => _selectedParentCowId = id),
         ),
       ],
     );
   }
 
-  Widget _sectionHeader(String title) {
+  Widget _sectionHeader(String titleKey) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
@@ -447,7 +430,7 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
         color: const Color(0xFF166534).withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Text(title,
+      child: Text(titleKey.tr(),
           style: TextStyle(
               fontSize: _rfs(16),
               fontWeight: FontWeight.w700,
@@ -457,8 +440,8 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
 
   Widget _formField({
     required TextEditingController controller,
-    required String label,
-    required String hint,
+    required String labelKey,
+    required String hintKey,
     TextInputType keyboardType = TextInputType.text,
     int maxLines = 1,
     String? Function(String?)? validator,
@@ -466,30 +449,30 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label,
+        Text(labelKey.tr(),
             style: TextStyle(
                 fontSize: _rfs(14),
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFF1E293B))),
+                color: context.textPrimary)),
         const SizedBox(height: 8),
         TextFormField(
           controller: controller,
           keyboardType: keyboardType,
           maxLines: maxLines,
           decoration: InputDecoration(
-            hintText: hint,
+            hintText: hintKey.tr(),
             hintStyle: TextStyle(
                 fontSize: _rfs(14), color: const Color(0xFF94A3B8)),
             border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                borderSide: BorderSide(color: context.borderColor)),
             enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                borderSide: BorderSide(color: context.borderColor)),
             focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: Color(0xFF166534))),
-            fillColor: Colors.white,
+            fillColor: context.inputFillColor,
             filled: true,
           ),
           validator: validator,
@@ -500,18 +483,18 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
 
   Widget _dateField({
     required TextEditingController controller,
-    required String label,
-    required String hint,
+    required String labelKey,
+    required String hintKey,
     String? Function(String?)? validator,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label,
+        Text(labelKey.tr(),
             style: TextStyle(
                 fontSize: _rfs(14),
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFF1E293B))),
+                color: context.textPrimary)),
         const SizedBox(height: 8),
         InkWell(
           onTap: _selectDate,
@@ -519,22 +502,22 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
             child: TextFormField(
               controller: controller,
               decoration: InputDecoration(
-                hintText: hint,
+                hintText: hintKey.tr(),
                 hintStyle: TextStyle(
                     fontSize: _rfs(14), color: const Color(0xFF94A3B8)),
                 border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                    borderSide: BorderSide(color: context.borderColor)),
                 enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                    borderSide: BorderSide(color: context.borderColor)),
                 focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: const BorderSide(color: Color(0xFF166534))),
-                fillColor: Colors.white,
+                fillColor: context.inputFillColor,
                 filled: true,
                 suffixIcon:
-                    const Icon(Icons.calendar_today, color: Color(0xFF64748B)),
+                    Icon(Icons.calendar_today, color: context.textSecondary),
               ),
               validator: validator,
             ),
@@ -545,9 +528,9 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
   }
 
   Widget _dropdown({
-    required String label,
+    required String labelKey,
     required String? value,
-    required String hint,
+    required String hintKey,
     required List<String> items,
     required Function(String?) onChanged,
     String? Function(String?)? validator,
@@ -555,28 +538,28 @@ class _AddCalfScreenState extends State<AddCalfScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label,
+        Text(labelKey.tr(),
             style: TextStyle(
                 fontSize: _rfs(14),
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFF1E293B))),
+                color: context.textPrimary)),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
           value: value,
           decoration: InputDecoration(
-            hintText: hint,
+            hintText: hintKey.tr(),
             hintStyle: TextStyle(
                 fontSize: _rfs(14), color: const Color(0xFF94A3B8)),
             border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                borderSide: BorderSide(color: context.borderColor)),
             enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                borderSide: BorderSide(color: context.borderColor)),
             focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: Color(0xFF166534))),
-            fillColor: Colors.white,
+            fillColor: context.inputFillColor,
             filled: true,
           ),
           items: items

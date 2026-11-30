@@ -1,17 +1,18 @@
-// lib/screens/health/health_management_screen.dart
-import 'package:dfms/screens/health/all_activities_screen.dart';
-import 'package:dfms/screens/health/all_tasks_screen.dart';
-import 'package:dfms/screens/health/health_issues_screen.dart';
-import 'package:dfms/screens/health/treatment_history_screen.dart';
-import 'package:dfms/screens/more/health_issue_detail_screen.dart';
-import 'package:dfms/screens/more/vaccination_detail_screen.dart';
+﻿// lib/screens/health/health_management_screen.dart
+import 'package:calviq/screens/health/all_activities_screen.dart';
+import 'package:calviq/screens/health/all_tasks_screen.dart';
+import 'package:calviq/screens/health/health_issues_screen.dart';
+import 'package:calviq/screens/health/treatment_history_screen.dart';
+import 'package:calviq/screens/more/health_issue_detail_screen.dart';
+import 'package:calviq/screens/more/vaccination_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import '../utils/constants.dart';
 import '../models/health_models.dart';
 import '../services/health_management_service.dart';
 import '../services/treatment_api_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 //import 'vaccination_detail_screen.dart'; // <-- ADDED import for the new detail screen
 
 class HealthManagementScreen extends StatefulWidget {
@@ -56,9 +57,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
 
     try {
       await Future.wait([
-        _fetchTreatments(),
-        _fetchVaccinations(),
-        _fetchIssues(),
+        _fetchHubData(),
         _fetchWithdrawalActive(),
       ]);
 
@@ -80,47 +79,22 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
     } catch (_) {}
   }
 
-  Future<void> _fetchTreatments() async {
-    try {
-      final data = await HealthManagementService.fetchTreatments();
-      setState(() => _treatments = data);
-    } catch (_) {}
-  }
+  // Only the rows the hub shows + exact counts (see fetchHubSnapshot).
+  int _treatmentTotal = 0;
+  int _activeIssueCount = 0;
 
-  Future<void> _fetchVaccinations() async {
-    try {
-      final data = await HealthManagementService.fetchVaccinations();
-      setState(() => _vaccinations = data);
-    } catch (_) {}
-  }
-
-  // Future<void> _fetchIssues() async {
-  //   try {
-  //     final data = await HealthManagementService.fetchIssues();
-  //     setState(() {
-  //       // Keep only unresolved issues
-  //       _issues =
-  //           data.where((issue) => _isNotResolved(issue['resolved'])).toList();
-  //     });
-  //   } catch (e) {
-  //     print("Error fetching issues: $e");
-  //   }
-  // }
-  Future<void> _fetchIssues() async {
-  try {
-    final data = await HealthManagementService.fetchIssues();
+  Future<void> _fetchHubData() async {
+    final s = await HealthManagementService.fetchHubSnapshot();
+    if (!mounted) return;
     setState(() {
-      // ← filter by is_active instead of resolved (resolved column was dropped)
-      _issues = data.where((issue) {
-        final isActive = issue['is_active'];
-        if (isActive == null) return true;
-        if (isActive is bool) return isActive == true;
-        if (isActive is String) return isActive.toLowerCase() == 'true';
-        return true;
-      }).toList();
+      _treatments = s.treatments;
+      _vaccinations = s.vaccinations;
+      _issues = s.activeIssues;
+      _treatmentTotal = s.treatmentTotal;
+      _activeIssueCount = s.activeIssueCount;
     });
-  } catch (_) {}
-}
+  }
+
 
 
   Future<void> _markVaccinationComplete(String id) async {
@@ -326,10 +300,10 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
 
   void _showMarkCompleteDialog(Map<String, dynamic> task) {
     String title =
-        task['type'] == 'issue' ? 'Resolve Issue' : 'Mark as Complete';
+        task['type'] == 'issue' ? 'Resolve Issue' : 'tasks_mark_complete'.tr();
     String content = task['type'] == 'issue'
-        ? 'Are you sure you want to resolve "${task['title']}"?'
-        : 'Are you sure you want to mark "${task['title']}" as complete?';
+        ? 'tasks_mark_complete_body'.tr(args: [task['title']])
+        : 'tasks_mark_complete_body'.tr(args: [task['title']]);
 
     ScaffoldMessenger.of(context).clearSnackBars();
 
@@ -343,7 +317,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
+              child: Text('common_cancel'.tr()),
             ),
             ElevatedButton(
               onPressed: () async {
@@ -383,8 +357,8 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(task['type'] == 'issue'
-                            ? 'Issue resolved successfully'
-                            : 'Task marked as complete'),
+                            ? 'health_saved_success'.tr()
+                            : 'common_done'.tr()),
                         backgroundColor: const Color(0xFF10B981),
                         duration: const Duration(seconds: 2),
                       ),
@@ -400,7 +374,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text('Failed to complete: ${e.toString()}'),
+                        content: Text('${'health_save_failed'.tr()}: ${e.toString()}'),
                         backgroundColor: const Color(0xFFEF4444),
                         duration: const Duration(seconds: 3),
                       ),
@@ -408,7 +382,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                   }
                 }
               },
-              child: Text(task['type'] == 'issue' ? 'Resolve' : 'Confirm'),
+              child: Text(task['type'] == 'issue' ? 'common_confirm'.tr() : 'common_confirm'.tr()),
             ),
           ],
         );
@@ -419,7 +393,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       body: SafeArea(
         bottom: false,
         child: Center(
@@ -431,7 +405,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                 Container(
                   width: double.infinity,
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.cardColor,
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.05),
@@ -451,7 +425,9 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                             width: 48,
                             height: 48,
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF0FDF4),
+                              color: context.isDark
+                                  ? const Color(0xFF15803D).withValues(alpha: 0.18)
+                                  : context.successBgColor,
                               borderRadius: BorderRadius.circular(16),
                             ),
                             child: const Center(
@@ -468,19 +444,19 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Health & Veterinary',
+                                  'health_title'.tr(),
                                   style: TextStyle(
                                     fontSize: _responsiveFontSize(22),
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.textPrimary,
+                                    color: context.textPrimary,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Manage vaccinations and treatments',
+                                  'health_compliance_subtitle'.tr(),
                                   style: TextStyle(
                                     fontSize: _responsiveFontSize(14),
-                                    color: AppColors.textSecondary,
+                                    color: context.textSecondary,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
@@ -511,8 +487,8 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                                   Text(
                                     _errorMessage!,
                                     textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                        color: Color(0xFF6B7280)),
+                                    style: TextStyle(
+                                        color: context.textSecondary),
                                   ),
                                   const SizedBox(height: 24),
                                   ElevatedButton(
@@ -520,7 +496,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: const Color(0xFF15803D),
                                     ),
-                                    child: const Text('Retry'),
+                                    child: Text('common_retry'.tr()),
                                   ),
                                 ],
                               ),
@@ -563,11 +539,11 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'QUICK ACTIONS',
+          'dashboard_quick_access'.tr().toUpperCase(),
           style: TextStyle(
             fontSize: _responsiveFontSize(11),
             fontWeight: FontWeight.w700,
-            color: AppColors.textSecondary,
+            color: context.textSecondary,
             letterSpacing: 0.5,
           ),
         ),
@@ -577,9 +553,9 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
           children: [
             Expanded(
               child: _buildActionCard(
-                'Report Issue',
-                'Report health issues',
-                const Color(0xFFFEF2F2),
+                'cow_profile_report_issue'.tr(),
+                'health_diagnosis_hint'.tr(),
+                context.errorBgColor,
                 const Color(0xFFDC2626),
                 Icons.warning,
                 onTap: () async {
@@ -591,9 +567,9 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: _buildActionCard(
-                'Add Treatment',
-                'Record new treatment',
-                const Color(0xFFEFF6FF),
+                'health_add_treatment'.tr(),
+                'health_treatment_details'.tr(),
+                context.infoBgColor,
                 const Color(0xFF2563EB),
                 Icons.add_circle,
                 onTap: () async {
@@ -610,9 +586,9 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
           children: [
             Expanded(
               child: _buildActionCard(
-                'Vaccination',
-                'Schedule vaccines',
-                const Color(0xFFF0FDF4),
+                'dashboard_treatment'.tr(),
+                'health_compliance_subtitle'.tr(),
+                context.successBgColor,
                 const Color(0xFF15803D),
                 Icons.medical_services,
                 onTap: () => context.push('/health/vaccination'),
@@ -621,9 +597,9 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: _buildActionCard(
-                'Vet Visits',
-                'Log & manage vet visits',
-                const Color(0xFFF5F3FF),
+                'health_vet_by'.tr(),
+                'health_admin_details'.tr(),
+                context.purpleBgColor,
                 const Color(0xFF7C3AED),
                 Icons.local_hospital,
                 onTap: () async {
@@ -640,9 +616,9 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
           children: [
             Expanded(
               child: _buildActionCard(
-                'All Issues',
-                '${_issues.length} issue${_issues.length == 1 ? '' : 's'} recorded',
-                const Color(0xFFFFF7ED),
+                'health_no_results'.tr(args: [_activeIssueCount.toString()]),
+                '$_activeIssueCount issue${_activeIssueCount == 1 ? '' : 's'} recorded',
+                context.amberBgColor,
                 const Color(0xFFEA580C),
                 Icons.health_and_safety,
                 onTap: () async {
@@ -656,9 +632,9 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: _buildActionCard(
-                'Treatments',
-                '${_treatments.length} record${_treatments.length == 1 ? '' : 's'} total',
-                const Color(0xFFF0F9FF),
+                'dashboard_treatment'.tr(),
+                '$_treatmentTotal record${_treatmentTotal == 1 ? '' : 's'} total',
+                context.skyBgColor,
                 const Color(0xFF0284C7),
                 Icons.medication,
                 onTap: () async {
@@ -677,9 +653,9 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
           children: [
             Expanded(
               child: _buildActionCard(
-                'Reports',
-                'View health reports',
-                const Color(0xFFF5F3FF),
+                'reports_pdf'.tr(),
+                'health_compliance'.tr(),
+                context.purpleBgColor,
                 const Color(0xFF8B5CF6),
                 Icons.assignment,
                 onTap: () => context.push('/health/reports'),
@@ -688,9 +664,9 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: _buildActionCard(
-                'Withdrawal',
+                'dashboard_withdrawals'.tr(),
                 '${_withdrawalActive.length} active ${_withdrawalActive.length == 1 ? 'cow' : 'cows'}',
-                _withdrawalActive.isEmpty ? const Color(0xFFF1F5F9) : const Color(0xFFFEF2F2),
+                _withdrawalActive.isEmpty ? context.neutralBgColor : context.errorBgColor,
                 _withdrawalActive.isEmpty ? const Color(0xFF64748B) : const Color(0xFFDC2626),
                 Icons.timer_off,
                 onTap: () => _showWithdrawalDetails(context),
@@ -708,16 +684,21 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0xFFFEF2F2),
+          color: context.isDark
+              ? const Color(0xFFDC2626).withValues(alpha: 0.14)
+              : context.errorBgColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFFECACA)),
+          border: Border.all(
+              color: context.isDark
+                  ? const Color(0xFFDC2626).withValues(alpha: 0.3)
+                  : context.errorBorderColor),
         ),
         child: Row(
           children: [
             Container(
               width: 40, height: 40,
               decoration: BoxDecoration(
-                  color: const Color(0xFFDC2626).withValues(alpha: 0.1),
+                  color: const Color(0xFFDC2626).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8)),
               child: const Icon(Icons.timer_off, color: Color(0xFFDC2626), size: 20),
             ),
@@ -749,12 +730,12 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
   void _showWithdrawalDetails(BuildContext context) {
     if (_withdrawalActive.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No active milk withdrawal periods'), backgroundColor: Color(0xFF10B981)));
+        SnackBar(content: Text('health_withdrawal_note'.tr(args: ['0'])), backgroundColor: const Color(0xFF10B981)));
       return;
     }
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: context.cardColor,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       isScrollControlled: true,
       builder: (ctx) => DraggableScrollableSheet(
@@ -767,7 +748,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
             Container(
               width: 40, height: 5,
               margin: const EdgeInsets.only(top: 12),
-              decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(3)),
+              decoration: BoxDecoration(color: context.borderColor, borderRadius: BorderRadius.circular(3)),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
@@ -775,12 +756,16 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                 children: [
                   Container(
                     width: 36, height: 36,
-                    decoration: BoxDecoration(color: const Color(0xFFFEF2F2), borderRadius: BorderRadius.circular(8)),
+                    decoration: BoxDecoration(
+                        color: context.isDark
+                            ? const Color(0xFFDC2626).withValues(alpha: 0.14)
+                            : context.errorBgColor,
+                        borderRadius: BorderRadius.circular(8)),
                     child: const Icon(Icons.timer_off, color: Color(0xFFDC2626), size: 18),
                   ),
                   const SizedBox(width: 12),
-                  Text('Milk Withdrawal — ${_withdrawalActive.length} Active',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+                  Text('${'dashboard_withdrawals'.tr()} — ${_withdrawalActive.length} ${'dashboard_active'.tr()}',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: context.textPrimary)),
                 ],
               ),
             ),
@@ -799,9 +784,14 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                   return Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
+                      color: context.isDark
+                          ? const Color(0xFFDC2626).withValues(alpha: 0.12)
+                          : context.errorBgColor,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFFECACA)),
+                      border: Border.all(
+                          color: context.isDark
+                              ? const Color(0xFFDC2626).withValues(alpha: 0.28)
+                              : context.errorBorderColor),
                     ),
                     child: Row(
                       children: [
@@ -813,10 +803,10 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                             children: [
                               Text(w['cow_tag']?.toString() ?? '-',
                                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF991B1B))),
-                              Text('${w['medication_name'] ?? 'Medicine'} · ${w['withdrawal_days'] ?? 0} day withdrawal',
-                                  style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+                              Text('${w['medication_name'] ?? 'Medicine'} · ${w['withdrawal_days'] ?? 0} ${'health_withdrawal_days'.tr()}',
+                                  style: TextStyle(fontSize: 12, color: context.textSecondary)),
                               if (w['vet_name'] != null)
-                                Text('By: ${w['vet_name']}', style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+                                Text('${'health_vet_by'.tr()}: ${w['vet_name']}', style: TextStyle(fontSize: 12, color: context.textSecondary)),
                             ],
                           ),
                         ),
@@ -827,7 +817,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFDC2626))),
                             Text(
                               endDate != null ? 'Until ${endDate.day.toString().padLeft(2, '0')}/${endDate.month.toString().padLeft(2, '0')}/${endDate.year}' : '-',
-                              style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280)),
+                              style: TextStyle(fontSize: 11, color: context.textSecondary),
                             ),
                           ],
                         ),
@@ -846,6 +836,10 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
   Widget _buildActionCard(String title, String subtitle, Color bgColor,
       Color iconColor, IconData icon,
       {required VoidCallback onTap}) {
+    final cardBg = context.isDark ? iconColor.withValues(alpha: 0.13) : bgColor;
+    final cardBorder = context.isDark
+        ? iconColor.withValues(alpha: 0.28)
+        : bgColor.withValues(alpha: 0.5);
     return Material(
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(12),
@@ -855,9 +849,9 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: bgColor,
+            color: cardBg,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: bgColor.withValues(alpha: 0.5), width: 1),
+            border: Border.all(color: cardBorder, width: 1),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -866,7 +860,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.cardColor,
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: [
                     BoxShadow(
@@ -884,7 +878,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                 style: TextStyle(
                   fontSize: _responsiveFontSize(14),
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+                  color: context.textPrimary,
                 ),
               ),
               const SizedBox(height: 2),
@@ -892,7 +886,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                 subtitle,
                 style: TextStyle(
                   fontSize: _responsiveFontSize(12),
-                  color: AppColors.textSecondary,
+                  color: context.textSecondary,
                 ),
               ),
             ],
@@ -911,11 +905,11 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'UPCOMING TASKS',
+              'tasks_title'.tr().toUpperCase(),
               style: TextStyle(
                 fontSize: _responsiveFontSize(11),
                 fontWeight: FontWeight.w700,
-                color: AppColors.textSecondary,
+                color: context.textSecondary,
                 letterSpacing: 0.5,
               ),
             ),
@@ -928,7 +922,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                   ).then((_) => _fetchAllData());
                 },
                 child: Text(
-                  'View All',
+                  'common_view_all'.tr(),
                   style: TextStyle(
                     fontSize: _responsiveFontSize(12),
                     fontWeight: FontWeight.w600,
@@ -960,20 +954,20 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  const Text(
-                    'No Upcoming Tasks',
+                  Text(
+                    'tasks_no_tasks'.tr(),
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    'You’re all caught up 🎉',
+                  Text(
+                    'dashboard_all_caught_up'.tr(),
                     style: TextStyle(
                       fontSize: 13,
-                      color: Color(0xFF64748B),
+                      color: context.textSecondary,
                     ),
                   ),
                 ],
@@ -1046,9 +1040,9 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
         borderRadius: BorderRadius.circular(12),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardColor,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFF3F4F6), width: 1),
+            border: Border.all(color: context.borderColor, width: 1),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.05),
@@ -1083,12 +1077,12 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                               style: TextStyle(
                                   fontSize: _responsiveFontSize(15),
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary)),
+                                  color: context.textPrimary)),
                           const SizedBox(height: 2),
                           Text(time,
                               style: TextStyle(
                                   fontSize: _responsiveFontSize(12),
-                                  color: AppColors.textSecondary)),
+                                  color: context.textSecondary)),
                         ],
                       ),
                     ),
@@ -1113,13 +1107,13 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                 Row(
                   children: [
                     Icon(Icons.location_on,
-                        size: 14, color: AppColors.textSecondary),
+                        size: 14, color: context.textSecondary),
                     const SizedBox(width: 6),
                     Expanded(
                         child: Text(location,
                             style: TextStyle(
                                 fontSize: _responsiveFontSize(13),
-                                color: AppColors.textSecondary))),
+                                color: context.textSecondary))),
                   ],
                 ),
                 if (showAction) ...[
@@ -1144,8 +1138,8 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                           const SizedBox(width: 8),
                           Text(
                               task['type'] == 'issue'
-                                  ? 'Resolve Issue'
-                                  : 'Mark Complete',
+                                  ? 'common_confirm'.tr()
+                                  : 'tasks_mark_complete'.tr(),
                               style: TextStyle(
                                   fontSize: _responsiveFontSize(14),
                                   fontWeight: FontWeight.w600)),
@@ -1172,11 +1166,11 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'RECENT ACTIVITY',
+              'common_record'.tr().toUpperCase(),
               style: TextStyle(
                 fontSize: _responsiveFontSize(11),
                 fontWeight: FontWeight.w700,
-                color: AppColors.textSecondary,
+                color: context.textSecondary,
                 letterSpacing: 0.5,
               ),
             ),
@@ -1189,7 +1183,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                   ).then((_) => _fetchAllData());
                 },
                 child: Text(
-                  'See All',
+                  'common_view_all'.tr(),
                   style: TextStyle(
                     fontSize: _responsiveFontSize(12),
                     fontWeight: FontWeight.w600,
@@ -1221,20 +1215,20 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  const Text(
-                    'No Recent Activity',
+                  Text(
+                    'dashboard_no_notifications'.tr(),
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    'Activity will appear here',
+                  Text(
+                    'dashboard_all_caught_up'.tr(),
                     style: TextStyle(
                       fontSize: 13,
-                      color: Color(0xFF64748B),
+                      color: context.textSecondary,
                     ),
                   ),
                 ],
@@ -1244,9 +1238,9 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
         else
           Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.cardColor,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFF3F4F6), width: 1),
+              border: Border.all(color: context.borderColor, width: 1),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.05),
@@ -1300,7 +1294,7 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
         child: Container(
           decoration: BoxDecoration(
             border: Border(
-                bottom: BorderSide(color: const Color(0xFFF3F4F6), width: 1)),
+                bottom: BorderSide(color: context.borderColor, width: 1)),
           ),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -1326,17 +1320,17 @@ class _HealthManagementScreenState extends State<HealthManagementScreen> {
                           style: TextStyle(
                               fontSize: _responsiveFontSize(14),
                               fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary)),
+                              color: context.textPrimary)),
                       const SizedBox(height: 2),
                       Text(activity.details,
                           style: TextStyle(
                               fontSize: _responsiveFontSize(12),
-                              color: AppColors.textSecondary)),
+                              color: context.textSecondary)),
                       const SizedBox(height: 4),
                       Text(activity.time,
                           style: TextStyle(
                               fontSize: _responsiveFontSize(11),
-                              color: AppColors.textSecondary)),
+                              color: context.textSecondary)),
                     ],
                   ),
                 ),

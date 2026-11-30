@@ -29,10 +29,10 @@ const app = express();
 
 // POOL 1: Main pool (used for all normal queries)
 const pool = new pg.Pool({
-  user:     'postgres.psisthakqnlrmkhfehky',
-  host:     'aws-1-ap-northeast-1.pooler.supabase.com',
+  user:     process.env.DB_USER,
+  host:     process.env.DB_HOST,
   database: 'postgres',
-  password: 'Impacgo2020#',
+  password: process.env.DB_PASSWORD,
   port:     6543,
   ssl:      { rejectUnauthorized: false },
   max:      5,
@@ -42,11 +42,11 @@ const pool = new pg.Pool({
 
 // POOL 2: Direct pool (used only for schema routing)
 const directPool = new pg.Pool({
-  user:     'postgres.psisthakqnlrmkhfehky',
-  host:     'aws-1-ap-northeast-1.pooler.supabase.com',
+  user:     process.env.DB_USER,
+  host:     process.env.DB_HOST,
   family:   4,
   database: 'postgres',
-  password: 'Impacgo2020#',
+  password: process.env.DB_PASSWORD,
   port:     5432,
   ssl:      { rejectUnauthorized: false },
   max:      10,

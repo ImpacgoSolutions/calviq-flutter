@@ -1,10 +1,14 @@
-import 'package:dfms/services/milk_service.dart';
-import 'package:dfms/services/farm_settings_service.dart';
+﻿import 'package:calviq/widgets/animal_search_sheet.dart';
+import 'package:calviq/services/milk_service.dart';
+import 'package:calviq/services/farm_settings_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import '../services/auth/api_client.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/animal_picker_scanner.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class MilkLoggingScreen extends StatefulWidget {
   const MilkLoggingScreen({super.key});
@@ -35,6 +39,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
   List<Map<String, dynamic>> _cows = [];
   bool _isLoadingCows = false;
   bool _isSaving = false;
+  String? _loadError;
   // Sessions configured for this farm (loaded once from farm settings)
   List<MilkingSession> _farmSessions = [];
   bool _sessionsLoaded = false;
@@ -44,7 +49,6 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _fetchCows();
     _loadFarmSessions();
   }
 
@@ -59,12 +63,18 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
   }
 
   Future<void> _loadFarmSessions() async {
-    final sessions = await FarmSettingsService.getMilkingSessions();
-    if (mounted) {
-      setState(() {
-        _farmSessions = sessions;
-        _sessionsLoaded = true;
-      });
+    try {
+      final sessions = await FarmSettingsService.getMilkingSessions();
+      if (mounted) {
+        setState(() {
+          _farmSessions = sessions;
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to load farm sessions: $e');
+      if (mounted) setState(() => _loadError = e.toString());
+    } finally {
+      if (mounted) setState(() => _sessionsLoaded = true);
     }
   }
 
@@ -122,17 +132,17 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
           maxChildSize: 0.95,
           minChildSize: 0.6,
           builder: (ctx, scrollCtrl) => Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            decoration: BoxDecoration(
+              color: ctx.cardColor,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
             ),
             child: Column(children: [
               // Header
               Container(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFFF7ED),
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                decoration: BoxDecoration(
+                  color: context.amberBgColor,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
                 ),
                 child: Row(children: [
                   const Icon(Icons.warning_amber_rounded, color: Color(0xFFF59E0B), size: 26),
@@ -154,7 +164,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
                 child: Text(
                   'The ${missing.length > 1 ? "sessions below were" : "session below was"} not recorded yesterday.\nPlease explain before adding today\'s entry.',
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.5),
+                  style: TextStyle(fontSize: 12, color: ctx.textSecondary, height: 1.5),
                 ),
               ),
               const Divider(height: 1),
@@ -164,7 +174,8 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                   children: [
                     ...missing.map((session) {
-                      final v = _sessionMeta[session]!;
+                      final v = _sessionMeta[session];
+                      if (v == null) return const SizedBox.shrink();
                       final isSelected = selected[session] != null;
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 16),
@@ -185,7 +196,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                                 style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: v.color)),
                             ]),
                             const SizedBox(height: 8),
-                            const Text('Select reason:', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                            Text('Select reason:', style: TextStyle(fontSize: 12, color: ctx.textSecondary)),
                             const SizedBox(height: 6),
                             Wrap(
                               spacing: 8, runSpacing: 8,
@@ -196,15 +207,15 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                                     decoration: BoxDecoration(
-                                      color: isSel ? v.color : const Color(0xFFF1F5F9),
+                                      color: isSel ? v.color : context.neutralBgColor,
                                       borderRadius: BorderRadius.circular(20),
-                                      border: Border.all(color: isSel ? v.color : const Color(0xFFE2E8F0), width: 1.5),
+                                      border: Border.all(color: isSel ? v.color : ctx.borderColor, width: 1.5),
                                     ),
                                     child: Text(reason,
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
-                                        color: isSel ? Colors.white : const Color(0xFF374151),
+                                        color: isSel ? Colors.white : ctx.textPrimary,
                                       )),
                                   ),
                                 );
@@ -218,7 +229,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                                   hintText: 'Describe the reason...',
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  filled: true, fillColor: const Color(0xFFF9FAFB),
+                                  filled: true, fillColor: context.inputFillColor,
                                 ),
                                 style: const TextStyle(fontSize: 13),
                               ),
@@ -268,7 +279,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                           for (final s in missing) {
                             final r = selected[s]!;
                             final text = r == 'Other'
-                              ? (otherCtrls[s]!.text.trim().isEmpty ? 'Other' : otherCtrls[s]!.text.trim())
+                              ? (otherCtrls[s]?.text.trim().isEmpty ?? true ? 'Other' : otherCtrls[s]?.text.trim() ?? '')
                               : r;
                             if (s == 'morning') morningReason = text;
                             if (s == 'midday')  middayReason  = text;
@@ -306,31 +317,44 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
     for (final c in otherCtrls.values) { c.dispose(); }
   }
 
-  Future<void> _fetchCows() async {
-    setState(() => _isLoadingCows = true);
-    try {
-      final r = await ApiClient.get('/cows');
-      List<dynamic> data = [];
-      if (r is List) {
-        data = r;
-      } else if (r is Map && r['data'] != null) {
-        data = r['data'];
-      } else if (r is Map) {
-        data = r['cows'] ?? [];
-      }
-      setState(() {
-        _cows = data.map<Map<String, dynamic>>((c) => {
-          'id':            c['id']?.toString() ?? '',
-          'tag_number':    c['tag_number'] ?? 'N/A',
-          'serial_number': c['serial_number'] ?? '',
-          'breed':         c['breed'] ?? '',
-        }).toList();
-      });
-    } catch (e) {
-      debugPrint('Cow fetch error: $e');
-    } finally {
-      if (mounted) setState(() => _isLoadingCows = false);
-    }
+  // Cows are picked from a server-side search sheet (30 at a time) instead
+  // of a dropdown over the whole herd.
+  static Map<String, dynamic> _mapCow(Map<String, dynamic> c) => {
+        'id':            c['id']?.toString() ?? '',
+        'tag_number':    c['tag_number']?.toString() ?? 'N/A',
+        'serial_number': c['serial_number']?.toString() ?? '',
+        'breed':         c['breed']?.toString() ?? '',
+      };
+
+  static String _cowLabel(Map<String, dynamic> cow) =>
+      '${cow['tag_number']}${(cow['serial_number'] ?? '').toString().isNotEmpty ? ' · ${cow['serial_number']}' : ''} — ${cow['breed']}';
+
+  void _selectCow(Map<String, dynamic> cow) {
+    final id = cow['id']?.toString() ?? '';
+    if (id.isEmpty) return;
+    setState(() {
+      if (_cows.every((c) => c['id'] != id)) _cows.add(cow);
+      _selectedCow    = id;
+      _selectedCowTag = cow['tag_number']?.toString() ?? '';
+    });
+    _checkMissingPreviousSessions(id);
+  }
+
+  Future<void> _openCowPicker() async {
+    final picked = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (_) => AnimalSearchSheet(
+        includeCalves: false,
+        selectedId: _selectedCow,
+        mapCow: _mapCow,
+        mapCalf: _mapCow,
+        displayName: _cowLabel,
+      ),
+    );
+    if (picked != null && mounted) _selectCow(picked);
   }
 
   double get _totalMilk => _milkCtrls.values
@@ -353,7 +377,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
 
   Future<void> _save() async {
     if (_selectedCow.isEmpty) {
-      _snack('Please select a cow', isError: true);
+      _snack('entry_please_select_cow'.tr(), isError: true);
       return;
     }
 
@@ -410,10 +434,10 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
         milkingDurationMin: double.tryParse(_durationCtrl.text),
       );
       if (result.containsKey('id') || result.containsKey('message')) {
-        _snack('Saved — $_selectedCowTag: ${(morning + midday + evening).toStringAsFixed(1)} L total');
+        _snack('entry_milk_saved'.tr());
         _reset();
       } else {
-        _snack('Save failed', isError: true);
+        _snack('entry_milk_failed'.tr(), isError: true);
       }
     } catch (e) {
       _snack('Error: $e', isError: true);
@@ -443,9 +467,9 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
           maxChildSize: 0.95,
           minChildSize: 0.4,
           builder: (ctx, scrollCtrl) => Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            decoration: BoxDecoration(
+              color: ctx.cardColor,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
             ),
             child: Column(
               children: [
@@ -456,7 +480,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                     child: Container(
                       width: 40, height: 4,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
+                        color: ctx.borderColor,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -469,7 +493,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFF7ED),
+                        color: context.amberBgColor,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(Icons.info_outline, color: Color(0xFFF59E0B), size: 22),
@@ -479,11 +503,11 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(
                           allZero ? 'Why no milk today?' : 'Explain zero milk sessions',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ctx.textPrimary),
                         ),
                         Text(
                           '$_selectedCowTag  ·  ${DateFormat('EEE, MMM d').format(_selectedDate)}',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          style: TextStyle(fontSize: 12, color: ctx.textSecondary),
                         ),
                       ]),
                     ),
@@ -498,11 +522,11 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                     children: [
                       // If all zero, show one combined reason picker
                       if (allZero) ...[
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 10),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
                           child: Text(
                             'No milk was recorded for any session. Select one reason that applies to all:',
-                            style: TextStyle(fontSize: 13, color: Color(0xFF475569)),
+                            style: TextStyle(fontSize: 13, color: ctx.textSecondary),
                           ),
                         ),
                         _reasonChips(
@@ -536,8 +560,8 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                                 const Text('*', style: TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.bold)),
                               ]),
                               const SizedBox(height: 6),
-                              const Text('Why was this session 0?',
-                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                              Text('Why was this session 0?',
+                                style: TextStyle(fontSize: 12, color: ctx.textSecondary)),
                               const SizedBox(height: 8),
                               _reasonChips(
                                 sessionName: s.name,
@@ -559,8 +583,8 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                         height: 50,
                         child: ElevatedButton.icon(
                           icon: const Icon(Icons.save_alt, size: 18),
-                          label: const Text('Continue & Save',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                          label: Text('entry_save'.tr(),
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF15803D),
                             foregroundColor: Colors.white,
@@ -599,8 +623,8 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                       const SizedBox(height: 8),
                       TextButton(
                         onPressed: () => Navigator.pop(ctx),
-                        child: const Text('Cancel — go back to edit',
-                          style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+                        child: Text('common_cancel'.tr(),
+                          style: TextStyle(fontSize: 13, color: ctx.textSecondary)),
                       ),
                     ],
                   ),
@@ -643,10 +667,10 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                 decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFF15803D) : const Color(0xFFF1F5F9),
+                  color: isSelected ? const Color(0xFF15803D) : context.neutralBgColor,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: isSelected ? const Color(0xFF15803D) : const Color(0xFFE2E8F0),
+                    color: isSelected ? const Color(0xFF15803D) : context.borderColor,
                     width: 1.5,
                   ),
                 ),
@@ -655,7 +679,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected ? Colors.white : const Color(0xFF374151),
+                    color: isSelected ? Colors.white : context.textPrimary,
                   ),
                 ),
               ),
@@ -676,7 +700,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
               ),
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               filled: true,
-              fillColor: const Color(0xFFF9FAFB),
+              fillColor: context.inputFillColor,
             ),
             style: const TextStyle(fontSize: 13),
           ),
@@ -724,19 +748,19 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       body: SafeArea(child: Column(children: [
         _appBar(),
         TabBar(
           controller: _tabController,
           labelColor: const Color(0xFF15803D),
-          unselectedLabelColor: const Color(0xFF6B7280),
+          unselectedLabelColor: context.textSecondary,
           indicatorColor: const Color(0xFF15803D),
           indicatorWeight: 2,
           labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-          tabs: const [
-            Tab(text: 'Milk Sessions'),
-            Tab(text: 'Quality Data'),
+          tabs: [
+            Tab(text: 'entry_milk_production'.tr()),
+            Tab(text: 'entry_quality_metrics'.tr()),
           ],
         ),
         Expanded(child: TabBarView(
@@ -752,7 +776,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
   }
 
   Widget _appBar() => Container(
-    color: Colors.white,
+    color: context.cardColor,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
     child: Row(children: [
       IconButton(
@@ -762,14 +786,14 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
       ),
       const SizedBox(width: 8),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Log Milk', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+        Text('milk_log_milk'.tr(), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.textPrimary)),
         Text(DateFormat('EEE, MMM d').format(_selectedDate),
-          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+          style: TextStyle(fontSize: 12, color: context.textSecondary)),
       ])),
       TextButton.icon(
         onPressed: _pickDate,
         icon: const Icon(Icons.calendar_today, size: 14),
-        label: const Text('Date', style: TextStyle(fontSize: 13)),
+        label: Text('health_date'.tr(), style: const TextStyle(fontSize: 13)),
         style: TextButton.styleFrom(foregroundColor: const Color(0xFF15803D)),
       ),
     ]),
@@ -784,7 +808,35 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
 
   Widget _sessionsTab() {
     if (!_sessionsLoaded) {
+      if (_loadError != null) {
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, color: Color(0xFFDC2626), size: 40),
+              const SizedBox(height: 12),
+              Text(_loadError!, textAlign: TextAlign.center,
+                  style: const TextStyle(color: Color(0xFFDC2626))),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () {
+                  setState(() { _loadError = null; _sessionsLoaded = false; });
+                  _loadFarmSessions();
+                },
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        );
+      }
       return const Center(child: CircularProgressIndicator(color: Color(0xFF15803D)));
+    }
+    if (_farmSessions.isEmpty) {
+      return const EmptyStateWidget(
+        icon: Icons.edit_note_outlined,
+        title: 'No Sessions Today',
+        subtitle: 'Set up milking sessions in your farm settings to start logging daily production.',
+      );
     }
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -800,7 +852,8 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
           Builder(builder: (_) {
             final s = _farmSessions[i];
             final v = _sessionVisuals[s.id]!;
-            return _sessionCard(v.label, v.icon, v.color, _milkCtrls[s.id]!);
+            final sessionLabelKey = s.id == 'morning' ? 'entry_morning' : s.id == 'midday' ? 'entry_midday' : 'entry_evening';
+            return _sessionCard(sessionLabelKey.tr(), v.icon, v.color, _milkCtrls[s.id]!);
           }),
         ],
         // Settings hint
@@ -816,7 +869,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
+        color: context.successBgColor,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: const Color(0xFFBBF7D0)),
       ),
@@ -848,9 +901,9 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          decoration: BoxDecoration(
+            color: ctx.cardColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           ),
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -859,13 +912,13 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
             children: [
               Center(child: Container(
                 width: 40, height: 4,
-                decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)),
+                decoration: BoxDecoration(color: ctx.borderColor, borderRadius: BorderRadius.circular(2)),
               )),
               const SizedBox(height: 16),
-              const Text('Milking Schedule', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              Text('Milking Schedule', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: ctx.textPrimary)),
               const SizedBox(height: 4),
-              const Text('Select which sessions your farm milks each day',
-                style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+              Text('Select which sessions your farm milks each day',
+                style: TextStyle(fontSize: 12, color: ctx.textSecondary)),
               const SizedBox(height: 20),
               ...allOptions.map((opt) {
                 final (id, label, icon, color) = opt;
@@ -881,24 +934,24 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                       decoration: BoxDecoration(
-                        color: isOn ? color.withValues(alpha: 0.08) : const Color(0xFFF8FAFC),
+                        color: isOn ? color.withValues(alpha: 0.08) : ctx.bgColor,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: isOn ? color : const Color(0xFFE2E8F0),
+                          color: isOn ? color : ctx.borderColor,
                           width: isOn ? 1.5 : 1,
                         ),
                       ),
                       child: Row(children: [
-                        Icon(icon, color: isOn ? color : const Color(0xFF94A3B8), size: 20),
+                        Icon(icon, color: isOn ? color : ctx.iconColor, size: 20),
                         const SizedBox(width: 12),
                         Text(label, style: TextStyle(
                           fontSize: 15, fontWeight: FontWeight.w600,
-                          color: isOn ? const Color(0xFF1E293B) : const Color(0xFF94A3B8),
+                          color: isOn ? ctx.textPrimary : ctx.textSecondary,
                         )),
                         const Spacer(),
                         Icon(
                           isOn ? Icons.check_circle : Icons.radio_button_unchecked,
-                          color: isOn ? color : const Color(0xFFCBD5E1),
+                          color: isOn ? color : ctx.borderColor,
                           size: 22,
                         ),
                       ]),
@@ -923,7 +976,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                       if (mounted) setState(() => _farmSessions = sessions);
                     }
                     if (mounted) {
-                      _snack(ok ? 'Schedule saved' : 'Failed to save schedule',
+                      _snack(ok ? 'entry_milk_saved'.tr() : 'entry_milk_failed'.tr(),
                         isError: !ok);
                     }
                   },
@@ -932,7 +985,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: const Text('Save Schedule', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                  child: Text('common_save'.tr(), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                 ),
               ),
               const SizedBox(height: 8),
@@ -949,7 +1002,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
       Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: const Color(0xFFF0FDF4),
+          color: context.successBgColor,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: const Color(0xFFBBF7D0)),
         ),
@@ -959,17 +1012,17 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
         ),
       ),
       const SizedBox(height: 16),
-      _qualityField('SCC (cells/mL)', 'e.g. 150000', _sccCtrl, icon: Icons.science_outlined),
+      _qualityField('entry_scc'.tr(), 'entry_scc_hint'.tr(), _sccCtrl, icon: Icons.science_outlined),
       const SizedBox(height: 12),
-      _qualityField('Fat %', 'e.g. 3.8', _fatCtrl, icon: Icons.water_drop_outlined),
+      _qualityField('entry_fat'.tr(), 'entry_fat_hint'.tr(), _fatCtrl, icon: Icons.water_drop_outlined),
       const SizedBox(height: 12),
-      _qualityField('Protein %', 'e.g. 3.2', _proteinCtrl, icon: Icons.biotech_outlined),
+      _qualityField('entry_protein'.tr(), 'entry_protein_hint'.tr(), _proteinCtrl, icon: Icons.biotech_outlined),
       const SizedBox(height: 12),
       _qualityField('Lactose %', 'e.g. 4.6', _lactoseCtrl, icon: Icons.opacity),
       const SizedBox(height: 16),
       const Divider(),
       const SizedBox(height: 12),
-      const Text('Parlour Info', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+      Text('Parlour Info', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.textPrimary)),
       const SizedBox(height: 10),
       _qualityField('Parlour Lane', 'e.g. Lane 3', _laneCtrl, icon: Icons.straighten, isText: true),
       const SizedBox(height: 12),
@@ -980,9 +1033,9 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
 
   Widget _cowSelector() => Container(
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.cardColor,
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: const Color(0xFFE5E7EB)),
+      border: Border.all(color: context.borderColor),
     ),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
@@ -990,7 +1043,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
         child: Row(children: [
           const Icon(Icons.pets, size: 16, color: Color(0xFF15803D)),
           const SizedBox(width: 6),
-          const Text('Select Cow', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+          Text('entry_select_animal'.tr(), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.textPrimary)),
           const Spacer(),
           if (_isLoadingCows) const SizedBox(
             width: 16, height: 16,
@@ -1001,34 +1054,46 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
       const Divider(height: 1),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            value: _selectedCow.isEmpty ? null : _selectedCow,
-            isExpanded: true,
-            hint: Text(
-              _isLoadingCows ? 'Loading...' : 'Choose a cow...',
-              style: const TextStyle(fontSize: 14, color: Color(0xFF9CA3AF)),
-            ),
-            items: _cows.map<DropdownMenuItem<String>>((cow) {
-              final label = '${cow['tag_number']}${cow['serial_number'].isNotEmpty ? ' · ${cow['serial_number']}' : ''} — ${cow['breed']}';
-              return DropdownMenuItem<String>(
-                value: cow['id'],
-                child: Text(label, style: const TextStyle(fontSize: 14), overflow: TextOverflow.ellipsis),
+        child: Row(children: [
+          Expanded(
+            // same look as the old dropdown; opens a server-side search sheet
+            child: Builder(builder: (context) {
+              final cow = _cows.firstWhere((c) => c['id'] == _selectedCow,
+                  orElse: () => const <String, dynamic>{});
+              return InkWell(
+                onTap: _openCowPicker,
+                child: SizedBox(
+                  height: 48,
+                  child: Row(children: [
+                    Expanded(
+                      child: Text(
+                        cow.isEmpty ? 'entry_select_animal_placeholder'.tr() : _cowLabel(cow),
+                        overflow: TextOverflow.ellipsis,
+                        style: cow.isEmpty
+                            ? const TextStyle(fontSize: 14, color: Color(0xFF9CA3AF))
+                            : const TextStyle(fontSize: 14),
+                      ),
+                    ),
+                    Icon(Icons.keyboard_arrow_down, color: context.textSecondary),
+                  ]),
+                ),
               );
-            }).toList(),
-            onChanged: (v) {
-              final cow = _cows.firstWhere((c) => c['id'] == v, orElse: () => {});
-              setState(() {
-                _selectedCow    = v ?? '';
-                _selectedCowTag = cow['tag_number'] ?? '';
-              });
-              if (v != null && v.isNotEmpty) _checkMissingPreviousSessions(v);
-            },
-            dropdownColor: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            icon: const Icon(Icons.keyboard_arrow_down, color: Color(0xFF6B7280)),
+            }),
           ),
-        ),
+          IconButton(
+            icon: const Icon(Icons.qr_code_scanner),
+            tooltip: 'Scan cow tag',
+            onPressed: () async {
+              final result = await Navigator.of(context).push<Map<String, dynamic>>(
+                MaterialPageRoute(builder: (_) => const AnimalPickerScanner()));
+              if (result != null) {
+                // the scanner already resolved the animal on the server;
+                // milk is logged for cows only (as before: calves never matched)
+                if (result['is_calf'] != true) _selectCow(_mapCow(result));
+              }
+            },
+          ),
+        ]),
       ),
     ]),
   );
@@ -1046,7 +1111,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
       const Icon(Icons.water_drop, color: Colors.white, size: 24),
       const SizedBox(width: 12),
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Total Today', style: TextStyle(fontSize: 11, color: Colors.white70)),
+        Text('milk_todays_total'.tr(), style: const TextStyle(fontSize: 11, color: Colors.white70)),
         Text('${_totalMilk.toStringAsFixed(1)} L',
           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.white)),
       ]),
@@ -1064,9 +1129,9 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
   Widget _sessionCard(String label, IconData icon, Color color, TextEditingController ctrl) =>
     Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: context.borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -1094,7 +1159,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                    borderSide: BorderSide(color: context.borderColor),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
@@ -1102,10 +1167,10 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                    borderSide: BorderSide(color: context.borderColor),
                   ),
                   filled: true,
-                  fillColor: const Color(0xFFF9FAFB),
+                  fillColor: context.inputFillColor,
                 ),
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
@@ -1135,7 +1200,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        prefixIcon: Icon(icon, size: 18, color: const Color(0xFF6B7280)),
+        prefixIcon: Icon(icon, size: 18, color: context.textSecondary),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
@@ -1143,12 +1208,12 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+          borderSide: BorderSide(color: context.borderColor),
         ),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: context.inputFillColor,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        labelStyle: const TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+        labelStyle: TextStyle(fontSize: 13, color: context.textSecondary),
       ),
       style: const TextStyle(fontSize: 14),
     );
@@ -1165,7 +1230,7 @@ class _MilkLoggingScreenState extends State<MilkLoggingScreen>
               ? const SizedBox(width: 18, height: 18,
                   child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
               : const Icon(Icons.save_alt, size: 20),
-          label: Text(_isSaving ? 'Saving...' : 'Save Milk Entry',
+          label: Text(_isSaving ? 'common_loading'.tr() : 'entry_save'.tr(),
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFF15803D),

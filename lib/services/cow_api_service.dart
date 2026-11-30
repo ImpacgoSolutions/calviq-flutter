@@ -348,9 +348,7 @@ class CowApiService {
     try {
       final response = await ApiClient.post(ApiConstants.cows, data);
       if (response is Map && response['queued'] == true) return 'offline_pending';
-      final cowId = response?['data']?['cow_id']?.toString() ??
-          response?['data']?['id']?.toString() ??
-          response?['cow_id']?.toString() ??
+      final cowId = response?['cow_id']?.toString() ??
           response?['id']?.toString() ?? '';
       if (cowId.isEmpty) throw Exception('Cow ID not found in response');
       return cowId;
@@ -362,7 +360,7 @@ class CowApiService {
   static Future<String?> addCalf(Map<String, dynamic> data) async {
     try {
       final response = await ApiClient.post(ApiConstants.calves, data);
-      final calfId = response?['data']?['id']?.toString() ?? response?['id']?.toString() ?? '';
+      final calfId = response?['id']?.toString() ?? '';
       return calfId.isEmpty ? null : calfId;
     } catch (e) {
       throw Exception("Failed to add calf: $e");
@@ -393,7 +391,7 @@ class CowApiService {
       final data = await ApiClient.get('/cows/adults');
       if (data == null) return [];
       if (data is List) return List<Map<String, dynamic>>.from(data);
-      if (data is Map && data.containsKey('data')) return List<Map<String, dynamic>>.from(data['data'] as List);
+      if (data is Map) return [];
       return [];
     } catch (_) {
       return [];
@@ -404,9 +402,7 @@ class CowApiService {
     try {
       final response = await ApiClient.get(ApiConstants.blocks);
       if (response == null) return [];
-      final List raw = response is List
-          ? response
-          : (response is Map ? (response['data'] as List? ?? []) : []);
+      final List raw = response is List ? response : [];
       return raw.map((e) => Block(
         id: e['id']?.toString() ?? '',
         name: e['block_name']?.toString() ?? 'Unknown',
@@ -422,7 +418,7 @@ class CowApiService {
     try {
       final response = await ApiClient.get(ApiConstants.cows);
       if (response == null) return [];
-      List rawList = response is List ? response : (response is Map ? (response['data'] as List? ?? []) : []);
+      List rawList = response is List ? response : [];
       return rawList.whereType<Map<String, dynamic>>().map((j) => CowData.fromJson(j)).toList();
     } catch (e) {
       return [];
@@ -433,8 +429,7 @@ class CowApiService {
     try {
       final response = await ApiClient.get("${ApiConstants.cows}/$id");
       if (response == null) return null;
-      final data = response is Map && response.containsKey('data') ? response['data'] : response;
-      return CowData.fromJson(data as Map<String, dynamic>);
+      return CowData.fromJson(response as Map<String, dynamic>);
     } catch (e) {
       throw Exception("Failed to fetch cow: $e");
     }
@@ -444,8 +439,7 @@ class CowApiService {
     try {
       final response = await ApiClient.get('/calves/$id');
       if (response == null) return null;
-      final data = response is Map && response.containsKey('data') ? response['data'] : response;
-      return CowData.fromCalfJson(data as Map<String, dynamic>);
+      return CowData.fromCalfJson(response as Map<String, dynamic>);
     } catch (e) {
       throw Exception('Failed to fetch calf: $e');
     }
@@ -455,7 +449,7 @@ class CowApiService {
     try {
       final response = await ApiClient.get('/calves');
       if (response == null) return [];
-      List rawList = response is List ? response : (response is Map ? (response['data'] as List? ?? []) : []);
+      List rawList = response is List ? response : [];
       return rawList.whereType<Map<String, dynamic>>().map((j) => CowData.fromCalfJson(j)).toList();
     } catch (e) {
       return [];
@@ -484,8 +478,7 @@ class CowApiService {
     try {
       final response = await ApiClient.get("/cows/$id/full-profile");
       if (response == null) return await getCowById(id); // fallback
-      final data = response is Map && response.containsKey('data') ? response['data'] : response;
-      return CowData.fromJson(data as Map<String, dynamic>);
+      return CowData.fromJson(response as Map<String, dynamic>);
     } catch (e) {
       return await getCowById(id); // graceful fallback
     }
@@ -533,6 +526,12 @@ class CowApiService {
     }
   }
 
+  /// Paginated list endpoint for a herd group (use with
+  /// PaginatedListController). Calves live in their own table → /calves
+  /// (rows need CowData.fromCalfJson); other groups → cow_full_profile rows.
+  static String herdGroupCowsEndpoint(HerdGroup group) =>
+      group == HerdGroup.calves ? '/calves' : '/herd/groups/${group.apiKey}/cows';
+
   static Future<int> batchMoveCows({required String groupType, String? targetBlockId, String? targetPaddock}) async {
     try {
       final r = await ApiClient.post("/herd/groups/move-batch", {
@@ -549,6 +548,11 @@ class CowApiService {
   // ================================================================
   //  NEW: HERD EVENTS (lifecycle timeline)
   // ================================================================
+  /// Paginated timeline endpoints (newest first) for PaginatedListController;
+  /// rows → HerdEvent.fromJson.
+  static String cowEventsEndpoint(String cowId) => '/herd-events/cow/$cowId';
+  static String calfEventsEndpoint(String calfId) => '/herd-events/calf/$calfId';
+
   static Future<List<HerdEvent>> getCowEvents(String cowId) async {
     try {
       final r = await ApiClient.get("/herd-events/cow/$cowId");
@@ -580,14 +584,18 @@ class CowApiService {
     required String cowId, String? calvingDate, int? calvingEase,
     Map<String, dynamic>? calfData, String? notes,
   }) async {
-    final r = await ApiClient.post("/herd/calving", {
-      'cow_id': cowId,
-      if (calvingDate != null) 'calving_date': calvingDate,
-      if (calvingEase != null) 'calving_ease': calvingEase,
-      if (calfData != null) 'calf_data': calfData,
-      if (notes != null) 'notes': notes,
-    });
-    return r ?? {};
+    try {
+      final r = await ApiClient.post("/herd/calving", {
+        'cow_id': cowId,
+        if (calvingDate != null) 'calving_date': calvingDate,
+        if (calvingEase != null) 'calving_ease': calvingEase,
+        if (calfData != null) 'calf_data': calfData,
+        if (notes != null) 'notes': notes,
+      });
+      return r ?? {};
+    } catch (e) {
+      throw Exception('Failed to log calving: $e');
+    }
   }
 
   static Future<void> logDryOff({required String cowId, String? date, String? notes}) async {
@@ -774,6 +782,7 @@ class CowApiService {
   //  NEW: WEIGHT HISTORY
   // ================================================================
   static Future<List<Map<String, dynamic>>> getWeightHistory({String? cowId, String? calfId}) async {
+    if (cowId == null && calfId == null) return [];
     try {
       final endpoint = cowId != null ? '/weight/cow/$cowId' : '/weight/calf/$calfId';
       final r = await ApiClient.get(endpoint);

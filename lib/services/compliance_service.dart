@@ -28,6 +28,52 @@ class ComplianceService {
     } catch (_) { return []; }
   }
 
+  /// Active-withdrawal count and the number ending within 2 days, from the
+  /// server's paged summary (one row downloaded instead of the whole list).
+  /// Falls back to the list for servers without the summary.
+  static Future<({int total, int urgent})> getWithdrawalStats() async {
+    try {
+      final body = await ApiClient.getRaw('/treatments/withdrawal-active?limit=1&include_total=true');
+      if (body is Map) {
+        final p = body['pagination'];
+        final s = body['summary'];
+        final total = p is Map ? p['total_records'] : null;
+        final urgent = s is Map ? s['urgent'] : null;
+        if (total is num && urgent is num) return (total: total.toInt(), urgent: urgent.toInt());
+      }
+    } catch (_) {}
+    final list = await getWithdrawals();
+    final urgent = list.where((w) {
+      final end = DateTime.tryParse(w['withdrawal_ends_at']?.toString() ?? '');
+      if (end == null) return false;
+      final today = DateTime.now();
+      return DateTime(end.year, end.month, end.day).difference(DateTime(today.year, today.month, today.day)).inDays <= 2;
+    }).length;
+    return (total: list.length, urgent: urgent);
+  }
+
+  /// Count of active withdrawals without downloading the list.
+  static Future<int> getWithdrawalCount() async {
+    final total = await _total('/treatments/withdrawal-active?limit=1&include_total=true');
+    return total ?? (await getWithdrawals()).length;
+  }
+
+  /// Count of movements in the last [days] days without downloading them.
+  static Future<int> getMovementCount({int days = 30}) async {
+    final total = await _total('/compliance/movements?days=$days&limit=1&include_total=true');
+    return total ?? (await getMovements(days: days)).length;
+  }
+
+  static Future<int?> _total(String endpoint) async {
+    try {
+      final body = await ApiClient.getRaw(endpoint);
+      final p = body is Map ? body['pagination'] : null;
+      final total = p is Map ? p['total_records'] : null;
+      if (total is num) return total.toInt();
+    } catch (_) {}
+    return null;
+  }
+
   static Future<Map<String, dynamic>> addMovement(Map<String, dynamic> data) async {
     final r = await ApiClient.post('/compliance/movements', data);
     return r is Map<String, dynamic> ? r : {};
@@ -37,11 +83,15 @@ class ComplianceService {
     await ApiClient.delete('/compliance/movements/$id');
   }
 
-  static Future<Map<String, dynamic>> getAuditExport({int days = 90}) async {
+  /// [preview]: only the first N rows of each record list (exact totals in
+  /// `summary`); the complete data is exported through /exports instead.
+  static Future<Map<String, dynamic>> getAuditExport({int days = 90, int? preview}) async {
     try {
-      final r = await ApiClient.get('/compliance/audit-export?days=$days');
+      final r = await ApiClient.get('/compliance/audit-export?days=$days${preview != null ? '&preview=$preview' : ''}');
       return r is Map<String, dynamic> ? r : {};
-    } catch (_) { return {}; }
+    } catch (e) {
+      throw Exception('Failed to fetch compliance data: $e');
+    }
   }
 
   static String movementTypeLabel(String? type) {

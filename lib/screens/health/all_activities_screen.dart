@@ -1,9 +1,11 @@
-//lib/screens/health/all_activities_screen.dart
+﻿//lib/screens/health/all_activities_screen.dart
 
+import '../../services/paginated_list_controller.dart';
+import '../../services/merged_paged_list.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:dfms/utils/constants.dart';
-import '../../services/auth/api_client.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
 
 
 class AllActivitiesScreen extends StatefulWidget {
@@ -19,220 +21,87 @@ class AllActivitiesScreen extends StatefulWidget {
 
 
 class _AllActivitiesScreenState extends State<AllActivitiesScreen> {
-
-  
-
-  List<Map<String, dynamic>> _treatments = [];
-
-  List<Map<String, dynamic>> _vaccinations = [];
-
-  
-
-  bool _isLoading = true;
-
-  String? _errorMessage;
+  // Treatments and administered vaccinations, merged by date and loaded 50 at a
+  // time from each endpoint (instead of downloading both lists in full and
+  // re-sorting them on every build).
+  late final MergedPagedList _list = MergedPagedList([
+    MergedSource(
+      key: 'treatment',
+      controller: PaginatedListController(endpoint: '/treatments'),
+      dateOf: (r) => DateTime.tryParse(r['treatment_date']?.toString() ?? ''),
+    ),
+    MergedSource(
+      key: 'vaccination',
+      controller: PaginatedListController(
+          endpoint: '/vaccinations',
+          filters: const {'status': 'Administered', 'sort_by': 'administered_date'}),
+      dateOf: (r) => DateTime.tryParse(r['administered_date']?.toString() ?? ''),
+    ),
+  ]);
 
   String _filterType = 'all'; // all, treatments, vaccinations
-
+  List<Map<String, dynamic>> _activities = const [];
 
   @override
-
   void initState() {
-
     super.initState();
-
-    _fetchAllData();
-
+    _list.addListener(_onListChanged);
+    _list.refresh();
   }
 
-
-  Future<void> _fetchAllData() async {
-
-    setState(() {
-
-      _isLoading = true;
-
-      _errorMessage = null;
-
-    });
-
-
-    try {
-
-      await Future.wait([
-
-        _fetchTreatments(),
-
-        _fetchVaccinations(),
-
-      ]);
-
-      
-
-      setState(() {
-
-        _isLoading = false;
-
-      });
-
-    } catch (e) {
-
-      setState(() {
-
-        _isLoading = false;
-
-        _errorMessage = 'Failed to load activities: $e';
-
-      });
-
-    }
-
+  @override
+  void dispose() {
+    _list.removeListener(_onListChanged);
+    _list.dispose();
+    super.dispose();
   }
 
-
-  Future<void> _fetchTreatments() async {
-    try {
-      final response = await ApiClient.get("/treatments");
-      if (response['success'] == true) {
-        setState(() {
-          _treatments = List<Map<String, dynamic>>.from(response['data'] ?? []);
-        });
-      }
-    } catch (_) {}
+  // Map rows to activity cards once per data change (not on every build).
+  void _onListChanged() {
+    if (!mounted) return;
+    setState(() => _activities = _list.items.map(_toActivity).toList(growable: false));
   }
 
+  Future<void> _fetchAllData() => _list.refresh();
 
-Future<void> _fetchVaccinations() async {
-  try {
+  bool get _isLoading => _list.isLoading && _activities.isEmpty;
+  String? get _errorMessage =>
+      _list.hasError && _activities.isEmpty ? 'Failed to load activities: ${_list.error}' : null;
 
-    final response = await ApiClient.get("/vaccinations");
-
-    if (response != null && response['success'] == true) {
-      setState(() {
-        _vaccinations =
-            List<Map<String, dynamic>>.from(response['data'] ?? []);
-      });
+  Map<String, dynamic> _toActivity(Map<String, dynamic> row) {
+    if (row['_source'] == 'vaccination') {
+      final vaccination = row;
+      return {
+        'type': 'vaccination_completed',
+        'title': vaccination['vaccine_name'] ?? 'Vaccination',
+        'subtitle': vaccination['disease'] ?? 'Disease',
+        'details': vaccination['cows']?.isNotEmpty == true
+            ? '${vaccination['cows'].length} cows vaccinated'
+            : '${vaccination['blocks']?.length ?? 0} blocks',
+        'date': vaccination['administered_date'] ?? vaccination['scheduled_date'],
+        'status': 'Completed',
+        'icon': Icons.vaccines,
+        'iconColor': const Color(0xFF16A34A),
+        'data': vaccination,
+      };
     }
-
-  } catch (e) {
-    print('Error fetching vaccinations: $e');
-  }
-}
-
-  List<Map<String, dynamic>> get _allActivities {
-
-    List<Map<String, dynamic>> activities = [];
-
-    
-
-    // Add administered vaccinations
-
-    for (var vaccination in _vaccinations) {
-
-      if (vaccination['status']?.toString().toLowerCase() == 'administered') {
-
-        activities.add({
-
-          'type': 'vaccination_completed',
-
-          'title': vaccination['vaccine_name'] ?? 'Vaccination',
-
-          'subtitle': vaccination['disease'] ?? 'Disease',
-
-          'details': vaccination['cows']?.isNotEmpty == true
-
-              ? '${vaccination['cows'].length} cows vaccinated'
-
-              : '${vaccination['blocks']?.length ?? 0} blocks',
-
-          'date': vaccination['administered_date'] ?? vaccination['scheduled_date'],
-
-          'status': 'Completed',
-
-          'icon': Icons.vaccines,
-
-          'iconColor': const Color(0xFF16A34A),
-
-          'data': vaccination,
-
-        });
-
-      }
-
-    }
-
-    
-
-    // Add treatments
-
-    for (var treatment in _treatments) {
-
-      activities.add({
-
-        'type': 'treatment',
-
-        'title': treatment['treatment_type'] ?? 'Treatment',
-
-        'subtitle': treatment['medication_name'] ?? 'Medication',
-
-        'details': 'Cow: ${treatment['cow_tag']}',
-
-        'date': treatment['treatment_date'],
-
-        'status': treatment['requires_followup'] == true ? 'Follow-up Required' : 'Completed',
-
-        'icon': Icons.medical_services,
-
-        'iconColor': treatment['requires_followup'] == true 
-
-            ? const Color(0xFFD97706)
-
-            : const Color(0xFF16A34A),
-
-        'data': treatment,
-
-      });
-
-    }
-
-    
-
-    // Sort by date (most recent first)
-
-    activities.sort((a, b) {
-
-      final dateA = DateTime.parse(a['date']).millisecondsSinceEpoch;
-
-      final dateB = DateTime.parse(b['date']).millisecondsSinceEpoch;
-
-      return dateB.compareTo(dateA);
-
-    });
-
-    
-
-    // Apply filter
-
-    if (_filterType != 'all') {
-
-      if (_filterType == 'treatments') {
-
-        activities = activities.where((activity) => activity['type'] == 'treatment').toList();
-
-      } else if (_filterType == 'vaccinations') {
-
-        activities = activities.where((activity) => activity['type'] == 'vaccination_completed').toList();
-
-      }
-
-    }
-
-    
-
-    return activities;
-
+    final treatment = row;
+    return {
+      'type': 'treatment',
+      'title': treatment['treatment_type'] ?? 'Treatment',
+      'subtitle': treatment['medication_name'] ?? 'Medication',
+      'details': 'Cow: ${treatment['cow_tag']}',
+      'date': treatment['treatment_date'],
+      'status': treatment['requires_followup'] == true ? 'Follow-up Required' : 'Completed',
+      'icon': Icons.medical_services,
+      'iconColor': treatment['requires_followup'] == true
+          ? const Color(0xFFD97706)
+          : const Color(0xFF16A34A),
+      'data': treatment,
+    };
   }
 
+  List<Map<String, dynamic>> get _allActivities => _activities;
 
   String _formatDateTime(String? dateString) {
 
@@ -246,7 +115,7 @@ Future<void> _fetchVaccinations() async {
 
       final difference = now.difference(date).inDays;
 
-      
+
 
       if (difference == 0) {
 
@@ -281,23 +150,23 @@ Future<void> _fetchVaccinations() async {
 
     return Scaffold(
 
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
 
       appBar: AppBar(
 
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
 
         elevation: 0,
 
         leading: IconButton(
 
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
 
           onPressed: () => Navigator.pop(context),
 
         ),
 
-        title: const Text(
+        title: Text(
 
           'All Activities',
 
@@ -307,7 +176,7 @@ Future<void> _fetchVaccinations() async {
 
             fontWeight: FontWeight.w700,
 
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
 
           ),
 
@@ -319,7 +188,7 @@ Future<void> _fetchVaccinations() async {
 
           child: Container(
 
-            color: Colors.white,
+            color: context.surfaceColor,
 
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
 
@@ -387,9 +256,9 @@ Future<void> _fetchVaccinations() async {
 
                         textAlign: TextAlign.center,
 
-                        style: const TextStyle(
+                        style: TextStyle(
 
-                          color: Color(0xFF6B7280),
+                          color: context.textSecondary,
 
                         ),
 
@@ -425,88 +294,31 @@ Future<void> _fetchVaccinations() async {
 
                   child: _allActivities.isEmpty
 
-                      ? SingleChildScrollView(
-
-                          physics: const AlwaysScrollableScrollPhysics(),
-
-                          child: Container(
-
-                            height: MediaQuery.of(context).size.height - 200,
-
-                            padding: const EdgeInsets.all(16),
-
-                            child: Center(
-
-                              child: Column(
-
-                                mainAxisAlignment: MainAxisAlignment.center,
-
-                                children: [
-
-                                  Icon(
-
-                                    Icons.history,
-
-                                    size: 64,
-
-                                    color: const Color(0xFF9CA3AF),
-
-                                  ),
-
-                                  const SizedBox(height: 16),
-
-                                  Text(
-
-                                    'No ${_filterType == 'all' ? '' : _filterType} activities found',
-
-                                    style: const TextStyle(
-
-                                      fontSize: 16,
-
-                                      fontWeight: FontWeight.w600,
-
-                                      color: Color(0xFF1E293B),
-
-                                    ),
-
-                                  ),
-
-                                  const SizedBox(height: 8),
-
-                                  const Text(
-
-                                    'Activities will appear here when treatments are given or vaccinations are administered',
-
-                                    style: TextStyle(
-
-                                      fontSize: 14,
-
-                                      color: Color(0xFF64748B),
-
-                                    ),
-
-                                    textAlign: TextAlign.center,
-
-                                  ),
-
-                                ],
-
-                              ),
-
-                            ),
-
-                          ),
-
+                      ? const EmptyStateWidget(
+                          icon: Icons.history_outlined,
+                          title: 'No Activities',
+                          subtitle: 'Recent farm health activities and events will appear here.',
                         )
 
-                      : ListView.builder(
+                      : NotificationListener<ScrollNotification>(
+                          onNotification: _list.onScroll,
+                          child: ListView.builder(
 
                           padding: const EdgeInsets.all(16),
 
-                          itemCount: _allActivities.length,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: _allActivities.length + (_list.hasMore || _list.hasError ? 1 : 0),
 
                           itemBuilder: (context, index) {
 
+                            if (index >= _allActivities.length) {
+                              return _list.hasError
+                                  ? Center(child: TextButton(onPressed: _list.retry, child: const Text('Retry')))
+                                  : const Padding(
+                                      padding: EdgeInsets.all(16),
+                                      child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                                    );
+                            }
                             final activity = _allActivities[index];
 
                             return Container(
@@ -519,7 +331,7 @@ Future<void> _fetchVaccinations() async {
 
                           },
 
-                        ),
+                        )),
 
                 ),
 
@@ -544,7 +356,7 @@ Future<void> _fetchVaccinations() async {
 
           fontWeight: FontWeight.w600,
 
-          color: isSelected ? Colors.white : const Color(0xFF64748B),
+          color: isSelected ? Colors.white : context.textSecondary,
 
         ),
 
@@ -559,10 +371,15 @@ Future<void> _fetchVaccinations() async {
           _filterType = selected ? value : 'all';
 
         });
+        _list.setEnabled(_filterType == 'treatments'
+            ? {'treatment'}
+            : _filterType == 'vaccinations'
+                ? {'vaccination'}
+                : null);
 
       },
 
-      backgroundColor: Colors.white,
+      backgroundColor: context.cardColor,
 
       selectedColor: const Color(0xFF15803D),
 
@@ -570,7 +387,7 @@ Future<void> _fetchVaccinations() async {
 
       side: BorderSide(
 
-        color: isSelected ? const Color(0xFF15803D) : const Color(0xFFE2E8F0),
+        color: isSelected ? const Color(0xFF15803D) : context.borderColor,
 
         width: 1,
 
@@ -607,11 +424,11 @@ Future<void> _fetchVaccinations() async {
 
           decoration: BoxDecoration(
 
-            color: Colors.white,
+            color: context.cardColor,
 
             borderRadius: BorderRadius.circular(12),
 
-            border: Border.all(color: const Color(0xFFF3F4F6), width: 1),
+            border: Border.all(color: context.borderColor, width: 1),
 
             boxShadow: [
 
@@ -655,9 +472,9 @@ Future<void> _fetchVaccinations() async {
 
                     child: Icon(
 
-                      activity['icon'], 
+                      activity['icon'],
 
-                      size: 24, 
+                      size: 24,
 
                       color: activity['iconColor']
 
@@ -681,13 +498,13 @@ Future<void> _fetchVaccinations() async {
 
                         activity['title'],
 
-                        style: const TextStyle(
+                        style: TextStyle(
 
                           fontSize: 16,
 
                           fontWeight: FontWeight.w700,
 
-                          color: Color(0xFF1E293B),
+                          color: context.textPrimary,
 
                         ),
 
@@ -699,11 +516,11 @@ Future<void> _fetchVaccinations() async {
 
                         activity['details'],
 
-                        style: const TextStyle(
+                        style: TextStyle(
 
                           fontSize: 14,
 
-                          color: Color(0xFF64748B),
+                          color: context.textSecondary,
 
                         ),
 
@@ -721,7 +538,7 @@ Future<void> _fetchVaccinations() async {
 
                             size: 12,
 
-                            color: const Color(0xFF94A3B8),
+                            color: context.textSecondary,
 
                           ),
 
@@ -731,11 +548,11 @@ Future<void> _fetchVaccinations() async {
 
                             _formatDateTime(activity['date']),
 
-                            style: const TextStyle(
+                            style: TextStyle(
 
                               fontSize: 12,
 
-                              color: Color(0xFF94A3B8),
+                              color: context.textSecondary,
 
                             ),
 
@@ -763,7 +580,7 @@ Future<void> _fetchVaccinations() async {
 
                     border: Border.all(
 
-                      color: activity['iconColor'].withOpacity(0.3), 
+                      color: activity['iconColor'].withOpacity(0.3),
 
                       width: 1
 
@@ -820,7 +637,7 @@ Future<void> _fetchVaccinations() async {
 
           decoration: BoxDecoration(
 
-            color: Colors.white,
+            color: context.cardColor,
 
             borderRadius: BorderRadius.circular(20),
 
@@ -868,7 +685,7 @@ Future<void> _fetchVaccinations() async {
 
                         fontWeight: FontWeight.w700,
 
-                        color: const Color(0xFF1E293B),
+                        color: context.textPrimary,
 
                       ),
 
@@ -876,7 +693,7 @@ Future<void> _fetchVaccinations() async {
 
                     IconButton(
 
-                      icon: Icon(Icons.close, color: const Color(0xFF64748B)),
+                      icon: Icon(Icons.close, color: context.textSecondary),
 
                       onPressed: () => Navigator.pop(context),
 
@@ -948,13 +765,13 @@ Future<void> _fetchVaccinations() async {
 
                               activity['title'],
 
-                              style: const TextStyle(
+                              style: TextStyle(
 
                                 fontSize: 18,
 
                                 fontWeight: FontWeight.w700,
 
-                                color: Color(0xFF1E293B),
+                                color: context.textPrimary,
 
                               ),
 
@@ -966,11 +783,11 @@ Future<void> _fetchVaccinations() async {
 
                               activity['subtitle'],
 
-                              style: const TextStyle(
+                              style: TextStyle(
 
                                 fontSize: 14,
 
-                                color: Color(0xFF64748B),
+                                color: context.textSecondary,
 
                               ),
 
@@ -1095,9 +912,9 @@ Future<void> _fetchVaccinations() async {
 
               label,
 
-              style: const TextStyle(
+              style: TextStyle(
 
-                color: Color(0xFF64748B),
+                color: context.textSecondary,
 
                 fontSize: 14,
 
@@ -1113,9 +930,9 @@ Future<void> _fetchVaccinations() async {
 
               value,
 
-              style: const TextStyle(
+              style: TextStyle(
 
-                color: Color(0xFF1E293B),
+                color: context.textPrimary,
 
                 fontSize: 14,
 

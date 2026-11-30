@@ -1,8 +1,13 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:dfms/widgets/cow_tag_autocomplete.dart';
-import 'package:dfms/services/lookup_service.dart';
+import 'package:calviq/widgets/cow_tag_autocomplete.dart';
+import 'package:calviq/widgets/staff_dropdown.dart';
+import 'package:calviq/services/lookup_service.dart';
+import 'package:calviq/utils/app_theme.dart';
 import '../../services/herd_service.dart';
+import '../../services/paginated_list_controller.dart';
+import '../../widgets/empty_state.dart';
+import '../../widgets/animal_picker_scanner.dart';
 
 class DryCowScreen extends StatefulWidget {
   const DryCowScreen({super.key});
@@ -12,94 +17,84 @@ class DryCowScreen extends StatefulWidget {
 
 class _DryCowScreenState extends State<DryCowScreen>
     with SingleTickerProviderStateMixin {
-  List<Map<String, dynamic>> _dryCows = [];
-  bool _loading = true;
+  // Server-side pagination: one controller per tab, 50 cows at a time
+  // (sorted by expected_calving_date ASC on the server). The "Calving Soon"
+  // tab is filtered by the server (calving_window=soon, 0–14 days). The
+  // summary strip comes from the "All" list's `total` / `summary`, i.e. the
+  // whole herd, not just the loaded page.
+  final _all = PaginatedListController(endpoint: '/herd/dry-cows', includeTotal: true);
+  final _soon = PaginatedListController(
+      endpoint: '/herd/dry-cows', filters: const {'calving_window': 'soon'});
   late TabController _tabController;
-
-  List<Map<String, dynamic>> get _calvingSoon =>
-      _dryCows.where((c) {
-        final days = c['days_until_calving'];
-        if (days == null) return false;
-        final d = days as int;
-        return d >= 0 && d <= 14;
-      }).toList();
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    _all.addListener(_onListChanged);
+    _soon.addListener(_onListChanged);
     _load();
   }
 
   @override
   void dispose() {
+    _all.removeListener(_onListChanged);
+    _soon.removeListener(_onListChanged);
+    _all.dispose();
+    _soon.dispose();
     _tabController.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final data = await HerdService.getDryCows();
-    if (!mounted) return;
-    setState(() {
-      _dryCows = data;
-      _loading = false;
-    });
+  void _onListChanged() {
+    if (mounted) setState(() {});
   }
+
+  /// Reloads page 1 of both tabs (open, pull-to-refresh, after add / delete /
+  /// mark calved).
+  Future<void> _load() => Future.wait([_all.refresh(), _soon.refresh()]);
 
   // ── Summary counts ──────────────────────────────────────────────────────────
 
-  int get _totalDry => _dryCows.length;
-
-  int get _calvinSoonCount {
-    return _dryCows.where((c) {
-      final days = c['days_until_calving'];
-      if (days == null) return false;
-      final d = days as int;
-      return d >= 0 && d <= 14;
-    }).length;
+  int _summaryCount(String key) {
+    final v = _all.summary?[key];
+    if (v is num) return v.toInt();
+    return int.tryParse(v?.toString() ?? '') ?? 0;
   }
 
-  int get _overdueCount {
-    return _dryCows.where((c) {
-      final days = c['days_until_calving'];
-      if (days == null) return false;
-      return (days as int) < 0;
-    }).length;
-  }
+  int get _totalDry => _all.total;
+
+  int get _calvinSoonCount => _summaryCount('calving_soon');
+
+  int get _overdueCount => _summaryCount('overdue');
 
   // ── Build ───────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           'Dry Cow Management',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
         centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Color(0xFF059669)),
-            onPressed: _load,
-          ),
-        ],
+        actions: const [],
         bottom: TabBar(
           controller: _tabController,
           labelColor: const Color(0xFF059669),
-          unselectedLabelColor: const Color(0xFF64748B),
+          unselectedLabelColor: context.textSecondary,
           indicatorColor: const Color(0xFF059669),
           labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           tabs: const [
@@ -124,8 +119,8 @@ class _DryCowScreenState extends State<DryCowScreen>
             child: TabBarView(
               controller: _tabController,
               children: [
-                _cowList(_dryCows),
-                _cowList(_calvingSoon),
+                _cowList(_all),
+                _cowList(_soon),
               ],
             ),
           ),
@@ -138,15 +133,15 @@ class _DryCowScreenState extends State<DryCowScreen>
 
   Widget _summaryStrip() {
     return Container(
-      color: Colors.white,
+      color: context.surfaceColor,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Row(
         children: [
           _chip('$_totalDry Total Dry', const Color(0xFF059669), const Color(0xFFD1FAE5)),
           const SizedBox(width: 8),
-          _chip('$_calvinSoonCount Calving Soon (≤14d)', const Color(0xFFD97706), const Color(0xFFFEF3C7)),
+          _chip('$_calvinSoonCount Calving Soon (≤14d)', const Color(0xFFD97706), context.warningBgColor),
           const SizedBox(width: 8),
-          _chip('$_overdueCount Overdue', const Color(0xFFDC2626), const Color(0xFFFEE2E2)),
+          _chip('$_overdueCount Overdue', const Color(0xFFDC2626), context.errorBgColor),
         ],
       ),
     );
@@ -177,30 +172,73 @@ class _DryCowScreenState extends State<DryCowScreen>
 
   // ── List view ───────────────────────────────────────────────────────────────
 
-  Widget _cowList(List<Map<String, dynamic>> items) {
-    if (_loading) {
+  Widget _cowList(PaginatedListController list) {
+    final items = list.items;
+    if (!list.hasStarted || (list.isLoading && items.isEmpty)) {
       return const Center(
         child: CircularProgressIndicator(color: Color(0xFF059669)),
       );
     }
     if (items.isEmpty) {
-      return _emptyState();
+      return list.hasError ? _buildError(list) : _emptyState();
     }
     return RefreshIndicator(
       color: const Color(0xFF059669),
       onRefresh: _load,
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-        itemCount: items.length,
-        itemBuilder: (_, i) => _card(items[i]),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: list.onScroll,
+        child: ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+          physics: const AlwaysScrollableScrollPhysics(),
+          itemCount: items.length + (list.hasNext || list.hasError ? 1 : 0),
+          itemBuilder: (_, i) => i < items.length
+              ? _card(items[i])
+              : _buildListFooter(list),
+        ),
       ),
     );
   }
 
+  /// Spinner while the next page loads; a retry link if it failed.
+  Widget _buildListFooter(PaginatedListController list) {
+    if (list.hasError) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: list.retry,
+            icon: const Icon(Icons.refresh, size: 18, color: Color(0xFF059669)),
+            label: const Text('Failed to load', style: TextStyle(color: Color(0xFF059669))),
+          ),
+        ),
+      );
+    }
+    // Trigger the next page if the list is shorter than the screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => list.loadMore());
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox(width: 22, height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF059669))),
+      ),
+    );
+  }
+
+  Widget _buildError(PaginatedListController list) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off, size: 40, color: Color(0xFF94A3B8)),
+          const SizedBox(height: 8),
+          Text('Failed to load', style: TextStyle(fontSize: 14, color: context.textSecondary)),
+          const SizedBox(height: 8),
+          TextButton(onPressed: list.retry, child: const Text('Retry')),
+        ]),
+      );
+
   // ── Card ────────────────────────────────────────────────────────────────────
 
   Widget _card(Map<String, dynamic> item) {
-    final days = item['days_until_calving'] as int?;
+    final _rawDays = item['days_until_calving'];
+    final int? days = _rawDays == null ? null : (_rawDays is int ? _rawDays : int.tryParse(_rawDays.toString()));
     final bool overdue = days != null && days < 0;
     final bool urgent = days != null && days >= 0 && days <= 7;
     final bool soon = days != null && days >= 0 && days <= 14;
@@ -215,11 +253,11 @@ class _DryCowScreenState extends State<DryCowScreen>
       iconColor = Colors.white;
       iconData = Icons.error;
     } else if (urgent) {
-      iconBg = const Color(0xFFFEE2E2);
+      iconBg = context.errorBgColor;
       iconColor = const Color(0xFFDC2626);
       iconData = Icons.warning_amber_rounded;
     } else if (soon) {
-      iconBg = const Color(0xFFFFF7ED);
+      iconBg = context.amberBgColor;
       iconColor = const Color(0xFFEA580C);
       iconData = Icons.schedule;
     } else {
@@ -234,7 +272,7 @@ class _DryCowScreenState extends State<DryCowScreen>
     bool daysBold = false;
 
     if (overdue) {
-      final abs = days!.abs();
+      final abs = days.abs();
       daysLabel = 'OVERDUE $abs day${abs == 1 ? '' : 's'}';
       daysColor = const Color(0xFFDC2626);
       daysBold = true;
@@ -260,7 +298,7 @@ class _DryCowScreenState extends State<DryCowScreen>
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: BorderSide(color: context.borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -284,22 +322,22 @@ class _DryCowScreenState extends State<DryCowScreen>
                 children: [
                   Text(
                     tag,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 3),
                   if (item['dry_off_date'] != null)
                     Text(
                       'Dried: ${_fmtDate(item['dry_off_date'])}',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 12, color: context.textSecondary),
                     ),
                   if (item['expected_calving_date'] != null)
                     Text(
                       'Expected: ${_fmtDate(item['expected_calving_date'])}',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 12, color: context.textSecondary),
                     ),
                   const SizedBox(height: 4),
                   Text(
@@ -351,12 +389,15 @@ class _DryCowScreenState extends State<DryCowScreen>
 
   void _showAddDialog() {
     String cowTag = '';
+    String recordedBy = '';
     final notesCtrl = TextEditingController();
 
     final now = DateTime.now();
     DateTime dryOffDate = now;
     DateTime expectedCalvingDate = now.add(const Duration(days: 63));
     String? autoCalcLabel;
+    bool estimateBusy = false;
+    String? estimateNote;
 
     final dryOffCtrl =
         TextEditingController(text: DateFormat('dd MMM yyyy').format(dryOffDate));
@@ -384,10 +425,42 @@ class _DryCowScreenState extends State<DryCowScreen>
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSt) => AlertDialog(
-          title: const Text(
+        builder: (ctx, setSt) {
+          Future<void> runEstimate() async {
+            if (cowTag.trim().isEmpty) return;
+            setSt(() { estimateBusy = true; estimateNote = null; });
+            try {
+              final est = await HerdService.estimateDryCow(cowTag.trim());
+              if (est.isEmpty || est['dry_off_date'] == null) {
+                setSt(() { estimateBusy = false; estimateNote = 'No data found for this cow.'; });
+                return;
+              }
+              final parsedDryOff = DateTime.tryParse(est['dry_off_date'].toString());
+              final parsedCalving = DateTime.tryParse(est['expected_calving_date'].toString());
+              final conf = est['confidence']?.toString() ?? 'low';
+              final confLabel = conf == 'high' ? '● High confidence' : conf == 'medium' ? '◑ Medium confidence' : '○ Low confidence';
+              setSt(() {
+                estimateBusy = false;
+                if (parsedDryOff != null) {
+                  dryOffDate = parsedDryOff;
+                  dryOffCtrl.text = DateFormat('dd MMM yyyy').format(parsedDryOff);
+                }
+                if (parsedCalving != null) {
+                  expectedCalvingDate = parsedCalving;
+                  calvingCtrl.text = DateFormat('dd MMM yyyy').format(parsedCalving);
+                }
+                autoCalcLabel = null;
+                estimateNote = '$confLabel — ${est['reason'] ?? ''}';
+              });
+            } catch (_) {
+              setSt(() { estimateBusy = false; estimateNote = 'Estimate failed. Please enter dates manually.'; });
+            }
+          }
+
+          return AlertDialog(
+          title: Text(
             'Record Dry-Off',
-            style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+            style: TextStyle(fontWeight: FontWeight.w700, color: context.textPrimary),
           ),
           content: SingleChildScrollView(
             child: Column(
@@ -396,9 +469,92 @@ class _DryCowScreenState extends State<DryCowScreen>
                 CowTagAutocomplete(
                   onSelected: (tag) {
                     cowTag = tag;
+                    setSt(() { estimateNote = null; });
                     autoFillCalvingDate(tag, setSt);
                   },
+                  onQrScan: () async {
+                    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+                      MaterialPageRoute(builder: (_) => const AnimalPickerScanner()));
+                    if (result != null) {
+                      final tag = result['tag_number']?.toString() ?? '';
+                      setSt(() { cowTag = tag; });
+                      return tag;
+                    }
+                    return null;
+                  },
                 ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF0D9488), Color(0xFF059669)],
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        shadowColor: Colors.transparent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      onPressed: estimateBusy ? null : runEstimate,
+                      icon: estimateBusy
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.auto_awesome, size: 16),
+                      label: Text(estimateBusy ? 'Estimating…' : 'Auto Estimate Dry-Off · AI',
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                    ),
+                  ),
+                ),
+                if (estimateNote != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: estimateNote!.startsWith('No') || estimateNote!.startsWith('Estimate')
+                          ? const Color(0xFFFEF2F2)
+                          : const Color(0xFF0D9488).withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: estimateNote!.startsWith('No') || estimateNote!.startsWith('Estimate')
+                            ? const Color(0xFFFCA5A5)
+                            : const Color(0xFF0D9488).withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          estimateNote!.startsWith('No') || estimateNote!.startsWith('Estimate')
+                              ? Icons.info_outline
+                              : Icons.auto_awesome,
+                          size: 13,
+                          color: estimateNote!.startsWith('No') || estimateNote!.startsWith('Estimate')
+                              ? const Color(0xFFEF4444)
+                              : const Color(0xFF0D9488),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            estimateNote!,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: estimateNote!.startsWith('No') || estimateNote!.startsWith('Estimate')
+                                  ? const Color(0xFFEF4444)
+                                  : const Color(0xFF0D9488),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 // Dry-off date picker
                 InkWell(
@@ -490,6 +646,12 @@ class _DryCowScreenState extends State<DryCowScreen>
                   ),
                 ],
                 const SizedBox(height: 12),
+                StaffDropdown(
+                  label: 'Recorded By',
+                  onChanged: (name) => recordedBy = name,
+                  includeNoneOption: true,
+                ),
+                const SizedBox(height: 12),
                 _tf(notesCtrl, 'Notes (optional)', maxLines: 3),
               ],
             ),
@@ -517,6 +679,7 @@ class _DryCowScreenState extends State<DryCowScreen>
                   'dry_off_date': DateFormat('yyyy-MM-dd').format(dryOffDate),
                   'expected_calving_date':
                       DateFormat('yyyy-MM-dd').format(expectedCalvingDate),
+                  if (recordedBy.trim().isNotEmpty) 'recorded_by': recordedBy.trim(),
                   if (notesCtrl.text.trim().isNotEmpty)
                     'notes': notesCtrl.text.trim(),
                 });
@@ -526,7 +689,8 @@ class _DryCowScreenState extends State<DryCowScreen>
               child: const Text('Save'),
             ),
           ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -547,15 +711,15 @@ class _DryCowScreenState extends State<DryCowScreen>
         builder: (ctx, setSt) => AlertDialog(
           title: Text(
             'Mark $tag as calved?',
-            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+            style: TextStyle(fontWeight: FontWeight.w700, color: context.textPrimary),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Select the actual calving date:',
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 13, color: context.textSecondary),
               ),
               const SizedBox(height: 12),
               InkWell(
@@ -655,46 +819,10 @@ class _DryCowScreenState extends State<DryCowScreen>
   // ── Empty state ─────────────────────────────────────────────────────────────
 
   Widget _emptyState() {
-    final isCalvingTab = _tabController.index == 1;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(40),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: const Color(0xFFD1FAE5),
-                borderRadius: BorderRadius.circular(40),
-              ),
-              child: const Icon(Icons.grass, size: 40, color: Color(0xFF059669)),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              isCalvingTab ? 'No Cows Calving Soon' : 'No Dry Cows',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              isCalvingTab
-                  ? 'No cows are expected to calve within the next 14 days.'
-                  : 'Tap "Record Dry-Off" to add a cow to the dry period.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 13,
-                color: Color(0xFF64748B),
-                height: 1.5,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return const EmptyStateWidget(
+      icon: Icons.water_drop_outlined,
+      title: 'No Dry Cows',
+      subtitle: 'Cows currently in their dry period will be listed here.',
     );
   }
 

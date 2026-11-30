@@ -1,35 +1,15 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
-
 import '../models/staff_member.dart';
-import '../utils/constants.dart';
+import 'auth/api_client.dart';
 
 class StaffService {
 
-  /// ==============================
-  /// FETCH STAFF MEMBERS
-  /// ==============================
   static Future<List<StaffMember>> fetchStaff() async {
-
-    final response = await http.get(
-      Uri.parse("${ApiConstants.baseUrl}/staff"),
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    );
-
-    if (response.statusCode == 200) {
-
-      final List data = jsonDecode(response.body);
-
-      return data
-          .map((e) => StaffMember.fromJson(e))
-          .toList();
-
-    } else {
-
+    try {
+      final r = await ApiClient.get('/staff');
+      final List data = r is List ? r : [];
+      return data.map((e) => StaffMember.fromJson(e)).toList();
+    } catch (_) {
       throw Exception("Failed to load staff");
-
     }
   }
 }

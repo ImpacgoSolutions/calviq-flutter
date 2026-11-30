@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../services/compliance_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class ComplianceScreen extends StatefulWidget {
   const ComplianceScreen({super.key});
@@ -20,14 +22,15 @@ class _ComplianceScreenState extends State<ComplianceScreen> {
   }
 
   Future<void> _load() async {
+    // The hub only shows two badge counts → request totals, not the lists.
     final results = await Future.wait([
-      ComplianceService.getWithdrawals(),
-      ComplianceService.getMovements(days: 30),
+      ComplianceService.getWithdrawalCount(),
+      ComplianceService.getMovementCount(days: 30),
     ]);
     if (!mounted) return;
     setState(() {
-      _withdrawalCount = results[0].length;
-      _movementCount = results[1].length;
+      _withdrawalCount = results[0];
+      _movementCount = results[1];
       _loading = false;
     });
   }
@@ -35,23 +38,18 @@ class _ComplianceScreenState extends State<ComplianceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('Compliance & Reporting',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+        title: Text('compliance_title'.tr(),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.textPrimary)),
         centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Color(0xFFDC2626)),
-            onPressed: () { setState(() => _loading = true); _load(); },
-          ),
-        ],
+        actions: const [],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: Color(0xFFDC2626)))
@@ -82,26 +80,26 @@ class _ComplianceScreenState extends State<ComplianceScreen> {
                         child: const Icon(Icons.verified_user_outlined, color: Colors.white, size: 24),
                       ),
                       const SizedBox(width: 14),
-                      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Farm Compliance',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
-                        SizedBox(height: 2),
-                        Text('Track withdrawals, movements & generate audit reports',
-                            style: TextStyle(fontSize: 12, color: Color(0xFFFCA5A5), height: 1.4)),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('compliance_title'.tr(),
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                        const SizedBox(height: 2),
+                        Text('compliance_subtitle'.tr(),
+                            style: const TextStyle(fontSize: 12, color: Color(0xFFFCA5A5), height: 1.4)),
                       ])),
                     ]),
                   ),
                   const SizedBox(height: 20),
-                  const Text('COMPLIANCE TOOLS',
+                  Text('compliance_tools_section'.tr(),
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600,
-                          color: Color(0xFF64748B), letterSpacing: 0.5)),
+                          color: context.textSecondary, letterSpacing: 0.5)),
                   const SizedBox(height: 12),
                   _hubCard(
                     icon: Icons.no_drinks_outlined,
-                    title: 'Withdrawal Period',
-                    subtitle: 'Monitor cows under milk withdrawal from medications',
+                    title: 'compliance_withdrawal'.tr(),
+                    subtitle: 'compliance_withdrawal_desc'.tr(),
                     color: const Color(0xFFDC2626),
-                    bgColor: const Color(0xFFFEE2E2),
+                    bgColor: context.errorBgColor,
                     badgeCount: _withdrawalCount,
                     badgeLabel: 'active',
                     route: '/compliance/withdrawals',
@@ -109,10 +107,10 @@ class _ComplianceScreenState extends State<ComplianceScreen> {
                   const SizedBox(height: 12),
                   _hubCard(
                     icon: Icons.swap_horiz_rounded,
-                    title: 'Movement Register',
-                    subtitle: 'Record all animal purchases, sales & transfers',
+                    title: 'compliance_movement'.tr(),
+                    subtitle: 'compliance_movement_desc'.tr(),
                     color: const Color(0xFF2563EB),
-                    bgColor: const Color(0xFFDBEAFE),
+                    bgColor: context.infoBgColor,
                     badgeCount: _movementCount,
                     badgeLabel: '30d',
                     route: '/compliance/movements',
@@ -120,10 +118,10 @@ class _ComplianceScreenState extends State<ComplianceScreen> {
                   const SizedBox(height: 12),
                   _hubCard(
                     icon: Icons.file_download_outlined,
-                    title: 'Audit & Export',
-                    subtitle: 'Generate farm activity reports for inspections',
+                    title: 'compliance_audit'.tr(),
+                    subtitle: 'compliance_audit_desc'.tr(),
                     color: const Color(0xFF16A34A),
-                    bgColor: const Color(0xFFDCFCE7),
+                    bgColor: context.successBorderColor,
                     route: '/compliance/audit-export',
                   ),
                 ],
@@ -143,7 +141,7 @@ class _ComplianceScreenState extends State<ComplianceScreen> {
     required String route,
   }) {
     return Material(
-      color: Colors.white,
+      color: context.cardColor,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: () => context.push(route),
@@ -151,7 +149,7 @@ class _ComplianceScreenState extends State<ComplianceScreen> {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: context.borderColor),
           ),
           padding: const EdgeInsets.all(18),
           child: Row(children: [
@@ -164,7 +162,7 @@ class _ComplianceScreenState extends State<ComplianceScreen> {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(child: Text(title,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)))),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: context.textPrimary))),
                 if (badgeCount != null && badgeCount > 0)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -175,10 +173,10 @@ class _ComplianceScreenState extends State<ComplianceScreen> {
               ]),
               const SizedBox(height: 4),
               Text(subtitle,
-                  style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4)),
+                  style: TextStyle(fontSize: 13, color: context.textSecondary, height: 1.4)),
             ])),
             const SizedBox(width: 8),
-            const Icon(Icons.arrow_forward_ios, size: 16, color: Color(0xFF94A3B8)),
+            Icon(Icons.arrow_forward_ios, size: 16, color: context.textSecondary),
           ]),
         ),
       ),

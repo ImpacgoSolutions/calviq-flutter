@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class QRDisplay extends StatelessWidget {
   final String value;
@@ -15,7 +16,7 @@ class QRDisplay extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE7E5E4), width: 1),
         boxShadow: [
@@ -64,9 +65,9 @@ class QRDisplay extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0xFFF0FDF4),
+              color: context.successBgColor,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFDCFCE7), width: 1),
+              border: Border.all(color: context.successBorderColor, width: 1),
             ),
             child: const Text(
               'Tap to Enlarge',

@@ -1,5 +1,8 @@
+﻿import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
-import 'package:dfms/services/water_service.dart';
+import 'package:calviq/services/water_service.dart';
+import 'package:calviq/services/paginated_list_controller.dart';
+import 'package:calviq/utils/app_theme.dart';
 import 'package:intl/intl.dart';
 
 class WaterManagementScreen extends StatefulWidget {
@@ -10,16 +13,16 @@ class WaterManagementScreen extends StatefulWidget {
 }
 
 class _WaterManagementScreenState extends State<WaterManagementScreen> {
-  List<Map<String, dynamic>> _readings = [];
-  bool _loading = true;
+  // Server-side pagination: readings are loaded 50 at a time as the user
+  // scrolls; source / month filters are applied by the server and the
+  // summary tiles come from the server's `summary` over the same filters.
+  final _list = PaginatedListController(endpoint: '/water-readings', includeTotal: true);
+  Map<String, dynamic>? _summary;
+  int _total = 0;
   String? _selectedSource;
   String? _selectedMonth;
 
   static const _primaryBlue = Color(0xFF0EA5E9);
-  static const _bgColor = Color(0xFFF8FAFC);
-  static const _cardBorder = Color(0xFFE2E8F0);
-  static const _textDark = Color(0xFF1E293B);
-  static const _textMid = Color(0xFF64748B);
   static const _textLight = Color(0xFF94A3B8);
 
   static const _sources = [
@@ -49,46 +52,57 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
   @override
   void initState() {
     super.initState();
+    _list.addListener(_onListChanged);
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final data = await WaterService.getReadings(
-      source: _selectedSource,
-      month: _selectedMonth,
-    );
+  @override
+  void dispose() {
+    _list.removeListener(_onListChanged);
+    _list.dispose();
+    super.dispose();
+  }
+
+  void _onListChanged() {
     if (!mounted) return;
     setState(() {
-      _readings = data;
-      _loading = false;
+      // Keep the last tile values while a reload is in flight.
+      if (!_list.isLoading) {
+        _summary = _list.summary;
+        _total = _list.total;
+      }
     });
   }
 
-  // ── Summary helpers ──────────────────────────────────────────────────────────
+  /// Same filters WaterService.getReadings sent (source + month).
+  Map<String, String?> _serverFilters() => {
+        'source': _selectedSource,
+        'month': _selectedMonth,
+      };
 
-  int get _totalReadings => _readings.length;
+  /// Reloads page 1 with the current filters (and the summary). Used on open,
+  /// filter changes, pull-to-refresh and after add / delete.
+  Future<void> _load() {
+    final f = _serverFilters();
+    final clean = <String, String>{
+      for (final e in f.entries)
+        if (e.value != null && e.value!.trim().isNotEmpty) e.key: e.value!.trim(),
+    };
+    return mapEquals(clean, _list.filters) && _list.hasStarted
+        ? _list.refresh()
+        : _list.setFilters(f);
+  }
+
+  List<Map<String, dynamic>> get _readings => _list.items;
+
+  // ── Summary helpers (server-computed over the filtered rows) ─────────────────
+
+  int get _totalReadings => _total;
 
   String get _averageUsage {
-    if (_readings.isEmpty) return '—';
-    final values = _readings
-        .map((r) => (r['usage_liters'] as num?)?.toDouble() ?? 0.0)
-        .where((v) => v > 0)
-        .toList();
-    if (values.isEmpty) return '—';
-    final avg = values.reduce((a, b) => a + b) / values.length;
-    return '${_fmtLitres(avg)} L/day';
-  }
-
-  Map<String, dynamic>? get _latestReading {
-    if (_readings.isEmpty) return null;
-    final sorted = List<Map<String, dynamic>>.from(_readings);
-    sorted.sort((a, b) {
-      final da = a['reading_date']?.toString() ?? '';
-      final db = b['reading_date']?.toString() ?? '';
-      return db.compareTo(da);
-    });
-    return sorted.first;
+    final avg = _summary?['avg_usage_liters'];
+    if (avg is! num) return '—';
+    return '${_fmtLitres(avg.toDouble())} L/day';
   }
 
   // ── Formatters ───────────────────────────────────────────────────────────────
@@ -121,7 +135,7 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _bgColor,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
         backgroundColor: _primaryBlue,
         elevation: 0,
@@ -135,12 +149,7 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
               fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white),
         ),
         centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white),
-            onPressed: _load,
-          ),
-        ],
+        actions: const [],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddDialog,
@@ -156,19 +165,26 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
         _summaryStrip(),
         _filterRow(),
         Expanded(
-          child: _loading
+          child: !_list.hasStarted || (_list.isLoading && _readings.isEmpty)
               ? const Center(
                   child: CircularProgressIndicator(color: _primaryBlue))
               : _readings.isEmpty
-                  ? _emptyState()
+                  ? (_list.hasError ? _errorState() : _emptyState())
                   : RefreshIndicator(
                       color: _primaryBlue,
                       onRefresh: _load,
-                      child: ListView.builder(
-                        padding:
-                            const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                        itemCount: _readings.length,
-                        itemBuilder: (_, i) => _card(_readings[i]),
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: _list.onScroll,
+                        child: ListView.builder(
+                          padding:
+                              const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: _readings.length +
+                              (_list.hasNext || _list.hasError ? 1 : 0),
+                          itemBuilder: (_, i) => i < _readings.length
+                              ? _card(_readings[i])
+                              : _listFooter(),
+                        ),
                       ),
                     ),
         ),
@@ -176,14 +192,55 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
     );
   }
 
+  // ── Pagination footer / error ─────────────────────────────────────────────────
+
+  /// Spinner while the next page loads; a retry link if it failed.
+  Widget _listFooter() {
+    if (_list.hasError) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: _list.retry,
+            icon: const Icon(Icons.refresh, size: 18, color: _primaryBlue),
+            label: const Text('Failed to load. Retry',
+                style: TextStyle(color: _primaryBlue)),
+          ),
+        ),
+      );
+    }
+    // Trigger the next page if the list is shorter than the screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _list.loadMore());
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+                strokeWidth: 2.5, color: _primaryBlue)),
+      ),
+    );
+  }
+
+  Widget _errorState() => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off, size: 40, color: _textLight),
+          const SizedBox(height: 8),
+          Text('Failed to load water readings',
+              style: TextStyle(fontSize: 14, color: context.textSecondary)),
+          const SizedBox(height: 8),
+          TextButton(onPressed: _list.retry, child: const Text('Retry')),
+        ]),
+      );
+
   // ── Summary strip ─────────────────────────────────────────────────────────────
 
   Widget _summaryStrip() {
-    final latest = _latestReading;
-    final latestQuality = latest?['quality']?.toString() ?? 'untested';
+    final latestQuality = _summary?['latest_quality']?.toString() ?? 'untested';
 
     return Container(
-      color: Colors.white,
+      color: context.cardColor,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Row(children: [
         _summaryCard(
@@ -234,7 +291,7 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
           ),
           const SizedBox(height: 2),
           Text(label,
-              style: const TextStyle(fontSize: 10, color: _textMid),
+              style: TextStyle(fontSize: 10, color: context.textSecondary),
               maxLines: 1,
               overflow: TextOverflow.ellipsis),
         ]),
@@ -272,8 +329,8 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
             ),
           ),
           const SizedBox(height: 2),
-          const Text('Latest Quality',
-              style: TextStyle(fontSize: 10, color: _textMid),
+          Text('Latest Quality',
+              style: TextStyle(fontSize: 10, color: context.textSecondary),
               maxLines: 1,
               overflow: TextOverflow.ellipsis),
         ]),
@@ -285,7 +342,7 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
 
   Widget _filterRow() {
     return Container(
-      color: Colors.white,
+      color: context.cardColor,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Row(children: [
         Expanded(
@@ -342,22 +399,22 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: _bgColor,
+        color: context.bgColor,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: _cardBorder),
+        border: Border.all(color: context.borderColor),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<T>(
           value: value,
           hint: Text(hint,
-              style: const TextStyle(fontSize: 13, color: _textMid)),
+              style: TextStyle(fontSize: 13, color: context.textSecondary)),
           isExpanded: true,
           isDense: true,
-          icon: const Icon(Icons.keyboard_arrow_down,
-              size: 18, color: _textMid),
+          icon: Icon(Icons.keyboard_arrow_down,
+              size: 18, color: context.textSecondary),
           items: items,
           onChanged: onChanged,
-          style: const TextStyle(fontSize: 13, color: _textDark),
+          style: TextStyle(fontSize: 13, color: context.textPrimary),
         ),
       ),
     );
@@ -369,7 +426,7 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
     final source = r['source']?.toString() ?? 'unknown';
     final sourceLabel =
         _sourceLabels[source] ?? (source[0].toUpperCase() + source.substring(1));
-    final usage = r['usage_liters'] as num?;
+    final usage = num.tryParse(r['usage_liters']?.toString() ?? ''); // server sends NUMERIC as a string
     final quality = r['quality']?.toString() ?? 'untested';
     final qualityColor = WaterService.qualityColor(quality);
     final qualityLabel = WaterService.qualityLabel(quality);
@@ -382,7 +439,7 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: _cardBorder),
+        side: BorderSide(color: context.borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -406,10 +463,10 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
                     Expanded(
                       child: Text(
                         sourceLabel,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: _textDark),
+                            color: context.textPrimary),
                       ),
                     ),
                     Container(
@@ -431,42 +488,42 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
                   ]),
                   const SizedBox(height: 5),
                   Row(children: [
-                    const Icon(Icons.calendar_today_outlined,
-                        size: 13, color: _textMid),
+                    Icon(Icons.calendar_today_outlined,
+                        size: 13, color: context.textSecondary),
                     const SizedBox(width: 4),
                     Text(date,
-                        style: const TextStyle(
-                            fontSize: 12, color: _textMid)),
+                        style: TextStyle(
+                            fontSize: 12, color: context.textSecondary)),
                     const SizedBox(width: 12),
-                    const Icon(Icons.water_outlined,
-                        size: 13, color: _textMid),
+                    Icon(Icons.water_outlined,
+                        size: 13, color: context.textSecondary),
                     const SizedBox(width: 4),
                     Text(
                       usage != null
                           ? '${_fmtLitres(usage)} L'
                           : '— L',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: _textDark),
+                          color: context.textPrimary),
                     ),
                   ]),
                   if (ph != null) ...[
                     const SizedBox(height: 4),
                     Row(children: [
-                      const Icon(Icons.science_outlined,
-                          size: 13, color: _textMid),
+                      Icon(Icons.science_outlined,
+                          size: 13, color: context.textSecondary),
                       const SizedBox(width: 4),
                       Text('pH $ph',
-                          style: const TextStyle(
-                              fontSize: 12, color: _textMid)),
+                          style: TextStyle(
+                              fontSize: 12, color: context.textSecondary)),
                     ]),
                   ],
                   if (notes != null && notes.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
                       notes,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 12,
                           color: _textLight,
                           fontStyle: FontStyle.italic),
@@ -753,19 +810,19 @@ class _WaterManagementScreenState extends State<WaterManagementScreen> {
                     size: 40, color: _primaryBlue),
               ),
               const SizedBox(height: 20),
-              const Text(
+              Text(
                 'No Water Readings',
                 style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: _textDark),
+                    color: context.textPrimary),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Tap the + button to log a water usage reading.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    fontSize: 13, color: _textMid, height: 1.5),
+                    fontSize: 13, color: context.textSecondary, height: 1.5),
               ),
             ]),
       ),

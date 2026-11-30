@@ -1,7 +1,7 @@
-name: dfms
+name: calviq
 description: A Dairy Farm Management System App
 publish_to: 'none'
-version: 1.0.0+1
+version: 11.0.0+4
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -43,7 +43,10 @@ dependencies:
   connectivity_plus: ^6.1.0
 
   # Utilities
-  intl: ^0.19.0
+  intl: ^0.20.2
+  easy_localization: ^3.0.7
+  flutter_localizations:
+    sdk: flutter
   crypto: ^3.0.3
   url_launcher: ^6.2.5
   path_provider: ^2.1.2
@@ -63,6 +66,7 @@ dependencies:
   # Camera / Scanning / Photos
   mobile_scanner: ^5.2.3
   image_picker: ^1.1.2
+  file_picker: ^8.1.2
 
 dev_dependencies:
   flutter_test:
@@ -77,6 +81,9 @@ flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/logo.png"
+  web:
+    generate: true
+    image_path: "assets/logo.png"
 
 # 🔥 Flutter Section (VERY IMPORTANT)
 flutter:
@@ -84,3 +91,6 @@ flutter:
 
   assets:
     - assets/
+    - assets/translations/
+dependency_overrides:
+  image: 4.10.0

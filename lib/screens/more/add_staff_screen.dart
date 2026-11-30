@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../controllers/staff_controller.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class AddStaffScreen extends StatefulWidget {
   const AddStaffScreen({super.key});
@@ -86,17 +87,17 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.surfaceColor,
       appBar: AppBar(
-        title: const Text('Add User',
+        title: Text('Add User',
             style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF111827))),
-        backgroundColor: Colors.white,
+                color: context.textPrimary)),
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: Color(0xFF111827)),
+            icon: Icon(Icons.arrow_back, color: context.textPrimary),
             onPressed: () => context.pop()),
       ),
       body: SingleChildScrollView(
@@ -106,9 +107,9 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
           children: [
             Container(
               decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.cardColor,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFF3F4F6)),
+                  border: Border.all(color: context.neutralBgColor),
                   boxShadow: [
                     BoxShadow(
                         color: Colors.black.withOpacity(0.05),
@@ -126,14 +127,14 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
                     child: const Icon(Icons.person_add,
                         size: 32, color: Color(0xFF7C3AED))),
                 const SizedBox(height: 12),
-                const Text('Add New User',
+                Text('Add New User',
                     style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF111827))),
+                        color: context.textPrimary)),
                 const SizedBox(height: 4),
-                const Text('Enter details for new user',
-                    style: TextStyle(fontSize: 14, color: Color(0xFF6B7280)),
+                Text('Enter details for new user',
+                    style: TextStyle(fontSize: 14, color: context.textSecondary),
                     textAlign: TextAlign.center),
               ]),
             ),
@@ -143,9 +144,9 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
                 margin: const EdgeInsets.only(bottom: 16),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: context.errorBgColor,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFFECACA))),
+                    border: Border.all(color: context.errorBorderColor)),
                 child: Row(children: [
                   const Icon(Icons.error_outline,
                       color: Color(0xFFDC2626), size: 20),
@@ -158,9 +159,9 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
               ),
             Container(
               decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.cardColor,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFF3F4F6)),
+                  border: Border.all(color: context.neutralBgColor),
                   boxShadow: [
                     BoxShadow(
                         color: Colors.black.withOpacity(0.05),
@@ -203,8 +204,8 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
                     DropdownButtonFormField<String>(
                       value: _selectedRole,
                       decoration: _inputDecoration('Select role'),
-                      style: const TextStyle(
-                          fontSize: 14, color: Color(0xFF111827)),
+                      style: TextStyle(
+                          fontSize: 14, color: context.textPrimary),
                       items: const [
                         DropdownMenuItem(value: 'staff', child: Text('Staff')),
                         DropdownMenuItem(value: 'admin', child: Text('Admin')),
@@ -226,7 +227,7 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
                                 _obscurePassword
                                     ? Icons.visibility
                                     : Icons.visibility_off,
-                                color: const Color(0xFF6B7280),
+                                color: context.textSecondary,
                                 size: 20),
                             onPressed: () => setState(
                                 () => _obscurePassword = !_obscurePassword)),
@@ -248,7 +249,7 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
                                 _obscureConfirmPassword
                                     ? Icons.visibility
                                     : Icons.visibility_off,
-                                color: const Color(0xFF6B7280),
+                                color: context.textSecondary,
                                 size: 20),
                             onPressed: () => setState(() =>
                                 _obscureConfirmPassword =
@@ -296,10 +297,10 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
   Widget _buildLabel(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Text(text,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF374151))),
+                color: context.textPrimary)),
       );
 
   InputDecoration _inputDecoration(String hint) => InputDecoration(
@@ -315,7 +316,7 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
             borderRadius: BorderRadius.circular(8),
             borderSide: const BorderSide(color: Color(0xFF7C3AED), width: 2)),
         filled: true,
-        fillColor: const Color(0xFFF9FAFB),
+        fillColor: context.inputFillColor,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
       );
@@ -333,7 +334,7 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
       obscureText: obscureText,
       keyboardType: keyboardType,
       decoration: _inputDecoration(hint).copyWith(suffixIcon: suffixIcon),
-      style: const TextStyle(fontSize: 14, color: Color(0xFF111827)),
+      style: TextStyle(fontSize: 14, color: context.textPrimary),
       validator: validator,
     );
   }

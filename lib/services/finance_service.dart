@@ -9,7 +9,7 @@ class FinanceService {
       if (category != null && category.isNotEmpty) q += '&category=$category';
       final r = await ApiClient.get('/finance/transactions$q');
       return r is Map<String, dynamic> ? r : {};
-    } catch (_) { return {}; }
+    } catch (e) { throw Exception('Failed to fetch finance data: $e'); }
   }
 
   static Future<Map<String, dynamic>> addTransaction(Map<String, dynamic> data) async {
@@ -26,7 +26,7 @@ class FinanceService {
     try {
       final r = await ApiClient.get('/finance/summary?months=$months');
       return r is Map<String, dynamic> ? r : {};
-    } catch (_) { return {}; }
+    } catch (e) { throw Exception('Failed to fetch finance data: $e'); }
   }
 
   // ── COST PER COW ──────────────────────────────────────────────────────
@@ -34,7 +34,7 @@ class FinanceService {
     try {
       final r = await ApiClient.get('/finance/cost-per-cow?months=$months');
       return r is Map<String, dynamic> ? r : {};
-    } catch (_) { return {}; }
+    } catch (e) { throw Exception('Failed to fetch finance data: $e'); }
   }
 
   // ── MILK INCOME ───────────────────────────────────────────────────────
@@ -42,7 +42,7 @@ class FinanceService {
     try {
       final r = await ApiClient.get('/finance/milk-income?days=$days');
       return r is Map<String, dynamic> ? r : {};
-    } catch (_) { return {}; }
+    } catch (e) { throw Exception('Failed to fetch finance data: $e'); }
   }
 
   static Future<Map<String, dynamic>> addMilkIncome(Map<String, dynamic> data) async {
@@ -58,13 +58,8 @@ class FinanceService {
   static Future<Map<String, dynamic>> getCashFlow({int months = 12}) async {
     try {
       final r = await ApiClient.get('/finance/cash-flow?months=$months');
-      if (r is Map<String, dynamic>) {
-        // backend wraps response in {success, data:{...}} — unwrap
-        if (r['data'] is Map<String, dynamic>) return r['data'] as Map<String, dynamic>;
-        return r;
-      }
-      return {};
-    } catch (_) { return {}; }
+      return r is Map<String, dynamic> ? r : {};
+    } catch (e) { throw Exception('Failed to fetch finance data: $e'); }
   }
 
   // ── KPI ───────────────────────────────────────────────────────────────
@@ -72,19 +67,15 @@ class FinanceService {
     try {
       final r = await ApiClient.get('/finance/kpi');
       return r is Map<String, dynamic> ? r : {};
-    } catch (_) { return {}; }
+    } catch (e) { throw Exception('Failed to fetch finance data: $e'); }
   }
 
   // ── CUSTOM REPORTS ────────────────────────────────────────────────────
   static Future<Map<String, dynamic>> getCustomReport({int months = 3}) async {
     try {
       final r = await ApiClient.get('/finance/custom-report?months=$months');
-      if (r is Map<String, dynamic>) {
-        if (r['data'] is Map<String, dynamic>) return r['data'] as Map<String, dynamic>;
-        return r;
-      }
-      return {};
-    } catch (_) { return {}; }
+      return r is Map<String, dynamic> ? r : {};
+    } catch (e) { throw Exception('Failed to fetch finance data: $e'); }
   }
 
   // ── HELPERS ───────────────────────────────────────────────────────────

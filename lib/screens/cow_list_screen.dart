@@ -1,9 +1,14 @@
-// lib/screens/cow_list_screen.dart
-import 'package:dfms/services/cow_api_service.dart';
+﻿// lib/screens/cow_list_screen.dart
+import 'dart:async';
+import 'package:calviq/services/paginated_list_controller.dart';
+import 'package:calviq/widgets/animal_picker_scanner.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../widgets/cow_card.dart';
 import '../models/cow_model.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../widgets/empty_state.dart';
 
 class CowListScreen extends StatefulWidget {
   const CowListScreen({Key? key}) : super(key: key);
@@ -17,9 +22,12 @@ class _CowListScreenState extends State<CowListScreen> {
   String _search = '';
   final TextEditingController _searchController = TextEditingController();
 
-  List<CowData> _cows = [];
-  bool _loading = true;
-  String? _error;
+  // Server-side pagination. The list shows cows first, then calves (the
+  // same order as before), each loaded 50 at a time as the user scrolls.
+  // Status chip and search are applied by the server before paging.
+  PaginatedListController? _cowsList;
+  PaginatedListController? _calvesList;
+  Timer? _searchDebounce;
 
   @override
   void initState() {
@@ -27,47 +35,95 @@ class _CowListScreenState extends State<CowListScreen> {
     _loadCows();
   }
 
+  /// Calves have no herd status, so they belong to "All" and "Calf" only.
+  bool get _includeCalves => _filter == 'All' || _filter == 'Calf';
+
+  /// (Re)loads page 1 with the current chip + search. Also used by
+  /// pull-to-refresh, retry and after adding an animal.
   Future<void> _loadCows() async {
     if (!mounted) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final results = await Future.wait([
-        CowApiService.getCows(),
-        CowApiService.getCalves(),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _cows = [...results[0], ...results[1]];
-        _loading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = 'Failed to load animals.';
-      });
+    final search = _search.trim();
+    final cowFilters = <String, String>{
+      if (search.isNotEmpty) 'search': search,
+      if (_filter != 'All') 'status': _filter,
+    };
+    _cowsList?.dispose();
+    _calvesList?.dispose();
+    _cowsList = PaginatedListController(endpoint: '/cows', filters: cowFilters)
+      ..addListener(_onListChanged);
+    _calvesList = _includeCalves
+        ? (PaginatedListController(endpoint: '/calves', filters: {
+            if (search.isNotEmpty) 'search': search,
+          })
+          ..addListener(_onListChanged))
+        : null;
+    setState(() {});
+    await _cowsList!.refresh();
+    // A short cow list may not fill the screen — start calves right away.
+    if (mounted && !_cowsList!.hasNext && !_cowsList!.hasError) {
+      await _calvesList?.refresh();
     }
   }
 
-  List<CowData> get _filteredCows {
-    if (_search.isEmpty && _filter == 'All') return _cows;
-    return _cows.where((cow) {
-      final matchesFilter =
-          _filter == 'All' || cow.status.toLowerCase() == _filter.toLowerCase();
-      final matchesSearch = _search.isEmpty ||
-          cow.tagNumber.toLowerCase().contains(_search.toLowerCase()) ||
-          (cow.serialNumber?.toLowerCase().contains(_search.toLowerCase()) ??
-              false) ||
-          cow.breed.toLowerCase().contains(_search.toLowerCase());
-      return matchesFilter && matchesSearch;
-    }).toList();
+  void _onListChanged() {
+    if (mounted) setState(() {});
   }
+
+  bool get _loading =>
+      _cowsList == null || (_cowsList!.isLoading && _cowsList!.items.isEmpty);
+
+  String? get _error => _filteredCows.isEmpty &&
+          ((_cowsList?.hasError ?? false) || (_calvesList?.hasError ?? false))
+      ? 'cow_list_failed'.tr()
+      : null;
+
+  bool get _hasMore =>
+      (_cowsList?.hasNext ?? false) ||
+      (_calvesList != null && (!_calvesList!.hasStarted || _calvesList!.hasNext));
+
+  bool get _pageError =>
+      (_cowsList?.hasError ?? false) || (_calvesList?.hasError ?? false);
+
+  /// Loads the next page: remaining cows first, then calves.
+  void _loadMore() {
+    final cows = _cowsList, calves = _calvesList;
+    if (cows == null) return;
+    if (cows.hasNext || cows.isLoading || cows.isLoadingMore) {
+      cows.loadMore();
+    } else if (calves != null) {
+      calves.hasStarted ? calves.loadMore() : calves.refresh();
+    }
+  }
+
+  void _retryPage() {
+    if (_cowsList?.hasError ?? false) {
+      _cowsList!.retry();
+    } else {
+      _calvesList?.retry();
+    }
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 400) _loadMore();
+    return false;
+  }
+
+  void _onSearchChanged(String value) {
+    setState(() => _search = value);
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 400), _loadCows);
+  }
+
+  List<CowData> get _filteredCows => [
+        ...?_cowsList?.items.map(CowData.fromJson),
+        if (!(_cowsList?.hasNext ?? true)) ...?_calvesList?.items.map(CowData.fromCalfJson),
+      ];
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _cowsList?.dispose();
+    _calvesList?.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -85,27 +141,27 @@ class _CowListScreenState extends State<CowListScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Add New Animal',
+              'dashboard_add_new_animal'.tr(),
               style: TextStyle(
                 fontSize: _responsiveFontSize(18, context),
                 fontWeight: FontWeight.w700,
-                color: const Color(0xFF1E293B),
+                color: context.textPrimary,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              'Select the type of animal to add',
+              'dashboard_select_type'.tr(),
               style: TextStyle(
                 fontSize: _responsiveFontSize(14, context),
-                color: const Color(0xFF64748B),
+                color: context.textSecondary,
               ),
             ),
             const SizedBox(height: 20),
             _animalTypeOption(
               ctx: ctx,
               icon: Icons.agriculture,
-              title: 'Add Cow',
-              subtitle: 'Adult dairy cow with full details',
+              title: 'dashboard_add_cow'.tr(),
+              subtitle: 'dashboard_add_cow_desc'.tr(),
               onTap: () {
                 Navigator.pop(ctx);
                 context.push('/add-cow').then((result) {
@@ -117,8 +173,8 @@ class _CowListScreenState extends State<CowListScreen> {
             _animalTypeOption(
               ctx: ctx,
               icon: Icons.pets,
-              title: 'Add Calf',
-              subtitle: 'Young calf born on the farm',
+              title: 'dashboard_add_calf'.tr(),
+              subtitle: 'dashboard_add_calf_desc'.tr(),
               onTap: () {
                 Navigator.pop(ctx);
                 context.push('/add-calf').then((result) {
@@ -146,9 +202,9 @@ class _CowListScreenState extends State<CowListScreen> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
+          color: context.bgColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: context.borderColor),
         ),
         child: Row(
           children: [
@@ -156,7 +212,7 @@ class _CowListScreenState extends State<CowListScreen> {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: const Color(0xFFF0FDF4),
+                color: context.successBgColor,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(icon, color: const Color(0xFF166534), size: 22),
@@ -170,31 +226,40 @@ class _CowListScreenState extends State<CowListScreen> {
                       style: TextStyle(
                           fontSize: _responsiveFontSize(15, context),
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFF1E293B))),
+                          color: context.textPrimary)),
                   const SizedBox(height: 2),
                   Text(subtitle,
                       style: TextStyle(
                           fontSize: _responsiveFontSize(13, context),
-                          color: const Color(0xFF64748B))),
+                          color: context.textSecondary)),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right, color: Color(0xFF94A3B8)),
+            Icon(Icons.chevron_right, color: context.textSecondary),
           ],
         ),
       ),
     );
   }
 
-  void _scanQRCode() {
+  Future<void> _scanQRCode() async {
+    final result = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(builder: (_) => const AnimalPickerScanner()),
+    );
+    if (result == null || !mounted) return;
+    final tag = result['tag_number']?.toString() ?? '';
+    if (tag.isEmpty) return;
     setState(() {
-      _search = 'UK-2023-001';
-      _searchController.text = 'UK-2023-001';
+      _search = tag;
+      _searchController.text = tag;
     });
+    _searchDebounce?.cancel();
+    _loadCows();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Scanned: UK-2023-001'),
-        backgroundColor: Color(0xFF15803D),
+      SnackBar(
+        content: Text('Scanned: $tag'),
+        backgroundColor: const Color(0xFF15803D),
       ),
     );
   }
@@ -215,10 +280,10 @@ class _CowListScreenState extends State<CowListScreen> {
     final horizontalPadding = isDesktop ? 32.0 : 16.0; // mobile: original 16
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       floatingActionButton: FloatingActionButton(
         onPressed: _showAddAnimalSheet,
-        backgroundColor: const Color(0xFF166534),
+        backgroundColor: const Color(0xFF166634),
         elevation: 4,
         child: const Icon(Icons.add, color: Colors.white, size: 24),
       ),
@@ -231,7 +296,7 @@ class _CowListScreenState extends State<CowListScreen> {
                 // Header
                 Container(
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.cardColor,
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.05),
@@ -248,7 +313,7 @@ class _CowListScreenState extends State<CowListScreen> {
                         width: 48,
                         height: 48,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF0FDF4),
+                          color: context.successBgColor,
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: const Center(
@@ -265,31 +330,23 @@ class _CowListScreenState extends State<CowListScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Livestock',
+                              'cow_list_title'.tr(),
                               style: TextStyle(
                                 fontSize: _responsiveFontSize(22, context),
                                 fontWeight: FontWeight.w700,
-                                color: const Color(0xFF1E293B),
+                                color: context.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Manage your farm animals efficiently',
+                              'cow_list_subtitle'.tr(),
                               style: TextStyle(
                                 fontSize: _responsiveFontSize(14, context),
-                                color: const Color(0xFF64748B),
+                                color: context.textSecondary,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
                           ],
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: _loadCows,
-                        icon: Icon(
-                          Icons.refresh,
-                          size: 24,
-                          color: const Color(0xFF166534),
                         ),
                       ),
                     ],
@@ -305,10 +362,10 @@ class _CowListScreenState extends State<CowListScreen> {
                       Container(
                         height: 48,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: context.cardColor,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: const Color(0xFFE2E8F0),
+                            color: context.borderColor,
                             width: 1,
                           ),
                           boxShadow: [
@@ -325,11 +382,10 @@ class _CowListScreenState extends State<CowListScreen> {
                               child: TextField(
                                 controller: _searchController,
                                 decoration: InputDecoration(
-                                  hintText:
-                                      'Search by tag, serial, or breed...',
+                                  hintText: 'cow_list_search'.tr(),
                                   hintStyle: TextStyle(
                                     fontSize: _responsiveFontSize(14, context),
-                                    color: const Color(0xFF94A3B8),
+                                    color: context.textSecondary,
                                   ),
                                   border: InputBorder.none,
                                   contentPadding: const EdgeInsets.symmetric(
@@ -344,7 +400,7 @@ class _CowListScreenState extends State<CowListScreen> {
                                     child: Icon(
                                       Icons.search,
                                       size: 18,
-                                      color: const Color(0xFF94A3B8),
+                                      color: context.textSecondary,
                                     ),
                                   ),
                                   suffixIcon: _search.isNotEmpty
@@ -354,31 +410,29 @@ class _CowListScreenState extends State<CowListScreen> {
                                               _search = '';
                                               _searchController.clear();
                                             });
+                                            _searchDebounce?.cancel();
+                                            _loadCows();
                                           },
                                           icon: Icon(
                                             Icons.clear,
                                             size: 18,
-                                            color: const Color(0xFF94A3B8),
+                                            color: context.textSecondary,
                                           ),
                                         )
                                       : null,
                                 ),
                                 style: TextStyle(
                                   fontSize: _responsiveFontSize(14, context),
-                                  color: const Color(0xFF1E293B),
+                                  color: context.textPrimary,
                                   fontWeight: FontWeight.w500,
                                 ),
-                                onChanged: (value) {
-                                  setState(() {
-                                    _search = value;
-                                  });
-                                },
+                                onChanged: _onSearchChanged,
                               ),
                             ),
                             Container(
                               width: 1,
                               height: 24,
-                              color: const Color(0xFFE2E8F0),
+                              color: context.borderColor,
                               margin: const EdgeInsets.symmetric(vertical: 12),
                             ),
                             SizedBox(
@@ -393,7 +447,7 @@ class _CowListScreenState extends State<CowListScreen> {
                                   ),
                                   child: Container(
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFF166534)
+                                      color: const Color(0xFF166634)
                                           .withValues(alpha: 0.1),
                                       borderRadius: const BorderRadius.only(
                                         topRight: Radius.circular(12),
@@ -431,11 +485,19 @@ class _CowListScreenState extends State<CowListScreen> {
                               'Sick'
                             ].map<Widget>((filter) {
                               final isSelected = _filter == filter;
+                              final filterLabel = {
+                                'All': 'cow_list_filter_all'.tr(),
+                                'Lactating': 'cow_list_filter_lactating'.tr(),
+                                'Pregnant': 'cow_list_filter_pregnant'.tr(),
+                                'Dry': 'cow_list_filter_dry'.tr(),
+                                'Calf': 'cow_list_filter_calf'.tr(),
+                                'Sick': 'cow_list_filter_sick'.tr(),
+                              }[filter] ?? filter;
                               return Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: ChoiceChip(
                                   label: Text(
-                                    filter,
+                                    filterLabel,
                                     style: TextStyle(
                                       fontSize:
                                           _responsiveFontSize(12, context),
@@ -447,20 +509,22 @@ class _CowListScreenState extends State<CowListScreen> {
                                   ),
                                   selected: isSelected,
                                   selectedColor: const Color(0xFF166534),
-                                  backgroundColor: Colors.white,
+                                  backgroundColor: context.cardColor,
                                   side: BorderSide(
                                     color: isSelected
                                         ? const Color(0xFF166534)
-                                        : const Color(0xFFE2E8F0),
+                                        : context.borderColor,
                                     width: 1,
                                   ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(20),
                                   ),
                                   onSelected: (selected) {
+                                    if (_filter == filter) return;
                                     setState(() {
                                       _filter = filter;
                                     });
+                                    _loadCows(); // server filter, back to page 1
                                   },
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 16,
@@ -484,37 +548,77 @@ class _CowListScreenState extends State<CowListScreen> {
                           ? _buildErrorState(context)
                           : _filteredCows.isEmpty
                               ? _buildEmptyState(context)
-                              : ListView.builder(
-                                  padding: EdgeInsets.only(
-                                    left: horizontalPadding,
-                                    right: horizontalPadding,
-                                    bottom: 80,
+                              : RefreshIndicator(
+                                  onRefresh: _loadCows,
+                                  color: const Color(0xFF166634),
+                                  child: NotificationListener<ScrollNotification>(
+                                  onNotification: _onScroll,
+                                  child: Builder(builder: (context) {
+                                    final animals = _filteredCows;
+                                    return ListView.builder(
+                                    physics: const AlwaysScrollableScrollPhysics(),
+                                    padding: EdgeInsets.only(
+                                      left: horizontalPadding,
+                                      right: horizontalPadding,
+                                      bottom: 80,
+                                    ),
+                                    itemCount: animals.length + (_hasMore || _pageError ? 1 : 0),
+                                    itemBuilder: (context, index) {
+                                      if (index >= animals.length) return _buildListFooter();
+                                      final cow = animals[index];
+                                      return Container(
+                                        margin: const EdgeInsets.only(bottom: 12),
+                                        child: CowCard(
+                                          cow: cow,
+                                          onTap: () {
+                                            // 🔁 ONLY CHANGE: navigate to calf profile if status is 'Calf'
+                                            if (cow.status.toLowerCase() ==
+                                                'calf') {
+                                              context.push('/calf/${cow.id}');
+                                            } else {
+                                              context.push('/cow/${cow.id}');
+                                            }
+                                          },
+                                        ),
+                                      );
+                                    },
+                                  );
+                                  }),
                                   ),
-                                  itemCount: _filteredCows.length,
-                                  itemBuilder: (context, index) {
-                                    final cow = _filteredCows[index];
-                                    return Container(
-                                      margin: const EdgeInsets.only(bottom: 12),
-                                      child: CowCard(
-                                        cow: cow,
-                                        onTap: () {
-                                          // 🔁 ONLY CHANGE: navigate to calf profile if status is 'Calf'
-                                          if (cow.status.toLowerCase() ==
-                                              'calf') {
-                                            context.push('/calf/${cow.id}');
-                                          } else {
-                                            context.push('/cow/${cow.id}');
-                                          }
-                                        },
-                                      ),
-                                    );
-                                  },
                                 ),
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// Bottom row of the list: spinner while the next page loads, retry on error.
+  Widget _buildListFooter() {
+    if (_pageError) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: _retryPage,
+            icon: const Icon(Icons.refresh, size: 18, color: Color(0xFF166534)),
+            label: Text('cow_list_failed'.tr(),
+                style: const TextStyle(color: Color(0xFF166534))),
+          ),
+        ),
+      );
+    }
+    // Fill the screen if the loaded page is shorter than the viewport.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadMore());
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF166534))),
       ),
     );
   }
@@ -527,10 +631,10 @@ class _CowListScreenState extends State<CowListScreen> {
           const CircularProgressIndicator(color: Color(0xFF166534)),
           const SizedBox(height: 16),
           Text(
-            'Loading cows...',
+            'cow_list_loading'.tr(),
             style: TextStyle(
               fontSize: _responsiveFontSize(16, context),
-              color: const Color(0xFF64748B),
+              color: context.textSecondary,
             ),
           ),
         ],
@@ -550,10 +654,10 @@ class _CowListScreenState extends State<CowListScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            _error ?? 'Failed to load cows',
+            _error ?? 'cow_list_failed'.tr(),
             style: TextStyle(
               fontSize: _responsiveFontSize(16, context),
-              color: const Color(0xFF1E293B),
+              color: context.textPrimary,
               fontWeight: FontWeight.w500,
             ),
             textAlign: TextAlign.center,
@@ -573,7 +677,7 @@ class _CowListScreenState extends State<CowListScreen> {
               ),
             ),
             child: Text(
-              'Try Again',
+              'common_try_again'.tr(),
               style: TextStyle(
                 fontSize: _responsiveFontSize(14, context),
                 fontWeight: FontWeight.w600,
@@ -586,155 +690,12 @@ class _CowListScreenState extends State<CowListScreen> {
   }
 
   Widget _buildEmptyState(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isDesktop = screenWidth > 800;
-    final horizontalPadding = isDesktop ? 32.0 : 16.0;
-
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(horizontalPadding),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 80,
-            height: 80,
-            decoration: const BoxDecoration(
-              color: Color(0xFFF1F5F9),
-              shape: BoxShape.circle,
-            ),
-            child: const Center(
-              child: Icon(
-                Icons.search,
-                size: 32,
-                color: Color(0xFF94A3B8),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            _cows.isEmpty ? 'No cows added yet' : 'No cows found',
-            style: TextStyle(
-              fontSize: _responsiveFontSize(20, context),
-              fontWeight: FontWeight.w700,
-              color: const Color(0xFF1E293B),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            _cows.isEmpty
-                ? 'Add your first cow to get started'
-                : 'Try adjusting your search or filters',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: _responsiveFontSize(14, context),
-              color: const Color(0xFF64748B),
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-          const SizedBox(height: 32),
-          if (_cows.isEmpty)
-            ElevatedButton(
-              onPressed: _showAddAnimalSheet,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF166534),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.add, size: 16),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Add First Animal',
-                    style: TextStyle(
-                      fontSize: _responsiveFontSize(14, context),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else
-            Column(
-              children: [
-                ElevatedButton(
-                  onPressed: _scanQRCode,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF166534),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 12,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.qr_code_scanner, size: 16),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Scan Cow QR',
-                        style: TextStyle(
-                          fontSize: _responsiveFontSize(14, context),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                if (_search.isNotEmpty || _filter != 'All')
-                  ElevatedButton(
-                    onPressed: () {
-                      setState(() {
-                        _search = '';
-                        _filter = 'All';
-                        _searchController.clear();
-                      });
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFF1F5F9),
-                      foregroundColor: const Color(0xFF475569),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 12,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.refresh, size: 16),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Clear Filters',
-                          style: TextStyle(
-                            fontSize: _responsiveFontSize(14, context),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-        ],
-      ),
+    return EmptyStateWidget(
+      icon: Icons.pets,
+      title: 'No Cows Added Yet',
+      subtitle: 'Start building your herd by adding your first cow to get started.',
+      actionLabel: 'Add Cow',
+      onAction: () => context.push('/add-cow'),
     );
   }
 }

@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/finance_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class MilkIncomeScreen extends StatefulWidget {
   const MilkIncomeScreen({super.key});
@@ -33,33 +35,35 @@ class _MilkIncomeScreenState extends State<MilkIncomeScreen> {
     final stats = (_data['stats'] as Map?) ?? {};
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white, elevation: 0,
-        leading: IconButton(icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)), onPressed: () => Navigator.pop(context)),
-        title: Text('Milk Income Analyser', style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+        backgroundColor: context.surfaceColor, elevation: 0,
+        leading: IconButton(icon: Icon(Icons.arrow_back, color: context.textPrimary), onPressed: () => Navigator.pop(context)),
+        title: Text('finance_milk_income'.tr(), style: TextStyle(fontSize: _rfs(18), fontWeight: FontWeight.w700, color: context.textPrimary)),
         centerTitle: true,
         actions: [
           DropdownButton<int>(
             value: _days,
             underline: const SizedBox(),
-            style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B), fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: 13, color: context.textPrimary, fontWeight: FontWeight.w600),
             items: [30, 60, 90, 180].map((d) => DropdownMenuItem(value: d, child: Text('${d}d'))).toList(),
             onChanged: (v) { setState(() => _days = v!); _load(); },
           ),
-          const SizedBox(width: 4),
-          IconButton(icon: const Icon(Icons.refresh, color: Color(0xFFD97706)), onPressed: _load),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddDialog,
         backgroundColor: const Color(0xFFD97706),
         icon: const Icon(Icons.add, color: Colors.white),
-        label: Text('Log Milk Payment', style: TextStyle(fontSize: _rfs(13), color: Colors.white, fontWeight: FontWeight.w600)),
+        label: Text('finance_track_btn'.tr(), style: TextStyle(fontSize: _rfs(13), color: Colors.white, fontWeight: FontWeight.w600)),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: Color(0xFFD97706)))
-          : SingleChildScrollView(
+          : RefreshIndicator(
+              onRefresh: _load,
+              color: const Color(0xFF166634),
+              child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.fromLTRB(hp, hp, hp, 100),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 _infoBanner(),
@@ -69,14 +73,15 @@ class _MilkIncomeScreenState extends State<MilkIncomeScreen> {
                 if (records.isEmpty)
                   _emptyState()
                 else ...[
-                  Text('MILK PAYMENT RECORDS',
+                  Text('finance_milk_income'.tr().toUpperCase(),
                       style: TextStyle(fontSize: _rfs(11), fontWeight: FontWeight.w600,
-                          color: const Color(0xFF64748B), letterSpacing: 0.5)),
+                          color: context.textSecondary, letterSpacing: 0.5)),
                   const SizedBox(height: 12),
                   ...records.map((r) => _recordCard(r)),
                 ],
               ]),
             ),
+          ),
     );
   }
 
@@ -84,23 +89,19 @@ class _MilkIncomeScreenState extends State<MilkIncomeScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF7ED), borderRadius: BorderRadius.circular(12),
+        color: context.amberBgColor, borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFFED7AA)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           const Icon(Icons.info_outline, color: Color(0xFFD97706), size: 16),
           const SizedBox(width: 8),
-          Text('How to use this screen',
+          Text('finance_how_to_use_title'.tr(),
               style: TextStyle(fontSize: _rfs(13), fontWeight: FontWeight.w700, color: const Color(0xFF92400E))),
         ]),
         const SizedBox(height: 8),
         Text(
-          'Each time you receive a milk payment from your dairy, log it here with:\n'
-          '• Base price (what the dairy pays per litre)\n'
-          '• Quality bonus (fat/protein premium if any)\n'
-          '• Levies (transport, co-op fees deducted)\n\n'
-          'This screen reconciles your actual production (from milk records) against payments received.',
+          'finance_how_to_use_body'.tr(),
           style: TextStyle(fontSize: _rfs(12), color: const Color(0xFF92400E), height: 1.5),
         ),
       ]),
@@ -112,25 +113,25 @@ class _MilkIncomeScreenState extends State<MilkIncomeScreen> {
     final totalIncome = _n(stats['total_income']);
     final avgPrice = _n(stats['avg_price_per_litre']);
     return Row(children: [
-      Expanded(child: _statCard('Total Litres', totalLitres == 0 ? '—' : '${totalLitres.toStringAsFixed(0)}L', Icons.local_drink, const Color(0xFF0891B2))),
+      Expanded(child: _statCard('milk_unit_l'.tr(), totalLitres == 0 ? '—' : '${totalLitres.toStringAsFixed(0)}L', Icons.local_drink, const Color(0xFF0891B2))),
       const SizedBox(width: 8),
-      Expanded(child: _statCard('Total Income', totalIncome == 0 ? '—' : '₹${totalIncome.toInt()}', Icons.monetization_on, const Color(0xFF166534))),
+      Expanded(child: _statCard('finance_income_month'.tr(), totalIncome == 0 ? '—' : '₹${totalIncome.toInt()}', Icons.monetization_on, const Color(0xFF166534))),
       const SizedBox(width: 8),
-      Expanded(child: _statCard('Avg Price/L', avgPrice == 0 ? '—' : '₹${avgPrice.toStringAsFixed(2)}', Icons.trending_up, const Color(0xFFD97706))),
+      Expanded(child: _statCard('milk_l_cow_avg'.tr(), avgPrice == 0 ? '—' : '₹${avgPrice.toStringAsFixed(2)}', Icons.trending_up, const Color(0xFFD97706))),
     ]);
   }
 
   Widget _statCard(String label, String value, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0))),
+      decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: context.borderColor)),
       child: Column(children: [
         Icon(icon, color: color, size: 20),
         const SizedBox(height: 6),
-        Text(value, style: TextStyle(fontSize: _rfs(16), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+        Text(value, style: TextStyle(fontSize: _rfs(16), fontWeight: FontWeight.w700, color: context.textPrimary)),
         const SizedBox(height: 2),
-        Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(10), color: const Color(0xFF64748B))),
+        Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: _rfs(10), color: context.textSecondary)),
       ]),
     );
   }
@@ -138,18 +139,17 @@ class _MilkIncomeScreenState extends State<MilkIncomeScreen> {
   Widget _emptyState() {
     return Container(
       padding: const EdgeInsets.all(28), alignment: Alignment.center,
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0))),
+      decoration: BoxDecoration(color: context.cardColor, borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: context.borderColor)),
       child: Column(children: [
-        Container(width: 72, height: 72, decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(36)),
+        Container(width: 72, height: 72, decoration: BoxDecoration(color: context.warningBgColor, borderRadius: BorderRadius.circular(36)),
             child: const Icon(Icons.local_atm_outlined, size: 36, color: Color(0xFFD97706))),
         const SizedBox(height: 16),
-        Text('No milk payments logged yet', style: TextStyle(fontSize: _rfs(15), fontWeight: FontWeight.w700, color: const Color(0xFF1E293B))),
+        Text('finance_milk_income_desc'.tr(), style: TextStyle(fontSize: _rfs(15), fontWeight: FontWeight.w700, color: context.textPrimary)),
         const SizedBox(height: 8),
-        Text('Tap "Log Milk Payment" each time you receive a cheque or bank transfer from the dairy. '
-            'This lets you track your actual milk price vs your production volume.',
+        Text('finance_how_to_use_body'.tr(),
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: _rfs(13), color: const Color(0xFF64748B), height: 1.5)),
+            style: TextStyle(fontSize: _rfs(13), color: context.textSecondary, height: 1.5)),
       ]),
     );
   }
@@ -167,22 +167,22 @@ class _MilkIncomeScreenState extends State<MilkIncomeScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Color(0xFFE2E8F0))),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: context.borderColor)),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Container(width: 36, height: 36, decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(10)),
+            Container(width: 36, height: 36, decoration: BoxDecoration(color: context.warningBgColor, borderRadius: BorderRadius.circular(10)),
                 child: const Icon(Icons.local_drink, color: Color(0xFFD97706), size: 18)),
             const SizedBox(width: 10),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_fmtDate(r['record_date']), style: TextStyle(fontSize: _rfs(14), fontWeight: FontWeight.w600, color: const Color(0xFF1E293B))),
+              Text(_fmtDate(r['record_date']), style: TextStyle(fontSize: _rfs(14), fontWeight: FontWeight.w600, color: context.textPrimary)),
               Text('${litres.toStringAsFixed(0)}L @ ₹${netPrice.toStringAsFixed(2)}/L',
-                  style: TextStyle(fontSize: _rfs(12), color: const Color(0xFF64748B))),
+                  style: TextStyle(fontSize: _rfs(12), color: context.textSecondary)),
             ])),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text('₹${total.toInt()}', style: TextStyle(fontSize: _rfs(17), fontWeight: FontWeight.w700, color: const Color(0xFF166534))),
-              Text('Total payment', style: TextStyle(fontSize: _rfs(10), color: const Color(0xFF94A3B8))),
+              Text('finance_income_month'.tr(), style: TextStyle(fontSize: _rfs(10), color: const Color(0xFF94A3B8))),
             ]),
           ]),
           const SizedBox(height: 10),
@@ -190,8 +190,8 @@ class _MilkIncomeScreenState extends State<MilkIncomeScreen> {
             _priceTag('Base', '₹${base.toStringAsFixed(2)}/L', const Color(0xFF0891B2)),
             if (bonus > 0) _priceTag('Bonus', '+₹${bonus.toStringAsFixed(2)}/L', const Color(0xFF166534)),
             if (levies > 0) _priceTag('Levies', '-₹${levies.toStringAsFixed(2)}/L', const Color(0xFFDC2626)),
-            if (fat > 0) _priceTag('Fat', '${fat.toStringAsFixed(1)}%', const Color(0xFFD97706)),
-            if (protein > 0) _priceTag('Protein', '${protein.toStringAsFixed(1)}%', const Color(0xFF7C3AED)),
+            if (fat > 0) _priceTag('fat_pct'.tr(), '${fat.toStringAsFixed(1)}%', const Color(0xFFD97706)),
+            if (protein > 0) _priceTag('entry_protein'.tr(), '${protein.toStringAsFixed(1)}%', const Color(0xFF7C3AED)),
           ]),
           if (r['notes'] != null && r['notes'].toString().isNotEmpty)
             Padding(padding: const EdgeInsets.only(top: 6),
@@ -200,7 +200,7 @@ class _MilkIncomeScreenState extends State<MilkIncomeScreen> {
             alignment: Alignment.centerRight,
             child: IconButton(
               icon: const Icon(Icons.delete_outline, color: Color(0xFFDC2626), size: 18),
-              onPressed: () => _deleteConfirm(r['id'].toString()),
+              onPressed: r['id'] != null ? () => _deleteConfirm(r['id'].toString()) : null,
               padding: EdgeInsets.zero, constraints: const BoxConstraints(),
             ),
           ),
@@ -224,11 +224,11 @@ class _MilkIncomeScreenState extends State<MilkIncomeScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Record'),
-        content: const Text('Remove this milk payment record?'),
+        title: Text('common_delete'.tr()),
+        content: Text('common_confirm'.tr()),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: Color(0xFFDC2626)))),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('common_cancel'.tr())),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text('common_delete'.tr(), style: const TextStyle(color: Color(0xFFDC2626)))),
         ],
       ),
     ) ?? false;
@@ -249,15 +249,15 @@ class _MilkIncomeScreenState extends State<MilkIncomeScreen> {
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setSt) => AlertDialog(
-        title: const Text('Log Milk Payment'),
+        title: Text('finance_track_btn'.tr()),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
             padding: const EdgeInsets.all(10),
             margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(color: const Color(0xFFFFF7ED), borderRadius: BorderRadius.circular(8)),
-            child: const Text(
-              'Enter the details from your dairy payment slip or bank transfer receipt.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF92400E), height: 1.4),
+            decoration: BoxDecoration(color: context.amberBgColor, borderRadius: BorderRadius.circular(8)),
+            child: Text(
+              'finance_how_to_use_body'.tr(),
+              style: const TextStyle(fontSize: 12, color: Color(0xFF92400E), height: 1.4),
             ),
           ),
           InkWell(
@@ -265,32 +265,32 @@ class _MilkIncomeScreenState extends State<MilkIncomeScreen> {
               final p = await showDatePicker(context: ctx, initialDate: DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime.now());
               if (p != null) setSt(() { date = DateFormat('yyyy-MM-dd').format(p); dateCtrl.text = DateFormat('dd/MM/yyyy').format(p); });
             },
-            child: IgnorePointer(child: _tf(dateCtrl, 'Payment Date')),
+            child: IgnorePointer(child: _tf(dateCtrl, 'health_date'.tr())),
           ),
           const SizedBox(height: 10),
-          _tf(litresCtrl, 'Total Litres*', hint: 'Total litres in this payment', num: true),
+          _tf(litresCtrl, 'milk_unit_l'.tr(), hint: 'milk_todays_total'.tr(), num: true),
           const SizedBox(height: 10),
-          _tf(baseCtrl, 'Base Price per Litre (₹)*', hint: 'e.g. 32.50 — the basic rate paid', num: true),
+          _tf(baseCtrl, 'finance_milk_income'.tr(), hint: 'finance_milk_income_desc'.tr(), num: true),
           const SizedBox(height: 10),
           Row(children: [
-            Expanded(child: _tf(bonusCtrl, 'Quality Bonus (₹/L)', hint: 'Fat/protein bonus, if any', num: true)),
+            Expanded(child: _tf(bonusCtrl, 'milk_quality_alerts'.tr(), hint: 'milk_quality_alerts_label'.tr(), num: true)),
             const SizedBox(width: 8),
-            Expanded(child: _tf(leviesCtrl, 'Levies Deducted (₹/L)', hint: 'Transport, co-op fees', num: true)),
+            Expanded(child: _tf(leviesCtrl, 'finance_expenses_month'.tr(), hint: 'finance_subtitle'.tr(), num: true)),
           ]),
-          const Padding(
-            padding: EdgeInsets.only(top: 4, bottom: 10),
-            child: Text('Net Price = Base + Bonus − Levies', style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 10),
+            child: Text('finance_net_profit'.tr(), style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
           ),
           Row(children: [
-            Expanded(child: _tf(fatCtrl, 'Fat % (optional)', num: true)),
+            Expanded(child: _tf(fatCtrl, 'entry_fat'.tr(), num: true)),
             const SizedBox(width: 8),
-            Expanded(child: _tf(proteinCtrl, 'Protein % (optional)', num: true)),
+            Expanded(child: _tf(proteinCtrl, 'entry_protein'.tr(), num: true)),
           ]),
           const SizedBox(height: 10),
-          _tf(notesCtrl, 'Notes (optional)', hint: 'e.g. Cheque number, dairy name'),
+          _tf(notesCtrl, 'health_notes'.tr(), hint: 'health_notes_hint'.tr()),
         ])),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('common_cancel'.tr())),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD97706), foregroundColor: Colors.white),
             onPressed: () async {
@@ -308,7 +308,7 @@ class _MilkIncomeScreenState extends State<MilkIncomeScreen> {
               });
               _load();
             },
-            child: const Text('Save'),
+            child: Text('common_save'.tr()),
           ),
         ],
       )),

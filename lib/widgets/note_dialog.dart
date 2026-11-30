@@ -1,5 +1,6 @@
-// lib/widgets/note_dialog.dart
+﻿// lib/widgets/note_dialog.dart
 import 'package:flutter/material.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class NoteDialog extends StatefulWidget {
   final String title;
@@ -38,9 +39,9 @@ class _NoteDialogState extends State<NoteDialog> {
           const SizedBox(height: 16),
           Text(
             'You are about to ${widget.action.toLowerCase()} ${widget.cowTag}',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
-              color: Color(0xFF64748B),
+              color: context.textSecondary,
             ),
             textAlign: TextAlign.center,
           ),

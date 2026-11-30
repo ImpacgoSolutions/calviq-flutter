@@ -20,13 +20,13 @@ class HealthEntryModel {
 
   Map<String, dynamic> toJson() {
     return {
-      "cowTag": cowTag,
+      "cow_tag": cowTag,
       "issue": issue,
       "treatment": treatment,
       "notes": notes,
       "date": date,
-      "isEmergency": isEmergency,
-      "isFollowUp": isFollowUp,
+      "is_emergency": isEmergency,
+      "is_follow_up": isFollowUp,
     };
   }
 }

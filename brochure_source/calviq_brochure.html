@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CalviQ Brochure</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=block" rel="stylesheet">
+<style>
+  /* A5 trim 148 x 210 mm + 3 mm bleed = 154 x 216 mm */
+  @page { size: 154mm 216mm; margin: 0; }
+  :root {
+    --ivory: #FAF8F3;
+    --white: #FFFFFF;
+    --sage-50: #F2F5EF;
+    --sage-100: #E6EDE2;
+    --sage-300: #B9CBB3;
+    --forest: #166534;
+    --forest-muted: #2F6B45;
+    --deep: #14532D;
+    --ink: #1C2321;
+    --body: #4A524E;
+    --grey: #8A918D;
+    --line: #E8E4DA;
+    --line-cool: #E5E7E4;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; color: var(--body); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { position: relative; width: 154mm; height: 216mm; overflow: hidden; background: var(--ivory); break-after: page; }
+  .page:last-child { break-after: auto; }
+  .safe { position: absolute; left: 15mm; right: 15mm; top: 15mm; bottom: 15mm; }
+
+  /* type */
+  .kicker { font-size: 6.2pt; font-weight: 600; letter-spacing: .26em; text-transform: uppercase; color: var(--forest-muted); display: flex; align-items: center; gap: 2.4mm; }
+  .kicker .no { color: var(--grey); font-weight: 500; }
+  .kicker .rule { width: 6mm; height: .25mm; background: var(--sage-300); }
+  h1 { font-size: 23pt; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; color: var(--ink); margin-top: 3mm; }
+  h1 em, h2 em { font-style: normal; color: var(--forest); }
+  h2 { font-size: 11pt; font-weight: 600; letter-spacing: -.015em; color: var(--ink); line-height: 1.2; }
+  .lead { font-size: 8.8pt; font-weight: 400; line-height: 1.6; color: var(--body); margin-top: 3mm; max-width: 104mm; }
+  .small { font-size: 6.4pt; line-height: 1.55; color: var(--grey); }
+
+  /* photo */
+  .photo { position: absolute; left: 0; right: 0; top: 0; background-size: cover; background-position: center; }
+  .photo-frame { border-radius: 2.4mm; background-size: cover; background-position: center; }
+
+  /* light phone frame */
+  .phone { background: #fff; border: .3mm solid #DCDAD2; border-radius: 4.4mm; padding: 1mm;
+           box-shadow: 0 2.2mm 5mm -2mm rgba(28,35,33,.16), 0 .4mm 1mm rgba(28,35,33,.06); }
+  .phone img { display: block; width: 100%; border-radius: 3.5mm; }
+  .cap { text-align: center; font-size: 6pt; font-weight: 500; color: var(--grey); margin-top: 2.2mm; letter-spacing: .02em; }
+  .screens { display: flex; justify-content: center; align-items: flex-start; gap: 4mm; }
+
+  /* features */
+  .list { display: grid; gap: 4.4mm; }
+  .list.two { grid-template-columns: 1fr 1fr; column-gap: 8mm; }
+  .item { padding-top: 3mm; border-top: .25mm solid var(--line); }
+  .item b { display: block; font-size: 8.2pt; font-weight: 600; color: var(--ink); margin-bottom: .9mm; letter-spacing: -.005em; }
+  .item span { display: block; font-size: 7.2pt; line-height: 1.55; color: var(--body); }
+
+  .icon { width: 9mm; height: 9mm; border-radius: 50%; background: var(--sage-100); color: var(--forest); display: flex; align-items: center; justify-content: center; flex: none; }
+  .icon svg { width: 4.2mm; height: 4.2mm; }
+  .card { background: var(--white); border: .25mm solid var(--line); border-radius: 3mm; box-shadow: 0 1mm 3mm -1.6mm rgba(28,35,33,.10); }
+  .note { background: var(--sage-50); border-radius: 2.4mm; padding: 4mm 4.6mm; font-size: 7.4pt; line-height: 1.55; color: var(--deep); }
+
+  .tag { display: inline-flex; align-items: center; gap: 1.4mm; font-size: 5.4pt; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--forest-muted); }
+  .tag i { width: 1.4mm; height: 1.4mm; border-radius: 50%; background: var(--forest); display: inline-block; }
+
+  .footer { position: absolute; left: 15mm; right: 15mm; bottom: 9mm; display: flex; justify-content: space-between; align-items: center;
+            font-size: 5.4pt; color: var(--grey); letter-spacing: .04em; padding-top: 2mm; border-top: .25mm solid var(--line); }
+  .footer b { color: var(--ink); font-weight: 600; }
+  .footer em { font-style: normal; color: var(--forest); font-weight: 600; }
+
+  /* specific */
+  .logos-top { display: flex; align-items: center; justify-content: space-between; }
+  .logos-top img.ig { height: 8mm; } .logos-top img.cq { height: 7.4mm; }
+  .modules { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .module { display: flex; gap: 3.4mm; padding: 5mm 4.4mm; }
+  .module b { display: block; font-size: 8.2pt; font-weight: 600; color: var(--ink); margin-bottom: .8mm; }
+  .module span { display: block; font-size: 6.9pt; line-height: 1.45; color: var(--body); }
+  .module .pg { margin-left: auto; font-size: 5.6pt; color: var(--grey); font-weight: 500; }
+
+  .status { display: flex; align-items: center; gap: 2.4mm; padding: 2.8mm 3.4mm; border-radius: 2mm; font-size: 7.2pt; font-weight: 500; background: #fff; border: .25mm solid var(--line); color: var(--ink); }
+  .status .d { width: 1.8mm; height: 1.8mm; border-radius: 50%; flex: none; }
+  .status .btn { margin-left: auto; font-size: 5.6pt; font-weight: 600; color: var(--forest); border: .25mm solid var(--sage-300); border-radius: 10mm; padding: .7mm 2.2mm; }
+  .chips span { display: inline-block; margin: 0 1.5mm 1.5mm 0; padding: 1.1mm 2.8mm; border-radius: 10mm; background: #fff; border: .25mm solid var(--line); font-size: 6.6pt; font-weight: 500; color: var(--ink); }
+  .stat .n { font-size: 20pt; font-weight: 600; letter-spacing: -.03em; color: var(--forest); line-height: 1; }
+  .stat .t { font-size: 6.8pt; color: var(--body); margin-top: 1.2mm; line-height: 1.4; }
+  .logos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border-top: .25mm solid var(--line); border-left: .25mm solid var(--line); }
+  .logos div { height: 12mm; display: flex; align-items: center; justify-content: center; border-right: .25mm solid var(--line); border-bottom: .25mm solid var(--line); background: #fff; padding: 2mm 5mm; }
+  .logos img { max-height: 6.6mm; max-width: 26mm; object-fit: contain; filter: grayscale(100%); opacity: .85; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-herd" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9c-1.5 0-2.5-1.2-2.5-2.6C2.5 5 3.6 4 5 4.6"/><path d="M19 9c1.5 0 2.5-1.2 2.5-2.6C21.5 5 20.4 4 19 4.6"/><path d="M6.5 6.5C7.5 5 9.6 4 12 4s4.5 1 5.5 2.5c1.1 1.6 1 4-.2 6.3l-1.3 2.4V18a2.5 2.5 0 0 1-2.5 2.5h-3A2.5 2.5 0 0 1 8 18v-2.8l-1.3-2.4C5.5 10.5 5.4 8.1 6.5 6.5z"/><circle cx="9.3" cy="10" r=".6" fill="currentColor"/><circle cx="14.7" cy="10" r=".6" fill="currentColor"/></g></symbol>
+    <symbol id="i-repro" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" d="M12 20.5s-7.5-4.4-7.5-10A4.2 4.2 0 0 1 12 7.8a4.2 4.2 0 0 1 7.5 2.7c0 5.6-7.5 10-7.5 10z"/></symbol>
+    <symbol id="i-milk" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" d="M12 3.2s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11z"/></symbol>
+    <symbol id="i-health" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><rect x="3.5" y="7" width="17" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M12 10.5v6M9 13.5h6"/></g></symbol>
+    <symbol id="i-feed" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9"/><path d="M12 13c-3.5 0-5.5-2-5.5-5.2C10 7.8 12 9.8 12 13z"/><path d="M12 10c3.5 0 5.5-2 5.5-5.2C14 4.8 12 6.8 12 10z"/></g></symbol>
+    <symbol id="i-time" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><path d="M6 8v8M10.5 6H20M10.5 9.5h6M10.5 18H20M10.5 14.5h6"/></g></symbol>
+    <symbol id="i-report" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><rect x="5.5" y="11" width="3" height="6" rx=".6"/><rect x="10.5" y="7" width="3" height="10" rx=".6"/><rect x="15.5" y="4" width="3" height="13" rx=".6"/></g></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h9.5a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 6.5 9.5 4.5 4.5 0 0 0 7 18.5z"/><path d="M10 13.5a2.2 2.2 0 0 1 3.8-1.1M14 15a2.2 2.2 0 0 1-3.8 1.1"/></g></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.3 3.5 5.2 3.5 8.5s-1.2 6.2-3.5 8.5c-2.3-2.3-3.5-5.2-3.5-8.5S9.7 5.8 12 3.5z"/></g></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M15.5 14.2c2.6-.3 4.6 1.4 5 4.3"/></g></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2z"/></g></symbol>
+    <symbol id="i-pdf" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5M9 13h6M9 16.5h4"/></g></symbol>
+  </defs>
+</svg>
+
+<!-- 1 · COVER -->
+<section class="page">
+  <div class="photo" style="height:118mm; background-image:url(assets/photo_cover.jpg); background-position:60% 55%;"></div>
+  <div style="position:absolute; left:15mm; right:15mm; top:13mm;" class="logos-top">
+    <img class="ig" src="assets/p1_0.png" alt="IMPACGO Solutions" style="background:rgba(255,255,255,.92); padding:1.6mm 2.4mm; border-radius:1.6mm; height:11mm;">
+  </div>
+  <div style="position:absolute; left:15mm; right:15mm; top:128mm;">
+    <img src="assets/calviq_logo.png" alt="CalviQ" style="height:9mm; margin-left:-1.2mm;">
+    <div class="kicker" style="margin-top:5mm;"><span class="rule"></span>Dairy Farm Management System</div>
+    <h1 style="font-size:23pt;">Every animal. Every litre.<br><em>One app.</em></h1>
+    <p class="lead">Herd, reproduction, milk, health, feed and reports for your dairy farm &mdash; in one mobile app that keeps working when the network drops.</p>
+  </div>
+  <div style="position:absolute; left:15mm; right:15mm; bottom:12mm; display:flex; justify-content:space-between; align-items:flex-end; border-top:.25mm solid var(--line); padding-top:3mm;">
+    <span class="small" style="color:var(--body)">Product brochure</span>
+    <span class="small">www.impacgo.com</span>
+  </div>
+</section>
+
+<!-- 2 · INTRODUCTION -->
+<section class="page">
+  <div class="safe">
+    <div class="kicker"><span class="no">01</span><span class="rule"></span>Introduction</div>
+    <h1>Built for the daily rhythm<br>of a <em>dairy farm.</em></h1>
+    <p class="lead">From the first milking to the last health check, CalviQ keeps every record in one place &mdash; so decisions are based on facts, not on memory or loose paper.</p>
+    <div class="photo-frame" style="height:80mm; margin-top:9mm; background-image:url(assets/photo_field.jpg); background-position:center 60%;"></div>
+    <div class="list two" style="margin-top:10mm; grid-template-columns:1fr 1fr 1fr; column-gap:6mm;">
+      <div class="item"><b>Know your herd</b><span>One live register for every cow and calf, with groups, blocks and full profiles.</span></div>
+      <div class="item"><b>Record in seconds</b><span>Milk, feed and health entries designed for quick daily use.</span></div>
+      <div class="item"><b>Work anywhere</b><span>Entries are saved offline and synced when the connection returns.</span></div>
+    </div>
+  </div>
+  <div class="footer"><span><b>IMPACGO</b> <em>CalviQ</em></span><span>02</span></div>
+</section>
+
+<!-- 3 · PLATFORM AT A GLANCE -->
+<section class="page">
+  <div class="safe">
+    <div class="kicker"><span class="no">02</span><span class="rule"></span>The platform</div>
+    <h1>Eight modules.<br><em>One connected farm.</em></h1>
+    <p class="lead">Everything a dairy farm records every day, organised in one mobile application.</p>
+    <div class="modules" style="margin-top:9mm;">
+      <div class="card module"><div class="icon"><svg><use href="#i-herd"/></svg></div><div><b>Herd &amp; Animals</b><span>Register, groups, blocks, profiles and lifecycle.</span></div></div>
+      <div class="card module"><div class="icon"><svg><use href="#i-repro"/></svg></div><div><b>Reproduction</b><span>Heats, inseminations, scans, calving and dry cows.</span></div></div>
+      <div class="card module"><div class="icon"><svg><use href="#i-milk"/></svg></div><div><b>Milk Management</b><span>Session-wise entries, quality metrics and trends.</span></div></div>
+      <div class="card module"><div class="icon"><svg><use href="#i-health"/></svg></div><div><b>Health &amp; Veterinary</b><span>Issues, treatments, vaccinations and vet visits.</span></div></div>
+      <div class="card module"><div class="icon"><svg><use href="#i-feed"/></svg></div><div><b>Feed Management</b><span>Feed entries, TMR rations, pasture and feed cost.</span></div></div>
+      <div class="card module"><div class="icon"><svg><use href="#i-time"/></svg></div><div><b>Animal Timeline</b><span>Every recorded event per animal, in date order.</span></div></div>
+      <div class="card module"><div class="icon"><svg><use href="#i-report"/></svg></div><div><b>Reports</b><span>Farm, health and finance reports with PDF export.</span></div></div>
+      <div class="card module"><div class="icon"><svg><use href="#i-sync"/></svg></div><div><b>Offline &amp; Auto-Sync</b><span>Keep working without signal; sync automatically.</span></div></div>
+    </div>
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6mm; margin-top:12mm; padding-top:5mm; border-top:.25mm solid var(--line);">
+      <div class="stat"><div class="n">8</div><div class="t">core modules in<br>one mobile app</div></div>
+      <div class="stat"><div class="n">16</div><div class="t">app languages for<br>every team member</div></div>
+      <div class="stat"><div class="n">Auto</div><div class="t">sync when the<br>network returns</div></div>
+    </div>
+  </div>
+  <div class="footer"><span><b>IMPACGO</b> <em>CalviQ</em></span><span>03</span></div>
+</section>
+
+<!-- 4 · HERD & ANIMALS -->
+<section class="page">
+  <div class="photo" style="height:54mm; background-image:url(assets/photo_jersey.jpg); background-position:center 22%;"></div>
+  <div class="safe" style="top:65mm;">
+    <div class="kicker"><span class="no">03</span><span class="rule"></span>Herd &amp; Animal Management</div>
+    <h1 style="font-size:18pt;">Know every animal, <em>from tag to lifecycle.</em></h1>
+    <div class="screens" style="margin-top:6mm;">
+      <div style="width:28mm"><div class="phone"><img src="assets/cows.jpg" alt=""></div><div class="cap">Livestock</div></div>
+      <div style="width:28mm"><div class="phone"><img src="assets/herdgroups.jpg" alt=""></div><div class="cap">Herd groups</div></div>
+      <div style="width:28mm"><div class="phone"><img src="assets/cowprofile.jpg" alt=""></div><div class="cap">Cow profile</div></div>
+      <div style="width:28mm"><div class="phone"><img src="assets/cow_lifecycle.jpg" alt=""></div><div class="cap">Lifecycle actions</div></div>
+    </div>
+    <div class="list two" style="margin-top:6mm;">
+      <div class="item"><b>Searchable register</b><span>Find animals by tag, serial or breed; filter Lactating, Pregnant or Dry.</span></div>
+      <div class="item"><b>Herd groups</b><span>Milking, dry, pregnant, heifers, calves, sick and open, with live counts.</span></div>
+      <div class="item"><b>Complete profile</b><span>Breed, age, lactations, weight, BCS, dam and sire, EID and block.</span></div>
+      <div class="item"><b>Lifecycle and QR tags</b><span>Record calving, cull or sale; scan a tag to open an animal&rsquo;s record.</span></div>
+    </div>
+  </div>
+  <div class="footer"><span><b>IMPACGO</b> <em>CalviQ</em></span><span>04</span></div>
+</section>
+
+<!-- 5 · REPRODUCTION -->
+<section class="page">
+  <div class="safe">
+    <div class="kicker"><span class="no">04</span><span class="rule"></span>Reproduction</div>
+    <h1>Never miss a heat,<br><em>a service or a calving.</em></h1>
+    <p class="lead">Breeding KPIs and upcoming calvings at a glance, with every breeding event on record.</p>
+    <div style="display:grid; grid-template-columns:44mm 1fr; gap:9mm; margin-top:9mm; align-items:start;">
+      <div><div class="phone"><img src="assets/repro.jpg" alt=""></div><div class="cap">Reproduction management</div></div>
+      <div class="list">
+        <div class="item"><b>KPI overview</b><span>Conception rate, average days open, services per conception and heats in the last 21 days.</span></div>
+        <div class="item"><b>Upcoming calvings</b><span>The next 60 days at a glance, with overdue cows flagged.</span></div>
+        <div class="item"><b>Breeding records</b><span>Heat detection, insemination log, pregnancy scans, calving records and dry cows.</span></div>
+        <div class="item"><b>Dry-off planning</b><span>Dry cows grouped by calving window &mdash; due within 14 days or overdue.</span></div>
+        <div class="item"><b>Bulls and semen</b><span>Bull details and semen inventory alongside the herd.</span></div>
+      </div>
+    </div>
+    <div class="note" style="position:absolute; left:0; right:0; bottom:9mm;">Calving records keep the calving date, ease of calving and calf details for every birth.</div>
+  </div>
+  <div class="footer"><span><b>IMPACGO</b> <em>CalviQ</em></span><span>05</span></div>
+</section>
+
+<!-- 6 · MILK -->
+<section class="page">
+  <div class="safe">
+    <div class="kicker"><span class="no">05</span><span class="rule"></span>Milk Management</div>
+    <h1>Record every litre,<br><em>session by session.</em></h1>
+    <p class="lead">Fast daily entries per animal, with quality metrics and trends behind every number.</p>
+    <div style="display:grid; grid-template-columns:46mm 1fr; gap:6mm; margin-top:9mm;">
+      <div class="photo-frame" style="height:96mm; background-image:url(assets/photo_milk.jpg); background-position:center 70%;"></div>
+      <div class="screens" style="justify-content:flex-start; gap:4mm;">
+        <div style="width:34.5mm"><div class="phone"><img src="assets/entry.jpg" alt=""></div><div class="cap">Daily entry</div></div>
+        <div style="width:34.5mm"><div class="phone"><img src="assets/logmilk.jpg" alt=""></div><div class="cap">Log milk</div></div>
+      </div>
+    </div>
+    <div class="list two" style="margin-top:9mm; grid-template-columns:1fr 1fr 1fr; column-gap:6mm;">
+      <div class="item"><b>Session-wise entries</b><span>Morning, midday and evening &mdash; set for 2 or 3 milkings a day.</span></div>
+      <div class="item"><b>Quality metrics</b><span>Optional SCC, fat, protein and lactose with every entry.</span></div>
+      <div class="item"><b>Trends and curves</b><span>7-day trend, lactation curves, bulk tank and quality alerts.</span></div>
+    </div>
+  </div>
+  <div class="footer"><span><b>IMPACGO</b> <em>CalviQ</em></span><span>06</span></div>
+</section>
+
+<!-- 7 · HEALTH -->
+<section class="page">
+  <div class="photo" style="height:54mm; background-image:url(assets/photo_barn.jpg); background-position:center 45%;"></div>
+  <div class="safe" style="top:65mm;">
+    <div class="kicker"><span class="no">06</span><span class="rule"></span>Health &amp; Veterinary</div>
+    <h1 style="font-size:18pt;">Healthier herd, <em>safer milk.</em></h1>
+    <div class="screens" style="margin-top:6mm;">
+      <div style="width:28mm"><div class="phone"><img src="assets/issues.jpg" alt=""></div><div class="cap">Health issues</div></div>
+      <div style="width:28mm"><div class="phone"><img src="assets/treatments.jpg" alt=""></div><div class="cap">Treatments</div></div>
+      <div style="width:28mm"><div class="phone"><img src="assets/vacc.jpg" alt=""></div><div class="cap">Vaccinations</div></div>
+      <div style="width:28mm"><div class="phone"><img src="assets/vetvisits.jpg" alt=""></div><div class="cap">Vet visits</div></div>
+    </div>
+    <div class="list two" style="margin-top:6mm;">
+      <div class="item"><b>Issues and treatments</b><span>Log issues by priority; record diagnosis, medicine, batch, vet and cost.</span></div>
+      <div class="item"><b>Withdrawal periods</b><span>See which animals are in milk withdrawal and when it ends.</span></div>
+      <div class="item"><b>Vaccination schedule</b><span>Upcoming and completed vaccinations; mark each one done.</span></div>
+      <div class="item"><b>Vet visits and follow-ups</b><span>Cows seen, prescriptions, cost and follow-up dates on record.</span></div>
+    </div>
+  </div>
+  <div class="footer"><span><b>IMPACGO</b> <em>CalviQ</em></span><span>07</span></div>
+</section>
+
+<!-- 8 · FEED -->
+<section class="page">
+  <div class="safe">
+    <div class="kicker"><span class="no">07</span><span class="rule"></span>Feed Management</div>
+    <h1>Plan every ration,<br><em>know every cost.</em></h1>
+    <p class="lead">Feed records, rations and the cost behind each litre of milk.</p>
+    <div class="photo-frame" style="height:58mm; margin-top:9mm; background-image:url(assets/photo_feedbarn.jpg); background-position:center 55%;"></div>
+    <div style="display:grid; grid-template-columns:64mm 1fr; gap:7mm; margin-top:9mm; align-items:start;">
+      <div class="screens" style="justify-content:flex-start;">
+        <div style="width:30mm"><div class="phone"><img src="assets/feed.jpg" alt=""></div><div class="cap">Feed &amp; nutrition</div></div>
+        <div style="width:30mm"><div class="phone"><img src="assets/ration.jpg" alt=""></div><div class="cap">TMR rations</div></div>
+      </div>
+      <div class="list">
+        <div class="item"><b>Feed consumption</b><span>Log feed per animal or the same feed for a whole block.</span></div>
+        <div class="item"><b>TMR ration planner</b><span>Recipes per group with ingredients and nutritional breakdown.</span></div>
+        <div class="item"><b>Feed cost analysis</b><span>Cost per litre of milk, feed inventory, pasture and supplements.</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span><b>IMPACGO</b> <em>CalviQ</em></span><span>08</span></div>
+</section>
+
+<!-- 9 · ANIMAL TIMELINE -->
+<section class="page">
+  <div class="safe">
+    <div class="kicker"><span class="no">08</span><span class="rule"></span>Animal Timeline</div>
+    <h1>The full story of<br><em>every animal.</em></h1>
+    <p class="lead">Every recorded event for a cow or calf appears in date order on its profile &mdash; with notes and the name of the person who recorded it.</p>
+    <div style="display:grid; grid-template-columns:72mm 1fr; gap:7mm; margin-top:10mm; align-items:start;">
+      <div class="screens" style="gap:4mm;">
+        <div style="width:34mm"><div class="phone"><img src="assets/cowprofile.jpg" alt=""></div><div class="cap">Profile</div></div>
+        <div style="width:34mm; margin-top:10mm;"><div class="phone"><img src="assets/timeline2.jpg" alt=""></div><div class="cap">Event timeline</div></div>
+      </div>
+      <div class="list">
+        <div class="item"><b>One place for history</b><span>Calving, dry-off, weight recorded, status changes and more.</span></div>
+        <div class="item"><b>Clear accountability</b><span>Each event shows its date, details and who recorded it.</span></div>
+        <div class="item"><b>For cows and calves</b><span>Calves have their own profile and timeline too.</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span><b>IMPACGO</b> <em>CalviQ</em></span><span>09</span></div>
+</section>
+
+<!-- 10 · REPORTS -->
+<section class="page">
+  <div class="safe">
+    <div class="kicker"><span class="no">09</span><span class="rule"></span>Reports</div>
+    <h1>Insight in<br><em>a few taps.</em></h1>
+    <p class="lead">Built-in reports for every module, ready to share as PDF.</p>
+    <div style="display:grid; grid-template-columns:46mm 1fr; gap:8mm; margin-top:10mm; align-items:start;">
+      <div><div class="phone"><img src="assets/reports.jpg" alt=""></div><div class="cap">Analytics &amp; reports</div></div>
+      <div>
+        <div class="list">
+          <div class="item"><b>Farm reports</b><span>Milk production, health issues, treatments, vaccinations, inventory, staff and animal reports.</span></div>
+          <div class="item"><b>Finance</b><span>Income and expense, cost per cow, cash flow and custom reports.</span></div>
+          <div class="item"><b>PDF export</b><span>Generate PDF reports to share with your vet, advisor or bank.</span></div>
+        </div>
+        <div class="tag" style="margin-top:6mm;"><i></i>Report hub</div>
+        <div class="chips" style="margin-top:2.4mm;"><span>Milk Production</span><span>Inventory</span><span>Vaccination</span><span>Health Issues</span><span>Treatment</span><span>Staff</span><span>Animal Report</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span><b>IMPACGO</b> <em>CalviQ</em></span><span>10</span></div>
+</section>
+
+<!-- 11 · OFFLINE -->
+<section class="page">
+  <div class="photo" style="height:62mm; background-image:url(assets/photo_farmer.jpg); background-position:center 55%;"></div>
+  <div class="safe" style="top:72mm;">
+    <div class="kicker"><span class="no">10</span><span class="rule"></span>Offline Access &amp; Auto-Sync</div>
+    <h1 style="font-size:18pt;">Works where <em>your farm works.</em></h1>
+    <p class="lead">Keep recording when the network drops. Entries are saved on the phone, queued, and sent automatically as soon as the connection returns &mdash; or tap Sync Now. Recently viewed data stays available offline.</p>
+    <div style="display:grid; gap:2.2mm; margin-top:6mm;">
+      <div class="status"><span class="d" style="background:#C2410C"></span>You are offline &mdash; data will sync when reconnected</div>
+      <div class="status"><span class="d" style="background:#D97706"></span>Offline &middot; 3 records queued</div>
+      <div class="status"><span class="d" style="background:var(--forest)"></span>Syncing 3 records... <span class="btn">Sync Now</span></div>
+      <div class="small" style="text-align:right;">Status messages as shown in the app</div>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6mm; margin-top:5mm;">
+      <div style="display:flex; gap:3mm;"><div class="icon"><svg><use href="#i-globe"/></svg></div><div class="item" style="border:none; padding:0;"><b>16 languages</b><span>English, Hindi, Telugu, Tamil, Kannada, Marathi and more.</span></div></div>
+      <div style="display:flex; gap:3mm;"><div class="icon"><svg><use href="#i-users"/></svg></div><div class="item" style="border:none; padding:0;"><b>Team access</b><span>Staff logins for farm workers, managed by the farm admin.</span></div></div>
+    </div>
+  </div>
+  <div class="footer"><span><b>IMPACGO</b> <em>CalviQ</em></span><span>11</span></div>
+</section>
+
+<!-- 12 · BACK COVER -->
+<section class="page">
+  <div class="safe">
+    <div class="logos-top"><img class="ig" src="assets/p1_0.png" alt="IMPACGO Solutions"><img class="cq" src="assets/calviq_logo.png" alt="CalviQ"></div>
+    <div class="kicker" style="margin-top:12mm;"><span class="rule"></span>Book a demo</div>
+    <h1>See it live<br><em>on your own farm.</em></h1>
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6mm; margin-top:7mm;">
+      <div class="item"><b>1&nbsp;&nbsp;See it live</b><span>A walkthrough of CalviQ using your own herd details.</span></div>
+      <div class="item"><b>2&nbsp;&nbsp;Start with one shed</b><span>Register animals and record milk, health and feed daily.</span></div>
+      <div class="item"><b>3&nbsp;&nbsp;Roll out</b><span>Add the whole herd and your team once it fits your routine.</span></div>
+    </div>
+    <div class="card" style="margin-top:8mm; padding:5mm; display:flex; gap:6mm; align-items:center;">
+      <div style="text-align:center;"><img src="assets/p8_1.png" alt="QR code to www.impacgo.com" style="width:23mm; height:23mm; display:block;"><div class="small" style="margin-top:1mm;">Scan to visit</div></div>
+      <div>
+        <div style="font-size:10pt; font-weight:600; color:var(--ink); letter-spacing:-.01em;">www.impacgo.com</div>
+        <div style="font-size:7pt; line-height:1.7; color:var(--body); margin-top:.8mm;">info@impacgo.com<br>+91 99664 77499</div>
+        <div class="small" style="margin-top:1.4mm;">No 9-29-19, Gupta Villa, Third Floor,<br>Balaji Nagar, Visakhapatnam &ndash; 530003<br>Andhra Pradesh, India</div>
+      </div>
+    </div>
+    <div class="kicker" style="margin-top:9mm;"><span class="rule"></span>Trusted by</div>
+    <div style="font-size:7.6pt; font-weight:600; color:var(--ink); margin:1.8mm 0 3mm;">Businesses that trust Impacgo Solutions</div>
+    <div class="logos">
+      <div><img src="assets/p8_2.png" alt=""></div><div><img src="assets/p8_3.png" alt=""></div><div><img src="assets/p8_4.png" alt=""></div>
+      <div><img src="assets/p8_5.png" alt=""></div><div><img src="assets/p8_6.png" alt=""></div><div><img src="assets/p8_7.png" alt=""></div>
+    </div>
+    <p class="small" style="position:absolute; left:0; right:0; bottom:0; font-size:5.4pt;">IMPACGO CalviQ is built by Impacgo Solutions. Application screens are captured from CalviQ running on a test farm with sample data; figures shown are illustrative. Photography: Pexels (free licence).</p>
+  </div>
+</section>
+
+</body>
+</html>

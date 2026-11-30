@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/attendance_service.dart';
 import '../../services/auth/auth_service.dart';
 import '../../controllers/staff_controller.dart';
+import 'package:calviq/utils/app_theme.dart';
+import '../../widgets/empty_state.dart';
 
 class AttendanceScreen extends StatefulWidget {
   const AttendanceScreen({super.key});
@@ -207,29 +209,24 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           'Staff Attendance',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
         centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Color(0xFF0891B2)),
-            onPressed: _load,
-          ),
-        ],
+        actions: const [],
       ),
       body: Column(
         children: [
@@ -264,12 +261,12 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   Widget _buildDateNav() {
     return Container(
-      color: Colors.white,
+      color: context.surfaceColor,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       child: Row(
         children: [
           IconButton(
-            icon: const Icon(Icons.chevron_left, color: Color(0xFF1E293B)),
+            icon: Icon(Icons.chevron_left, color: context.textPrimary),
             onPressed: () => _changeDate(-1),
             splashRadius: 20,
           ),
@@ -281,10 +278,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 children: [
                   Text(
                     _displayDate,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -302,7 +299,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               Icons.chevron_right,
               color: _isToday
                   ? const Color(0xFFCBD5E1)
-                  : const Color(0xFF1E293B),
+                  : context.textPrimary,
             ),
             onPressed: _isToday ? null : () => _changeDate(1),
             splashRadius: 20,
@@ -314,7 +311,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   Widget _buildSummaryStrip() {
     return Container(
-      color: Colors.white,
+      color: context.surfaceColor,
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -323,25 +320,25 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             label: 'Present',
             count: _presentCount,
             color: const Color(0xFF16A34A),
-            bg: const Color(0xFFDCFCE7),
+            bg: context.successBorderColor,
           ),
           _summaryChip(
             label: 'Absent',
             count: _absentCount,
             color: const Color(0xFFDC2626),
-            bg: const Color(0xFFFEE2E2),
+            bg: context.errorBgColor,
           ),
           _summaryChip(
             label: 'Late',
             count: _lateCount,
             color: const Color(0xFFD97706),
-            bg: const Color(0xFFFEF3C7),
+            bg: context.warningBgColor,
           ),
           _summaryChip(
             label: 'Total',
             count: _staffList.length,
             color: const Color(0xFF0891B2),
-            bg: const Color(0xFFE0F2FE),
+            bg: context.skyBgColor,
           ),
         ],
       ),
@@ -448,9 +445,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -478,18 +475,18 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 children: [
                   Text(
                     name,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     _roleLabel(role),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF64748B),
+                      color: context.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -549,46 +546,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(40),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE0F2FE),
-                borderRadius: BorderRadius.circular(40),
-              ),
-              child: const Icon(
-                Icons.people_outline,
-                size: 40,
-                color: Color(0xFF0891B2),
-              ),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'No staff found',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Add staff in User Management',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: Color(0xFF64748B),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return const EmptyStateWidget(
+      icon: Icons.calendar_today_outlined,
+      title: 'No Attendance Records',
+      subtitle: 'Daily attendance and clock-in records for your staff will appear here.',
     );
   }
 

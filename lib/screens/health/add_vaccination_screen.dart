@@ -1,12 +1,16 @@
-// lib/screens/health/add_vaccination_screen.dart
+﻿// lib/screens/health/add_vaccination_screen.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:dfms/services/cow_api_service.dart';
-import 'package:dfms/models/cow_model.dart';
-import 'package:dfms/models/block_model.dart';
+import 'package:calviq/services/cow_api_service.dart';
+import 'package:calviq/services/animal_search_source.dart';
+import 'package:calviq/models/cow_model.dart';
+import 'package:calviq/models/block_model.dart';
 import '../../utils/constants.dart';
 import '../../services/auth/api_client.dart';
 import '../../widgets/animal_picker_scanner.dart';
+import '../../widgets/ocr_scan_button.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class AddVaccinationScreen extends StatefulWidget {
   const AddVaccinationScreen({super.key});
@@ -37,10 +41,13 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
   DateTime? _nextDueDate;
 
   List<Block> _allBlocks = [];
-  List<Map<String, dynamic>> _allAnimals = [];
+  // Animals are searched on the server, 30 at a time (cows, then calves),
+  // instead of downloading the whole herd and filtering on the device.
+  late final AnimalSearchSource<Map<String, dynamic>> _animals =
+      AnimalSearchSource(mapCow: _mapCow, mapCalf: _mapCalf);
   List<String> _selectedBlocks = [];
   List<Map<String, dynamic>> _selectedAnimals = [];
-  List<Map<String, dynamic>> _searchResults = [];
+  List<Map<String, dynamic>> get _searchResults => _animals.results;
 
   bool _boosterRequired = false;
   bool _hasSideEffects = false;
@@ -101,6 +108,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
     _routeController.dispose();
     _remarksController.dispose();
     _animalSearchController.dispose();
+    _animals.dispose();
     super.dispose();
   }
 
@@ -108,25 +116,47 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
     await Future.wait([_loadBlocks(), _loadAnimals()]);
   }
 
-  Future<void> _loadBlocks() async {
-    final blocks = await CowApiService.getBlocks();
-    if (!mounted) return;
+  void _applyOcrFields(Map<String, String> f) {
     setState(() {
-      _allBlocks = blocks;
-      _loadingBlocks = false;
+      if (f['vaccine_name']  != null) _vaccineNameController.text  = f['vaccine_name']!;
+      if (f['disease']       != null) _diseaseController.text       = f['disease']!;
+      if (f['manufacturer']  != null) _manufacturerController.text  = f['manufacturer']!;
+      if (f['batch_number']  != null) _batchNumberController.text   = f['batch_number']!;
+      if (f['dosage']        != null) _dosageController.text        = f['dosage']!;
+      // expiry date from label → next due date field
+      if (f['expiry_date'] != null) {
+        try {
+          _nextDueDate = DateFormat('dd/MM/yyyy').parseStrict(f['expiry_date']!);
+        } catch (_) {
+          try { _nextDueDate = DateTime.parse(f['expiry_date']!); } catch (_) {}
+        }
+      }
     });
+  }
+
+  Future<void> _loadBlocks() async {
+    try {
+      final blocks = await CowApiService.getBlocks();
+      if (!mounted) return;
+      setState(() => _allBlocks = blocks);
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _loadingBlocks = false);
+    }
   }
 
   Future<void> _loadAnimals() async {
     try {
       setState(() => _loadingAnimals = true);
-      final cowsFuture = CowApiService.getCows();
-      final calvesFuture = _fetchCalves();
-      final results = await Future.wait([cowsFuture, calvesFuture]);
-      final cows = results[0] as List<CowData>;
-      final calves = results[1] as List<Map<String, dynamic>>;
+      await _animals.start();
+      if (mounted) setState(() => _loadingAnimals = false);
+    } catch (_) {
+      if (mounted) setState(() => _loadingAnimals = false);
+    }
+  }
 
-      final List<Map<String, dynamic>> cowMaps = cows.map((cow) {
+  Map<String, dynamic> _mapCow(Map<String, dynamic> row) {
+        final cow = CowData.fromJson(row);
         String blockName = _allBlocks
             .firstWhere((b) => b.id == cow.blockId,
                 orElse: () => Block(
@@ -143,23 +173,9 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
           'blockName': blockName,
           'isCalf': false
         };
-      }).toList();
-
-      setState(() {
-        _allAnimals = [...cowMaps, ...calves];
-        _searchResults = List.from(_allAnimals);
-        _loadingAnimals = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _loadingAnimals = false);
-    }
   }
 
-  Future<List<Map<String, dynamic>>> _fetchCalves() async {
-    try {
-      final response = await ApiClient.get('/calves');
-      final List<dynamic> data = response is List ? response : [];
-      return data.map((calf) {
+  Map<String, dynamic> _mapCalf(Map<String, dynamic> calf) {
         String blockName = _allBlocks
             .firstWhere((b) => b.id == calf['block_id']?.toString(),
                 orElse: () => Block(
@@ -178,39 +194,27 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
           'blockName': blockName,
           'isCalf': true
         };
-      }).toList();
-    } catch (_) {
-      return [];
-    }
   }
 
 
   void _onAnimalSearchChanged() {
-    final query = _animalSearchController.text.toLowerCase().trim();
-    if (query.isEmpty) {
-      setState(() => _searchResults = List.from(_allAnimals));
-      return;
+    // server-side search (tag, serial number, breed); debounced by the source
+    if (_animals.query != _animalSearchController.text.trim()) {
+      _animals.search(_animalSearchController.text);
     }
-    setState(() {
-      _searchResults = _allAnimals.where((animal) {
-        final tag = animal['tagNumber'].toString().toLowerCase();
-        final breed = animal['breed'].toString().toLowerCase();
-        final status = animal['status'].toString().toLowerCase();
-        final age = animal['age'].toString();
-        return tag.contains(query) ||
-            breed.contains(query) ||
-            status.contains(query) ||
-            age.contains(query);
-      }).toList();
-    });
   }
+
+  // Selection is by id: rows are re-created as pages and searches load.
+  bool _isAnimalSelected(Map<String, dynamic> animal) =>
+      _selectedAnimals.any((a) => a['id'] == animal['id']);
 
   void _toggleAnimalSelection(Map<String, dynamic> animal) {
     setState(() {
-      if (_selectedAnimals.contains(animal))
-        _selectedAnimals.remove(animal);
-      else
+      if (_isAnimalSelected(animal)) {
+        _selectedAnimals.removeWhere((a) => a['id'] == animal['id']);
+      } else {
         _selectedAnimals.add(animal);
+      }
     });
   }
 
@@ -242,7 +246,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
   Future<void> _submitForm() async {
     if (_formKey.currentState!.validate()) {
       if (_scheduledDate == null) {
-        _showSnackBar('Please select scheduled date');
+        _showSnackBar('health_please_select_date'.tr());
         return;
       }
       setState(() => _submitting = true);
@@ -312,10 +316,10 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
         if (result is Map && result['queued'] == true) {
           _clearForm();
           setState(() => _submitting = false);
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Saved offline — will sync when reconnected'),
-            backgroundColor: Color(0xFF92400E),
-            duration: Duration(seconds: 4),
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('offline_banner'.tr()),
+            backgroundColor: const Color(0xFF92400E),
+            duration: const Duration(seconds: 4),
           ));
         } else {
           _clearForm();
@@ -323,7 +327,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
               savedScheduled, savedAnimalCount, savedBlockCount);
         }
       } catch (e) {
-        if (mounted) _showErrorDialog('Failed to save vaccination. Please try again.');
+        if (mounted) _showErrorDialog('health_save_failed'.tr());
       } finally {
         if (mounted) setState(() => _submitting = false);
       }
@@ -361,12 +365,12 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
     _routeController.clear();
     _remarksController.clear();
     _animalSearchController.clear();
-    _searchResults = List.from(_allAnimals);
+    _animals.search('', immediate: true);
   }
 
   void _openAnimalSelectionModal() {
     _animalSearchController.clear();
-    _searchResults = List.from(_allAnimals);
+    _animals.search('', immediate: true);
 
     showModalBottomSheet(
       context: context,
@@ -386,10 +390,12 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                     minChildSize: 0.5,
                     maxChildSize: 0.95,
                     builder: (context, scrollController) {
-                      return Container(
-                        decoration: const BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.only(
+                      return ListenableBuilder(
+                        listenable: _animals,
+                        builder: (context, _) => Container(
+                        decoration: BoxDecoration(
+                            color: context.cardColor,
+                            borderRadius: const BorderRadius.only(
                                 topLeft: Radius.circular(20),
                                 topRight: Radius.circular(20))),
                         child: Column(
@@ -400,20 +406,20 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                                 margin:
                                     const EdgeInsets.symmetric(vertical: 10),
                                 decoration: BoxDecoration(
-                                    color: Colors.grey.shade300,
+                                    color: context.borderColor,
                                     borderRadius: BorderRadius.circular(2.5))),
                             Padding(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 20, vertical: 10),
                               child: Row(children: [
-                                const Expanded(
-                                  child: Text('Select Animals',
+                                Expanded(
+                                  child: Text('health_select_animal_title'.tr(),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                           fontSize: 20,
                                           fontWeight: FontWeight.bold,
-                                          color: Color(0xFF1E293B))),
+                                          color: context.textPrimary)),
                                 ),
                                 IconButton(
                                     icon: const Icon(Icons.qr_code_scanner),
@@ -434,10 +440,10 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                                         color: Colors.grey.shade200)),
                                 child: Row(
                                   children: [
-                                    const Padding(
+                                    Padding(
                                         padding: EdgeInsets.only(left: 16),
                                         child: Icon(Icons.search,
-                                            color: Color(0xFF6B7280))),
+                                            color: context.textSecondary)),
                                     Expanded(
                                       child: TextField(
                                         controller: _animalSearchController,
@@ -447,8 +453,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                                           setModalState(() {});
                                         },
                                         decoration: InputDecoration(
-                                          hintText:
-                                              'Search by tag, breed, status...',
+                                          hintText: 'health_search_hint'.tr(),
                                           border: InputBorder.none,
                                           contentPadding:
                                               const EdgeInsets.symmetric(
@@ -473,16 +478,26 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                             ),
                             const Divider(height: 1),
                             Expanded(
-                              child: _searchResults.isEmpty
-                                  ? const Center(
-                                      child: Text("No animals found"))
-                                  : ListView.builder(
+                              child: _animals.isLoading && _searchResults.isEmpty
+                                  ? const Center(child: CircularProgressIndicator(color: Color(0xFF15803D)))
+                                  : _searchResults.isEmpty
+                                  ? Center(
+                                      child: Text('health_no_animals'.tr()))
+                                  : NotificationListener<ScrollNotification>(
+                                      onNotification: _animals.onScroll,
+                                      child: ListView.builder(
                                       controller: scrollController,
-                                      itemCount: _searchResults.length,
+                                      itemCount: _searchResults.length + (_animals.hasMore ? 1 : 0),
                                       itemBuilder: (context, index) {
+                                        if (index >= _searchResults.length) {
+                                          return const Padding(
+                                            padding: EdgeInsets.all(16),
+                                            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                                          );
+                                        }
                                         final animal = _searchResults[index];
                                         final isSelected =
-                                            _selectedAnimals.contains(animal);
+                                            _isAnimalSelected(animal);
                                         return _buildAnimalListItem(
                                             animal, isSelected, () {
                                           setModalState(() =>
@@ -490,7 +505,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                                           setState(() {});
                                         });
                                       },
-                                    ),
+                                    )),
                             ),
                             Padding(
                               padding: const EdgeInsets.all(16),
@@ -502,14 +517,14 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                                       backgroundColor: const Color(0xFF15803D),
                                       padding: const EdgeInsets.symmetric(
                                           vertical: 14)),
-                                  child: const Text('Confirm Selection',
-                                      style: TextStyle(color: Colors.white)),
+                                  child: Text('common_confirm'.tr(),
+                                      style: const TextStyle(color: Colors.white)),
                                 ),
                               ),
                             ),
                           ],
                         ),
-                      );
+                      ));
                     },
                   ),
                 ),
@@ -540,20 +555,20 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
           child: Text(animal['tagNumber'],
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF111827))),
+                  color: context.textPrimary)),
         ),
         const SizedBox(width: 8),
         if (isCalf)
           Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                  color: const Color(0xFFFEF3C7),
+                  color: context.warningBgColor,
                   borderRadius: BorderRadius.circular(4)),
-              child: const Text('Calf',
-                  style: TextStyle(
+              child: Text('herd_calves'.tr(),
+                  style: const TextStyle(
                       fontSize: 10,
                       color: Color(0xFFD97706),
                       fontWeight: FontWeight.w600))),
@@ -562,7 +577,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
         Text('${animal['breed']} • ${animal['age'] ?? "N/A"} years',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+            style: TextStyle(fontSize: 12, color: context.textSecondary)),
         const SizedBox(height: 2),
         Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -598,7 +613,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
       case 'sick':
         return const Color(0xFFDC2626);
       default:
-        return const Color(0xFF6B7280);
+        return context.textSecondary;
     }
   }
 
@@ -635,18 +650,18 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+            icon: Icon(Icons.arrow_back, color: context.textPrimary),
             onPressed: () => Navigator.pop(context)),
-        title: const Text('Add Vaccination',
+        title: Text('health_add_treatment'.tr(),
             style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B))),
+                color: context.textPrimary)),
         actions: [
           IconButton(
               icon: const Icon(Icons.save, color: Color(0xFF15803D)),
@@ -660,6 +675,11 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              OcrScanButton(
+                type: 'vaccination',
+                onExtracted: _applyOcrFields,
+              ),
+              const SizedBox(height: 16),
               _buildSectionCard(title: 'Basic Information', children: [
                 _buildFormField(
                     controller: _vaccineNameController,
@@ -678,7 +698,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                 _buildDropdown(
                     label: 'Vaccine Type*',
                     value: _selectedVaccineType,
-                    hintText: 'Select',
+                    hintText: 'common_select'.tr(),
                     items: _vaccineTypes,
                     onChanged: (v) => setState(() => _selectedVaccineType = v),
                     validator: (v) => v == null ? 'Required' : null),
@@ -686,7 +706,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                 _buildDropdown(
                     label: 'Animal Category*',
                     value: _selectedAnimalCategory,
-                    hintText: 'Select',
+                    hintText: 'common_select'.tr(),
                     items: _animalCategories,
                     onChanged: (v) =>
                         setState(() => _selectedAnimalCategory = v),
@@ -703,19 +723,19 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                   Expanded(
                       child: _buildFormField(
                           controller: _batchNumberController,
-                          label: 'Batch Number',
-                          hintText: 'e.g., BATCH-001')),
+                          label: 'health_batch_number'.tr(),
+                          hintText: 'health_batch_hint'.tr())),
                   const SizedBox(width: 12),
                   Expanded(
                       child: _buildFormField(
                           controller: _dosageController,
-                          label: 'Dosage',
+                          label: 'health_dosage'.tr(),
                           hintText: 'e.g., 2ml')),
                 ]),
                 const SizedBox(height: 12),
                 _buildFormField(
                     controller: _routeController,
-                    label: 'Route of Administration',
+                    label: 'health_route'.tr(),
                     hintText: 'e.g., Intramuscular'),
               ]),
               const SizedBox(height: 16),
@@ -723,7 +743,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                 _buildDateField(
                     label: 'Scheduled Date*',
                     date: _scheduledDate,
-                    hintText: 'Select date',
+                    hintText: 'health_select_date'.tr(),
                     onTap: () => _selectDate(
                         context, (d) => setState(() => _scheduledDate = d)),
                     validator: (_) =>
@@ -732,23 +752,23 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                 _buildDateField(
                     label: 'Administered Date',
                     date: _administeredDate,
-                    hintText: 'Select date',
+                    hintText: 'health_select_date'.tr(),
                     onTap: () => _selectDate(
                         context, (d) => setState(() => _administeredDate = d))),
                 const SizedBox(height: 12),
                 _buildDateField(
                     label: 'Next Due Date',
                     date: _nextDueDate,
-                    hintText: 'Select date',
+                    hintText: 'health_select_date'.tr(),
                     onTap: () => _selectDate(
                         context, (d) => setState(() => _nextDueDate = d))),
               ]),
               const SizedBox(height: 16),
               _buildSectionCard(title: 'Administration Details', children: [
                 _buildDropdown(
-                    label: 'Administered By',
+                    label: 'health_vet_by'.tr(),
                     value: _selectedAdministrator,
-                    hintText: 'Select',
+                    hintText: 'common_select'.tr(),
                     items: _administrators,
                     onChanged: (v) =>
                         setState(() => _selectedAdministrator = v)),
@@ -756,7 +776,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                 _buildDropdown(
                     label: 'Status*',
                     value: _selectedStatus,
-                    hintText: 'Select',
+                    hintText: 'common_select'.tr(),
                     items: _statusOptions,
                     onChanged: (v) => setState(() => _selectedStatus = v!),
                     validator: (v) => v == null ? 'Required' : null),
@@ -765,8 +785,8 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
               _buildSectionCard(title: 'Target Animals', children: [
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
-                    const Text('Select Blocks',
-                        style: TextStyle(
+                    Text('block_title'.tr(),
+                        style: const TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w600)),
                     if (_loadingBlocks)
                       const Padding(
@@ -787,17 +807,17 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                         selected: isSelected,
                         onSelected: (_) => _toggleBlockSelection(block.name),
                         selectedColor: const Color(0xFF15803D).withOpacity(0.1),
-                        backgroundColor: const Color(0xFFF9FAFB),
+                        backgroundColor: context.inputFillColor,
                         labelStyle: TextStyle(
                             color: isSelected
                                 ? const Color(0xFF15803D)
-                                : const Color(0xFF6B7280)),
+                                : context.textSecondary),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(20),
                             side: BorderSide(
                                 color: isSelected
                                     ? const Color(0xFF15803D)
-                                    : const Color(0xFFE5E7EB))),
+                                    : context.borderColor)),
                       );
                     }).toList(),
                   ),
@@ -814,8 +834,8 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                 const SizedBox(height: 16),
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
-                    const Text('Select Individual Animals (Optional)',
-                        style: TextStyle(
+                    Text('health_select_animal_hint'.tr(),
+                        style: const TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w600)),
                     if (_loadingAnimals)
                       const Padding(
@@ -849,9 +869,9 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                     onTap: _openAnimalSelectionModal,
                     child: Container(
                       decoration: BoxDecoration(
-                          color: const Color(0xFFF9FAFB),
+                          color: context.inputFillColor,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE5E7EB))),
+                          border: Border.all(color: context.borderColor)),
                       child: Row(children: [
                         const Padding(
                             padding: EdgeInsets.only(left: 16),
@@ -863,13 +883,13 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           child: Text(
                               _selectedAnimals.isEmpty
-                                  ? 'Tap to search and select animals...'
+                                  ? 'health_select_animal_prompt'.tr()
                                   : '${_selectedAnimals.length} animal(s) selected',
                               style: TextStyle(
                                   fontSize: 14,
                                   color: _selectedAnimals.isEmpty
                                       ? const Color(0xFF9CA3AF)
-                                      : const Color(0xFF111827),
+                                      : context.textPrimary,
                                   fontWeight: _selectedAnimals.isEmpty
                                       ? FontWeight.normal
                                       : FontWeight.w600)),
@@ -894,29 +914,29 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                   OutlinedButton.icon(
                       onPressed: _scanAnimalQR,
                       icon: const Icon(Icons.qr_code, size: 16),
-                      label: const Text('Scan QR'),
+                      label: Text('qr_scanner'.tr()),
                       style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 10),
-                          side: const BorderSide(color: Color(0xFFE5E7EB)))),
+                          side: BorderSide(color: context.borderColor))),
                 ]),
               ]),
               const SizedBox(height: 16),
               _buildSectionCard(title: 'Additional Information', children: [
                 SwitchListTile(
-                    title: const Text('Booster Dose Required'),
+                    title: Text('Booster Dose Required'),
                     value: _boosterRequired,
                     onChanged: (v) => setState(() => _boosterRequired = v),
                     contentPadding: EdgeInsets.zero),
                 SwitchListTile(
-                    title: const Text('Reported Side Effects'),
+                    title: Text('Reported Side Effects'),
                     value: _hasSideEffects,
                     onChanged: (v) => setState(() => _hasSideEffects = v),
                     contentPadding: EdgeInsets.zero),
                 const SizedBox(height: 12),
                 _buildFormField(
                     controller: _remarksController,
-                    label: 'Remarks/Notes',
-                    hintText: 'Any additional notes...',
+                    label: 'health_notes'.tr(),
+                    hintText: 'health_notes_hint'.tr(),
                     maxLines: 3),
               ]),
               const SizedBox(height: 24),
@@ -933,8 +953,8 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12))),
-                        child: const Text('Save Vaccination Schedule',
-                            style: TextStyle(
+                        child: Text('health_save_btn'.tr(),
+                            style: const TextStyle(
                                 fontSize: 16, fontWeight: FontWeight.w700)),
                       ),
               ),
@@ -950,9 +970,9 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
       {required String title, required List<Widget> children}) {
     return Container(
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
+          border: Border.all(color: context.borderColor),
           boxShadow: [
             BoxShadow(
                 color: Colors.black.withOpacity(0.05),
@@ -971,10 +991,10 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                     borderRadius: BorderRadius.circular(2))),
             const SizedBox(width: 8),
             Text(title,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF111827)))
+                    color: context.textPrimary))
           ]),
           const SizedBox(height: 16),
           ...children,
@@ -992,10 +1012,10 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
       String? Function(String?)? validator}) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label,
-          style: const TextStyle(
+          style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF374151))),
+              color: context.textPrimary)),
       const SizedBox(height: 8),
       TextFormField(
         controller: controller,
@@ -1006,15 +1026,15 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
             hintStyle: const TextStyle(color: Color(0xFF9CA3AF)),
             border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+                borderSide: BorderSide(color: context.borderColor)),
             enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+                borderSide: BorderSide(color: context.borderColor)),
             focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
                 borderSide: const BorderSide(color: Color(0xFF15803D))),
             filled: true,
-            fillColor: Colors.white),
+            fillColor: context.inputFillColor),
         validator: validator,
       ),
     ]);
@@ -1029,10 +1049,10 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
       String? Function(String?)? validator}) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label,
-          style: const TextStyle(
+          style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF374151))),
+              color: context.textPrimary)),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(
         value: value,
@@ -1041,15 +1061,15 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
             hintStyle: const TextStyle(color: Color(0xFF9CA3AF)),
             border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+                borderSide: BorderSide(color: context.borderColor)),
             enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+                borderSide: BorderSide(color: context.borderColor)),
             focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
                 borderSide: const BorderSide(color: Color(0xFF15803D))),
             filled: true,
-            fillColor: Colors.white),
+            fillColor: context.inputFillColor),
         items: items
             .map((item) => DropdownMenuItem(value: item, child: Text(item)))
             .toList(),
@@ -1067,10 +1087,10 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
       String? Function(String?)? validator}) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label,
-          style: const TextStyle(
+          style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF374151))),
+              color: context.textPrimary)),
       const SizedBox(height: 8),
       InkWell(
         onTap: onTap,
@@ -1084,17 +1104,17 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                 hintStyle: const TextStyle(color: Color(0xFF9CA3AF)),
                 border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+                    borderSide: BorderSide(color: context.borderColor)),
                 enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+                    borderSide: BorderSide(color: context.borderColor)),
                 focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
                     borderSide: const BorderSide(color: Color(0xFF15803D))),
                 filled: true,
-                fillColor: Colors.white,
-                suffixIcon: const Icon(Icons.calendar_today,
-                    color: Color(0xFF6B7280), size: 20)),
+                fillColor: context.inputFillColor,
+                suffixIcon: Icon(Icons.calendar_today,
+                    color: context.textSecondary, size: 20)),
             validator: validator,
           ),
         ),
@@ -1112,67 +1132,67 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: context.cardColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(children: [
           Container(
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                  color: const Color(0xFFDCFCE7),
+                  color: context.successBorderColor,
                   borderRadius: BorderRadius.circular(20)),
               child: const Icon(Icons.check, color: Color(0xFF15803D))),
           const SizedBox(width: 12),
-          const Flexible(
-            child: Text('Vaccination Added',
+          Flexible(
+            child: Text('health_saved_success'.tr(),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           ),
         ]),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Vaccination schedule has been added successfully.',
-              style: TextStyle(color: Color(0xFF64748B))),
+          Text('health_saved_success'.tr(),
+              style: TextStyle(color: context.textSecondary)),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: context.bgColor,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFE2E8F0))),
+                border: Border.all(color: context.borderColor)),
             child: Column(children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                const Text('Vaccine:',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                Text('Vaccine:',
+                    style: TextStyle(fontSize: 12, color: context.textSecondary)),
                 Text(vaccineName,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF1E293B)))
+                        color: context.textPrimary))
               ]),
               const SizedBox(height: 4),
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                const Text('Scheduled Date:',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                Text('health_date'.tr(),
+                    style: TextStyle(fontSize: 12, color: context.textSecondary)),
                 Text(DateFormat('dd/MM/yyyy').format(scheduledDate),
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF1E293B)))
+                        color: context.textPrimary))
               ]),
               if (animalCount > 0) ...[
                 const SizedBox(height: 4),
                 Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Selected Animals:',
+                      Text('health_select_animal_title'.tr(),
                           style: TextStyle(
-                              fontSize: 12, color: Color(0xFF64748B))),
+                              fontSize: 12, color: context.textSecondary)),
                       Text('$animalCount animals',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF1E293B)))
+                              color: context.textPrimary))
                     ])
               ],
               if (blockCount > 0) ...[
@@ -1180,14 +1200,14 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                 Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Selected Blocks:',
+                      Text('block_title'.tr(),
                           style: TextStyle(
-                              fontSize: 12, color: Color(0xFF64748B))),
+                              fontSize: 12, color: context.textSecondary)),
                       Text('$blockCount blocks',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF1E293B)))
+                              color: context.textPrimary))
                     ])
               ],
             ]),
@@ -1196,8 +1216,8 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Add Another',
-                  style: TextStyle(color: Color(0xFF64748B)))),
+              child: Text('entry_add_another'.tr(),
+                  style: TextStyle(color: context.textSecondary))),
           ElevatedButton(
               onPressed: () {
                 Navigator.pop(context);
@@ -1205,8 +1225,8 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
               },
               style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF15803D)),
-              child: const Text('View Schedule',
-                  style: TextStyle(color: Colors.white))),
+              child: Text('common_view_all'.tr(),
+                  style: const TextStyle(color: Colors.white))),
         ],
       ),
     );
@@ -1216,28 +1236,28 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: context.cardColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(children: [
           Container(
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                  color: const Color(0xFFFEE2E2),
+                  color: context.errorBgColor,
                   borderRadius: BorderRadius.circular(20)),
               child: const Icon(Icons.error, color: Color(0xFFDC2626))),
           const SizedBox(width: 12),
-          const Text('Submission Failed',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))
+          Text('common_failed'.tr(),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))
         ]),
         content: Text(
             message.length > 100 ? '${message.substring(0, 100)}...' : message,
-            style: const TextStyle(color: Color(0xFF64748B))),
+            style: TextStyle(color: context.textSecondary)),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel',
-                  style: TextStyle(color: Color(0xFF6B7280)))),
+              child: Text('common_cancel'.tr(),
+                  style: TextStyle(color: context.textSecondary))),
           ElevatedButton(
               onPressed: () {
                 Navigator.pop(context);
@@ -1246,7 +1266,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
               style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF3B82F6)),
               child:
-                  const Text('Retry', style: TextStyle(color: Colors.white))),
+                  Text('common_retry'.tr(), style: const TextStyle(color: Colors.white))),
         ],
       ),
     );

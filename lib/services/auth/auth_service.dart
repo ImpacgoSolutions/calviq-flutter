@@ -1,4 +1,4 @@
-// import 'dart:convert';
+﻿// import 'dart:convert';
 // import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 // import 'package:http/http.dart' as http;
  
@@ -173,7 +173,7 @@
 //   static Map<String, dynamic>? get userData => _userData;
 // }
 // import 'dart:convert';
-// import 'package:DFMS/services/subscription_service.dart';
+// import 'package:calviq/services/subscription_service.dart';
 // import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 // import 'package:http/http.dart' as http;
 // import 'package:shared_preferences/shared_preferences.dart';
@@ -366,9 +366,17 @@
 //   static bool get isLoggedIn => _isLoggedIn;
 //   static Map<String, dynamic>? get userData => _userData;
 // }
+import 'dart:async';
 import 'dart:convert';
-import 'package:dfms/services/subscription_service.dart';
-import 'package:dfms/utils/constants.dart';
+import 'dart:io';
+import 'package:calviq/services/subscription_service.dart';
+import 'package:calviq/services/herd_snapshot_service.dart';
+import 'package:calviq/services/local_db_service.dart';
+import 'package:calviq/services/lookup_service.dart';
+import 'package:calviq/services/sync_service.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:calviq/services/farm_settings_service.dart';
+import 'package:calviq/utils/constants.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -383,16 +391,24 @@ class AuthService {
   /// LOGIN REQUEST – sends "username" (can be email or actual username)
   static Future<Map<String, dynamic>> loginRequest(
       String username, String password) async {
-    final response = await http.post(
-      Uri.parse("${ApiConstants.baseUrl}/login"),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({"username": username, "password": password}),
-    );
- 
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
+    try {
+      final response = await http.post(
+        Uri.parse("${ApiConstants.baseUrl}/login"),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({"username": username, "password": password}),
+      ).timeout(const Duration(seconds: 12));
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      }
+      final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : null;
+      throw Exception(
+          (decoded is Map ? decoded['message'] : null) ?? 'Login failed');
+    } on TimeoutException {
+      throw Exception('Login timed out. Check your connection and try again.');
+    } on SocketException {
+      throw Exception('No internet connection. Please check your network.');
     }
-    throw Exception("Login failed");
   }
  
   /// SAVE LOGIN DATA (token, user, subscription)
@@ -438,7 +454,10 @@ class AuthService {
         trialExpiry: user['trial_expiry'] ?? '',
         isExpired: user['is_trial_expired'] ?? false,
       );
- 
+
+      // Complete herd copy for offline animal pickers (background, paged)
+      unawaited(HerdSnapshotService.refreshIfStale(force: true));
+
     } catch (e) {
     }
   }
@@ -503,13 +522,19 @@ class AuthService {
     _userData = null;
     await _storage.deleteAll();
     await SubscriptionService.clear();
+    // farm data cached for offline use must not be visible to the next account
+    await LocalDbService.clearAccountCache();
+    LookupService.clearCache();
+    FarmSettingsService.invalidateCache();
  
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('isLoggedIn');
     await prefs.remove('userData');
     await prefs.remove('logged_in_user_id');
     await prefs.remove('admin_id');
- 
+    // queued writes stay on the device for this account's next login; the
+    // counters now belong to "no account"
+    if (!kIsWeb) await SyncService.refreshCounts();
   }
  
   /// CHECK LOGIN STATUS

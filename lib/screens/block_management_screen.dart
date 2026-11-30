@@ -1,7 +1,11 @@
-//screen/block_managment_screen.dart
-import 'package:dfms/services/block_api_service.dart';
+﻿//screen/block_managment_screen.dart
+import 'package:calviq/services/block_api_service.dart';
+import 'package:calviq/services/paginated_list_controller.dart';
 import 'package:flutter/material.dart';
-import 'package:dfms/screens/cow_profile_screen.dart';
+import 'package:calviq/screens/cow_profile_screen.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
+import 'package:calviq/widgets/empty_state.dart';
 
 
 class BlockManagementScreen extends StatefulWidget {
@@ -35,15 +39,15 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
 
     try {
       final blocks = await BlockApiService.getBlocksWithStats();
-      
+
       _allBlocks = blocks.map((apiBlock) {
       final occupancyRate = apiBlock.capacity > 0
     ? (apiBlock.animalCount / apiBlock.capacity) * 100
     : 0.0;
 
-        
+
         BlockStatus status;
-        
+
         if (occupancyRate >= 90) {
           status = BlockStatus.full;
         } else if (occupancyRate >= 75) {
@@ -51,7 +55,7 @@ class _BlockManagementScreenState extends State<BlockManagementScreen> {
         } else {
           status = BlockStatus.available;
         }
-        
+
         if (apiBlock.initialStatus == 'full') {
           status = BlockStatus.full;
         } else if (apiBlock.initialStatus == 'optimal') {
@@ -98,19 +102,15 @@ if (widget.highlightBlockId != null) {
     }
   }
 
-  Future<void> _refreshData() async {
-    await _loadBlocks();
-  }
-
   void _applyFilters() {
     setState(() {
       if (_statusFilters.isEmpty && _typeFilters.isEmpty) {
         _filteredBlocks = _allBlocks;
       } else {
         _filteredBlocks = _allBlocks.where((block) {
-          final statusMatch = _statusFilters.isEmpty || 
+          final statusMatch = _statusFilters.isEmpty ||
               _statusFilters.contains(_getStatusString(block.status));
-          final typeMatch = _typeFilters.isEmpty || 
+          final typeMatch = _typeFilters.isEmpty ||
               _typeFilters.contains(block.type);
           return statusMatch && typeMatch;
         }).toList();
@@ -140,46 +140,42 @@ if (widget.highlightBlockId != null) {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-  backgroundColor: const Color(0xFFF8FAFC),
+  backgroundColor: context.bgColor,
 
   // 🔥 ADD HERE
   floatingActionButton: FloatingActionButton.extended(
     onPressed: _addNewBlock,
     backgroundColor: const Color(0xFF10B981),
     icon: const Icon(Icons.add, color: Colors.white),
-    label: const Text(
-      "Add Block",
-      style: TextStyle(
+    label: Text(
+      'block_add'.tr(),
+      style: const TextStyle(
         color: Colors.white,
         fontWeight: FontWeight.w600,
       ),
     ),
   ),
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Farm Blocks',
+        title: Text(
+          'block_title'.tr(),
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
         centerTitle: true,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Color(0xFF1E293B)),
-            onPressed: _refreshData,
-          ),
           Stack(
             children: [
               IconButton(
-                icon: const Icon(Icons.filter_list, color: Color(0xFF1E293B)),
+                icon: Icon(Icons.filter_list, color: context.textPrimary),
                 onPressed: _showFiltersPopup,
               ),
               if (_statusFilters.isNotEmpty || _typeFilters.isNotEmpty)
@@ -226,7 +222,7 @@ if (widget.highlightBlockId != null) {
                         children: [
                           Flexible(
                             child: _buildSummaryStat(
-                              'Total Blocks',
+                              'dashboard_blocks'.tr(),
                               Icons.grid_view,
                               '${_allBlocks.length}',
                             ),
@@ -234,7 +230,7 @@ if (widget.highlightBlockId != null) {
                           const SizedBox(width: 12),
                           Flexible(
                             child: _buildSummaryStat(
-                              'Total Animals',
+                              'dashboard_total_animals'.tr(),
                               Icons.people,
                               '$_totalAnimals',
                             ),
@@ -261,7 +257,7 @@ if (widget.highlightBlockId != null) {
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: const Color(0xFF64748B),
+                              color: context.textSecondary,
                               letterSpacing: 0.5,
                             ),
                           ),
@@ -273,7 +269,7 @@ if (widget.highlightBlockId != null) {
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFFFEF2F2),
+                                      color: context.errorBgColor,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Row(
@@ -285,11 +281,11 @@ if (widget.highlightBlockId != null) {
                                         ),
                                         const SizedBox(width: 4),
                                         Text(
-                                          'Clear Filters',
-                                          style: TextStyle(
+                                          'common_clear'.tr(),
+                                          style: const TextStyle(
                                             fontSize: 10,
                                             fontWeight: FontWeight.w600,
-                                            color: const Color(0xFFDC2626),
+                                            color: Color(0xFFDC2626),
                                           ),
                                         ),
                                       ],
@@ -300,16 +296,16 @@ if (widget.highlightBlockId != null) {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFF8FAFC),
+                                  color: context.bgColor,
                                   borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  border: Border.all(color: context.borderColor),
                                 ),
                                 child: Text(
-                                  '${_filteredBlocks.length} Blocks',
-                                  style: const TextStyle(
+                                  '${_filteredBlocks.length} ${'block_title'.tr()}',
+                                  style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: Color(0xFF1E293B),
+                                    color: context.textPrimary,
                                   ),
                                 ),
                               ),
@@ -330,32 +326,36 @@ if (widget.highlightBlockId != null) {
             ),
           ],
         )
-      : SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  children: _filteredBlocks.map((block) {
-                    return _buildBlockCard(block);
-                  }).toList(),
+      : RefreshIndicator(
+          onRefresh: _loadBlocks,
+          color: const Color(0xFF166634),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    children: _filteredBlocks.map((block) {
+                      return _buildBlockCard(block);
+                    }).toList(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _buildAddBlockButton(),
-              ),
-              const SizedBox(height: 24),
-            ],
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _buildAddBlockButton(),
+                ),
+                const SizedBox(height: 24),
+              ],
+            ),
           ),
         ),
 ),
                   ],
                 ),
     );
-  
+
   }
 
   Widget _buildLoadingState() {
@@ -368,9 +368,9 @@ if (widget.highlightBlockId != null) {
           ),
           const SizedBox(height: 16),
           Text(
-            'Loading blocks...',
+            'common_loading'.tr(),
             style: TextStyle(
-              color: const Color(0xFF64748B),
+              color: context.textSecondary,
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
@@ -392,9 +392,9 @@ if (widget.highlightBlockId != null) {
           ),
           const SizedBox(height: 16),
           Text(
-            _errorMessage ?? 'Failed to load blocks',
-            style: const TextStyle(
-              color: Color(0xFF1E293B),
+            _errorMessage ?? 'dashboard_failed_to_load'.tr(),
+            style: TextStyle(
+              color: context.textPrimary,
               fontSize: 16,
               fontWeight: FontWeight.w500,
             ),
@@ -414,9 +414,9 @@ if (widget.highlightBlockId != null) {
                 vertical: 12,
               ),
             ),
-            child: const Text(
-              'Try Again',
-              style: TextStyle(
+            child: Text(
+              'common_try_again'.tr(),
+              style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
@@ -428,48 +428,10 @@ if (widget.highlightBlockId != null) {
   }
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 80,
-            height: 80,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: Icon(
-                Icons.grid_view,
-                size: 32,
-                color: const Color(0xFF94A3B8),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            _allBlocks.isEmpty ? 'No blocks created yet' : 'No blocks match filters',
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF1E293B),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            _allBlocks.isEmpty
-                ? 'Add your first block to get started'
-                : 'Try adjusting your filters',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 14,
-              color: Color(0xFF64748B),
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-        ],
-      ),
+    return const EmptyStateWidget(
+      icon: Icons.grid_view_rounded,
+      title: 'No Blocks Added',
+      subtitle: 'Add paddocks or housing blocks to organise your animals by location.',
     );
   }
 
@@ -531,18 +493,18 @@ if (widget.highlightBlockId != null) {
 
 Widget _buildBlockCard(BlockData block) {
   final statusStyle = _getStatusStyle(block.status);
-  final double percentage = block.capacity > 0 
-      ? (block.count / block.capacity) * 100 
+  final double percentage = block.capacity > 0
+      ? (block.count / block.capacity) * 100
       : 0.0; // Directly declare as double
-  
+
   final isMilkingBlock = block.milk > 0;
 
   return Container(
     margin: const EdgeInsets.only(bottom: 12),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.cardColor,
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: const Color(0xFFE2E8F0)),
+      border: Border.all(color: context.borderColor),
       boxShadow: [
         BoxShadow(
           color: Colors.black.withOpacity(0.03),
@@ -591,10 +553,10 @@ Widget _buildBlockCard(BlockData block) {
                             Expanded(
                               child: Text(
                                 block.name,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF1E293B),
+                                  color: context.textPrimary,
                                 ),
                               ),
                             ),
@@ -618,9 +580,9 @@ Widget _buildBlockCard(BlockData block) {
                         const SizedBox(height: 2),
                         Text(
                           block.type,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF64748B),
+                            color: context.textSecondary,
                           ),
                         ),
                       ],
@@ -636,11 +598,11 @@ Widget _buildBlockCard(BlockData block) {
                     child: Column(
                       children: [
                         Text(
-                          'ANIMALS',
+                          'common_animals'.tr().toUpperCase(),
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
-                            color: const Color(0xFF64748B),
+                            color: context.textSecondary,
                             letterSpacing: 0.5,
                           ),
                         ),
@@ -652,19 +614,19 @@ Widget _buildBlockCard(BlockData block) {
                           children: [
                             Text(
                               '${block.count}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF1E293B),
+                                color: context.textPrimary,
                               ),
                             ),
                             const SizedBox(width: 2),
                             Text(
                               '/${block.capacity}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
-                                color: Color(0xFF64748B),
+                                color: context.textSecondary,
                               ),
                             ),
                           ],
@@ -680,7 +642,7 @@ Widget _buildBlockCard(BlockData block) {
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
-                            color: const Color(0xFF64748B),
+                            color: context.textSecondary,
                             letterSpacing: 0.5,
                           ),
                         ),
@@ -704,7 +666,7 @@ Widget _buildBlockCard(BlockData block) {
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
-                            color: const Color(0xFF64748B),
+                            color: context.textSecondary,
                             letterSpacing: 0.5,
                           ),
                         ),
@@ -714,7 +676,7 @@ Widget _buildBlockCard(BlockData block) {
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
-                            color: isMilkingBlock ? const Color(0xFF3B82F6) : const Color(0xFF64748B),
+                            color: isMilkingBlock ? const Color(0xFF3B82F6) : context.textSecondary,
                           ),
                         ),
                       ],
@@ -727,7 +689,7 @@ Widget _buildBlockCard(BlockData block) {
               Container(
                 height: 8,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE2E8F0),
+                  color: context.borderColor,
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: FractionallySizedBox(
@@ -745,17 +707,17 @@ Widget _buildBlockCard(BlockData block) {
 
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.access_time,
                     size: 12,
-                    color: Color(0xFF64748B),
+                    color: context.textSecondary,
                   ),
                   const SizedBox(width: 4),
                   Text(
                     'Last Milking: ${block.lastMilking}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10,
-                      color: Color(0xFF64748B),
+                      color: context.textSecondary,
                     ),
                   ),
                 ],
@@ -765,9 +727,9 @@ Widget _buildBlockCard(BlockData block) {
                 Container(
                   margin: const EdgeInsets.only(top: 16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: context.bgColor,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: context.borderColor),
                   ),
                   child: Material(
                     color: Colors.transparent,
@@ -779,9 +741,9 @@ Widget _buildBlockCard(BlockData block) {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Text(
-                              'View Animal List',
-                              style: TextStyle(
+                            Text(
+                              'common_view_all'.tr(),
+                              style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                                 color: Color(0xFF3B82F6),
@@ -814,9 +776,9 @@ Widget _buildBlockCard(BlockData block) {
         borderRadius: BorderRadius.circular(12),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardColor,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
+            border: Border.all(color: context.borderColor, width: 1),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withOpacity(0.05),
@@ -870,7 +832,7 @@ Widget _buildBlockCard(BlockData block) {
       const Color(0xFF06B6D4),
       const Color(0xFFF97316),
     ];
-    
+
     final hash = blockId.hashCode.abs();
     return colors[hash % colors.length];
   }
@@ -884,22 +846,22 @@ Widget _buildBlockCard(BlockData block) {
   _BlockStatusStyle _getStatusStyle(BlockStatus status) {
     switch (status) {
       case BlockStatus.full:
-        return const _BlockStatusStyle(
-          label: 'FULL',
-          backgroundColor: Color(0xFFFEF2F2),
-          textColor: Color(0xFFDC2626),
+        return _BlockStatusStyle(
+          label: 'block_full'.tr(args: ['']).trim(),
+          backgroundColor: context.errorBgColor,
+          textColor: const Color(0xFFDC2626),
         );
       case BlockStatus.optimal:
-        return const _BlockStatusStyle(
+        return _BlockStatusStyle(
           label: 'OPTIMAL',
-          backgroundColor: Color(0xFFF0FDF4),
-          textColor: Color(0xFF16A34A),
+          backgroundColor: context.successBgColor,
+          textColor: const Color(0xFF16A34A),
         );
       case BlockStatus.available:
-        return const _BlockStatusStyle(
+        return _BlockStatusStyle(
           label: 'AVAILABLE',
-          backgroundColor: Color(0xFFEFF6FF),
-          textColor: Color(0xFF2563EB),
+          backgroundColor: context.infoBgColor,
+          textColor: const Color(0xFF2563EB),
         );
     }
   }
@@ -913,7 +875,7 @@ Widget _buildBlockCard(BlockData block) {
           insetPadding: const EdgeInsets.all(20),
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.cardColor,
               borderRadius: BorderRadius.circular(20),
               boxShadow: [
                 BoxShadow(
@@ -938,11 +900,11 @@ Widget _buildBlockCard(BlockData block) {
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF1E293B),
+                            color: context.textPrimary,
                           ),
                         ),
                         IconButton(
-                          icon: Icon(Icons.close, color: Color(0xFF64748B)),
+                          icon: Icon(Icons.close, color: context.textSecondary),
                           onPressed: () => Navigator.pop(context),
                         ),
                       ],
@@ -975,17 +937,17 @@ Widget _buildBlockCard(BlockData block) {
                             children: [
                               Text(
                                 block.name,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF1E293B),
+                                  color: context.textPrimary,
                                 ),
                               ),
                               Text(
                                 block.type,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 14,
-                                  color: Color(0xFF64748B),
+                                  color: context.textSecondary,
                                 ),
                               ),
                               const SizedBox(height: 8),
@@ -1023,15 +985,15 @@ Widget _buildBlockCard(BlockData block) {
                             onPressed: () => Navigator.pop(context),
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 14),
-                              side: const BorderSide(color: Color(0xFFE2E8F0)),
+                              side: BorderSide(color: context.borderColor),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                               ),
                             ),
-                            child: const Text(
-                              'Close',
+                            child: Text(
+                              'common_close'.tr(),
                               style: TextStyle(
-                                color: Color(0xFF64748B),
+                                color: context.textSecondary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -1052,9 +1014,9 @@ Widget _buildBlockCard(BlockData block) {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                               ),
-                              child: const Text(
-                                'View Animals',
-                                style: TextStyle(
+                              child: Text(
+                                'common_animals'.tr(),
+                                style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -1081,16 +1043,16 @@ Widget _buildBlockCard(BlockData block) {
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(
-                color: Color(0xFF64748B),
+              style: TextStyle(
+                color: context.textSecondary,
                 fontSize: 14,
               ),
             ),
           ),
           Text(
             value,
-            style: const TextStyle(
-              color: Color(0xFF1E293B),
+            style: TextStyle(
+              color: context.textPrimary,
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
@@ -1124,14 +1086,14 @@ Widget _buildBlockCard(BlockData block) {
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Block ${newBlock.name} added successfully'),
+          content: Text('block_add'.tr() + ' ${newBlock.name}'),
           backgroundColor: const Color(0xFF10B981),
         ),
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to add block: $e'),
+          content: Text('${'common_failed'.tr()}: $e'),
           backgroundColor: const Color(0xFFDC2626),
         ),
       );
@@ -1155,7 +1117,7 @@ Widget _buildBlockCard(BlockData block) {
               insetPadding: const EdgeInsets.all(20),
               child: Container(
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.cardColor,
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
@@ -1180,11 +1142,11 @@ Widget _buildBlockCard(BlockData block) {
                               style: TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF1E293B),
+                                color: context.textPrimary,
                               ),
                             ),
                             IconButton(
-                              icon: Icon(Icons.close, color: Color(0xFF64748B)),
+                              icon: Icon(Icons.close, color: context.textSecondary),
                               onPressed: () => Navigator.pop(context),
                             ),
                           ],
@@ -1192,19 +1154,19 @@ Widget _buildBlockCard(BlockData block) {
                         const SizedBox(height: 8),
                         Text(
                           'Select status and type to filter blocks',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
-                            color: Color(0xFF64748B),
+                            color: context.textSecondary,
                           ),
                         ),
                         const SizedBox(height: 24),
 
-                        const Text(
+                        Text(
                           'Status',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF1E293B),
+                            color: context.textPrimary,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -1217,18 +1179,18 @@ Widget _buildBlockCard(BlockData block) {
                               label: Text(
                                 status,
                                 style: TextStyle(
-                                  color: isSelected ? const Color(0xFF3B82F6) : const Color(0xFF64748B),
+                                  color: isSelected ? const Color(0xFF3B82F6) : context.textSecondary,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
                               selected: isSelected,
-                              backgroundColor: Colors.white,
-                              selectedColor: const Color(0xFFEFF6FF),
+                              backgroundColor: context.cardColor,
+                              selectedColor: context.infoBgColor,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                                 side: BorderSide(
-                                  color: isSelected ? const Color(0xFF3B82F6) : const Color(0xFFE2E8F0),
+                                  color: isSelected ? const Color(0xFF3B82F6) : context.borderColor,
                                   width: 1,
                                 ),
                               ),
@@ -1246,12 +1208,12 @@ Widget _buildBlockCard(BlockData block) {
                         ),
                         const SizedBox(height: 24),
 
-                        const Text(
+                        Text(
                           'Block Type',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF1E293B),
+                            color: context.textPrimary,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -1274,18 +1236,18 @@ Widget _buildBlockCard(BlockData block) {
                               label: Text(
                                 type,
                                 style: TextStyle(
-                                  color: isSelected ? const Color(0xFF3B82F6) : const Color(0xFF64748B),
+                                  color: isSelected ? const Color(0xFF3B82F6) : context.textSecondary,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
                               selected: isSelected,
-                              backgroundColor: Colors.white,
-                              selectedColor: const Color(0xFFEFF6FF),
+                              backgroundColor: context.cardColor,
+                              selectedColor: context.infoBgColor,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                                 side: BorderSide(
-                                  color: isSelected ? const Color(0xFF3B82F6) : const Color(0xFFE2E8F0),
+                                  color: isSelected ? const Color(0xFF3B82F6) : context.borderColor,
                                   width: 1,
                                 ),
                               ),
@@ -1312,14 +1274,14 @@ Widget _buildBlockCard(BlockData block) {
                                 },
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(vertical: 14),
-                                  side: const BorderSide(color: Color(0xFFE2E8F0)),
+                                  side: BorderSide(color: context.borderColor),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                 ),
-                                child: const Text(
-                                  'Clear All',
-                                  style: TextStyle(
+                                child: Text(
+                                  'common_clear'.tr(),
+                                  style: const TextStyle(
                                     color: Color(0xFFDC2626),
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -1340,9 +1302,9 @@ Widget _buildBlockCard(BlockData block) {
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                 ),
-                                child: const Text(
-                                  'Apply Filters',
-                                  style: TextStyle(
+                                child: Text(
+                                  'common_done'.tr(),
+                                  style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -1398,7 +1360,7 @@ class AddBlockScreen extends StatelessWidget {
       builder: (context, setState) {
         return Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardColor,
             borderRadius: BorderRadius.circular(20),
           ),
           child: SingleChildScrollView(
@@ -1412,15 +1374,15 @@ class AddBlockScreen extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Add New Block',
+                        'block_add'.tr(),
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF1E293B),
+                          color: context.textPrimary,
                         ),
                       ),
                       IconButton(
-                        icon: Icon(Icons.close, color: Color(0xFF64748B)),
+                        icon: Icon(Icons.close, color: context.textSecondary),
                         onPressed: onCancel,
                       ),
                     ],
@@ -1428,9 +1390,9 @@ class AddBlockScreen extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     'Enter details for the new block',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
-                      color: Color(0xFF64748B),
+                      color: context.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -1560,15 +1522,15 @@ class AddBlockScreen extends StatelessWidget {
                                 onPressed: onCancel,
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(vertical: 14),
-                                  side: const BorderSide(color: Color(0xFFE2E8F0)),
+                                  side: BorderSide(color: context.borderColor),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                 ),
-                                child: const Text(
-                                  'Cancel',
+                                child: Text(
+                                  'common_cancel'.tr(),
                                   style: TextStyle(
-                                    color: Color(0xFF64748B),
+                                    color: context.textSecondary,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -1599,9 +1561,9 @@ class AddBlockScreen extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                 ),
-                                child: const Text(
-                                  'Add Block',
-                                  style: TextStyle(
+                                child: Text(
+                                  'block_add'.tr(),
+                                  style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -1634,49 +1596,78 @@ class AnimalListScreen extends StatefulWidget {
 }
 
 class _AnimalListScreenState extends State<AnimalListScreen> {
+  // Animals of the block, loaded 50 at a time (server-side paging).
+  late final PaginatedListController _list = PaginatedListController(
+    endpoint: BlockApiService.animalsInBlockEndpoint(widget.block.id),
+    pageSize: 50,
+    includeTotal: true,
+  );
   List<CowData> _animals = [];
-  bool _isLoading = true;
-  String? _errorMessage;
+
+  bool get _isLoading => _list.isLoading || !_list.hasStarted;
+  // Only a failed first page replaces the list with the error state; a failed
+  // next page keeps the loaded animals and shows a retry footer.
+  String? get _errorMessage =>
+      _list.hasError && _animals.isEmpty ? 'Failed to load animals: ${_list.error}' : null;
 
   @override
   void initState() {
     super.initState();
-    _loadAnimals();
+    _list.addListener(_onListChanged);
+    _list.refresh();
   }
 
-  Future<void> _loadAnimals() async {
+  @override
+  void dispose() {
+    _list.removeListener(_onListChanged);
+    _list.dispose();
+    super.dispose();
+  }
+
+  void _onListChanged() {
+    if (!mounted) return;
     setState(() {
-      _isLoading = true;
-      _errorMessage = null;
+      _animals = _list.items.map((e) => CowData.fromApiJson(e)).toList();
     });
-
-    try {
-      final animals = await BlockApiService.getAnimalsInBlock(widget.block.id);
-      setState(() {
-        _animals = animals;
-        _isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'Failed to load animals: $e';
-      });
-    }
   }
+
+  Future<void> _loadAnimals() => _list.refresh();
 
   Future<void> _refreshData() async {
     await _loadAnimals();
   }
 
+  /// Spinner while the next page loads; a retry link if it failed.
+  Widget _buildListFooter() {
+    if (_list.hasError) {
+      return Center(
+        child: TextButton.icon(
+          onPressed: _list.retry,
+          icon: const Icon(Icons.refresh, size: 18, color: Color(0xFF14532D)),
+          label: Text('common_retry'.tr(), style: const TextStyle(color: Color(0xFF14532D))),
+        ),
+      );
+    }
+    // Fill the screen if the first page is shorter than the viewport.
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _list.loadMore(); });
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox(width: 22, height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF14532D))),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
         title: Column(
@@ -1684,27 +1675,21 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
           children: [
             Text(
               widget.block.name,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
+                color: context.textPrimary,
               ),
             ),
             Text(
-              '${widget.block.count} Animals',
-              style: const TextStyle(
+              '${widget.block.count} ${'common_animals'.tr()}',
+              style: TextStyle(
                 fontSize: 12,
-                color: Color(0xFF64748B),
+                color: context.textSecondary,
               ),
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Color(0xFF1E293B)),
-            onPressed: _refreshData,
-          ),
-        ],
       ),
       body: _isLoading
           ? _buildLoadingState()
@@ -1716,9 +1701,9 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
                       margin: const EdgeInsets.all(16),
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: context.cardColor,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: context.borderColor),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withOpacity(0.05),
@@ -1754,17 +1739,17 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
                               children: [
                                 Text(
                                   widget.block.type,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
-                                    color: Color(0xFF1E293B),
+                                    color: context.textPrimary,
                                   ),
                                 ),
                                 Text(
-                                  'Capacity: ${widget.block.count}/${widget.block.capacity} animals',
-                                  style: const TextStyle(
+                                  'Capacity: ${widget.block.count}/${widget.block.capacity} ${'common_animals'.tr()}',
+                                  style: TextStyle(
                                     fontSize: 12,
-                                    color: Color(0xFF64748B),
+                                    color: context.textSecondary,
                                   ),
                                 ),
                               ],
@@ -1774,7 +1759,7 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFEFF6FF),
+                                color: context.infoBgColor,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
@@ -1795,28 +1780,28 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'ANIMALS IN BLOCK',
+                          Text(
+                            'dashboard_animals_in_block'.tr().toUpperCase(),
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF64748B),
+                              color: context.textSecondary,
                               letterSpacing: 0.5,
                             ),
                           ),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
+                              color: context.bgColor,
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                              border: Border.all(color: context.borderColor),
                             ),
                             child: Text(
-                              '${_animals.length} Animals',
-                              style: const TextStyle(
+                              '${_list.total} ${'common_animals'.tr()}',
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF1E293B),
+                                color: context.textPrimary,
                               ),
                             ),
                           ),
@@ -1830,13 +1815,17 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
                           : RefreshIndicator(
                               onRefresh: _refreshData,
                               color: const Color(0xFF14532D),
-                              child: ListView.builder(
-                                padding: const EdgeInsets.all(16),
-                                itemCount: _animals.length,
-                                itemBuilder: (context, index) {
-                                  final animal = _animals[index];
-                                  return _buildAnimalCard(animal, context);
-                                },
+                              child: NotificationListener<ScrollNotification>(
+                                onNotification: _list.onScroll,
+                                child: ListView.builder(
+                                  padding: const EdgeInsets.all(16),
+                                  itemCount: _animals.length + (_list.hasNext || _list.hasError ? 1 : 0),
+                                  itemBuilder: (context, index) {
+                                    if (index >= _animals.length) return _buildListFooter();
+                                    final animal = _animals[index];
+                                    return _buildAnimalCard(animal, context);
+                                  },
+                                ),
                               ),
                             ),
                     ),
@@ -1855,9 +1844,9 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            'Loading animals...',
+            'dashboard_loading_animals'.tr(),
             style: TextStyle(
-              color: const Color(0xFF64748B),
+              color: context.textSecondary,
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
@@ -1879,9 +1868,9 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            _errorMessage ?? 'Failed to load animals',
-            style: const TextStyle(
-              color: Color(0xFF1E293B),
+            _errorMessage ?? 'dashboard_failed_load_animals'.tr(),
+            style: TextStyle(
+              color: context.textPrimary,
               fontSize: 16,
               fontWeight: FontWeight.w500,
             ),
@@ -1901,9 +1890,9 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
                 vertical: 12,
               ),
             ),
-            child: const Text(
-              'Try Again',
-              style: TextStyle(
+            child: Text(
+              'common_try_again'.tr(),
+              style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
@@ -1923,7 +1912,7 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
             width: 80,
             height: 80,
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
+              color: context.neutralBgColor,
               shape: BoxShape.circle,
             ),
             child: Center(
@@ -1936,20 +1925,20 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
           ),
           const SizedBox(height: 24),
           Text(
-            'No animals in this block',
-            style: const TextStyle(
+            'dashboard_no_animals_in_block'.tr(),
+            style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF1E293B),
+              color: context.textPrimary,
             ),
           ),
           const SizedBox(height: 8),
           Text(
             'Animals added to this block will appear here',
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
-              color: Color(0xFF64748B),
+              color: context.textSecondary,
               fontWeight: FontWeight.w400,
             ),
           ),
@@ -1962,9 +1951,9 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.03),
@@ -2009,18 +1998,18 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
                     children: [
                       Text(
                         'Tag: ${animal.tagNumber}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF1E293B),
+                          color: context.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         '${animal.breed} • ${animal.age} years',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF64748B),
+                          color: context.textSecondary,
                         ),
                       ),
                     ],
@@ -2058,7 +2047,7 @@ class _AnimalListScreenState extends State<AnimalListScreen> {
       const Color(0xFFEF4444),
       const Color(0xFF06B6D4),
     ];
-    
+
     final hash = blockId.hashCode.abs();
     return colors[hash % colors.length];
   }

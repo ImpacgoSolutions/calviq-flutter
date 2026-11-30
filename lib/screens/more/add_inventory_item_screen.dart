@@ -1,5 +1,5 @@
-import "package:dfms/models/inventory_item.dart";
-import "package:dfms/services/inventory_service.dart";
+﻿import "package:calviq/models/inventory_item.dart";
+import "package:calviq/services/inventory_service.dart";
 import 'package:flutter/material.dart';
 
 class AddInventoryScreen extends StatefulWidget {

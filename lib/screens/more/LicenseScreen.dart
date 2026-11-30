@@ -61,10 +61,10 @@ class LicenseScreen extends StatelessWidget {
               SizedBox(height: 20),
               _SectionTitle("1. License Grant"),
               _SectionText(
-                  "DFMS is licensed, not sold. Impacgo Solutions Pvt Ltd grants the user a limited, non-exclusive, non-transferable, revocable license to use the application strictly for internal farm business operations."),
+                  "DFMS is licensed, not sold. CALVIQ Pvt Ltd grants the user a limited, non-exclusive, non-transferable, revocable license to use the application strictly for internal farm business operations."),
               _SectionTitle("2. Ownership"),
               _SectionText(
-                  "All intellectual property rights, including software, design, code, branding, and system architecture remain the sole property of Impacgo Solutions Pvt Ltd."),
+                  "All intellectual property rights, including software, design, code, branding, and system architecture remain the sole property of CALVIQ Pvt Ltd."),
               _SectionTitle("3. Permitted Use"),
               _SectionText( 
                   "The license permits use of DFMS solely for managing livestock records, farm operations, inventory, and related business activities."),
@@ -80,19 +80,19 @@ class LicenseScreen extends StatelessWidget {
                   "Access to DFMS may require an active subscription or license fee. Failure to renew may result in suspension or termination of services."),
               _SectionTitle("6. Data Ownership"),
               _SectionText(
-                  "All farm data entered into DFMS remains the property of the respective farm or business. Impacgo Solutions Pvt Ltd does not claim ownership of user-generated data."),
+                  "All farm data entered into DFMS remains the property of the respective farm or business. CALVIQ Pvt Ltd does not claim ownership of user-generated data."),
               _SectionTitle("7. Termination"),
               _SectionText(
                   "This license may be terminated if the user violates these terms, engages in fraudulent activity, or fails to maintain an active license subscription."),
               _SectionTitle("8. Limitation of Liability"),
               _SectionText(
-                  "DFMS is a management tool and does not provide veterinary, financial, or legal advice. Impacgo Solutions Pvt Ltd shall not be liable for livestock loss, business loss, data loss, or operational decisions made by users."),
+                  "DFMS is a management tool and does not provide veterinary, financial, or legal advice. CALVIQ Pvt Ltd shall not be liable for livestock loss, business loss, data loss, or operational decisions made by users."),
               _SectionTitle("9. Governing Law"),
               _SectionText(
                   "This License Agreement shall be governed by the laws of India."),
               SizedBox(height: 20),
               Text(
-                "© 2026 Impacgo Solutions Pvt Ltd.\nAll rights reserved.",
+                "© 2026 CALVIQ Pvt Ltd.\nAll rights reserved.",
                 style: TextStyle(
                   fontSize: 12,
                   color: Color(0xFF6B7280),

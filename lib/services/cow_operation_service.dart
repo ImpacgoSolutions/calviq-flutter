@@ -192,6 +192,9 @@ class CowOperationService {
     try {
       // Get existing cow data
       final cowData = await ApiClient.get("${ApiConstants.cows}/$cowId");
+      if (cowData == null || cowData is! Map<String, dynamic>) {
+        throw Exception('Could not fetch cow data');
+      }
 
       // Build update payload
       final Map<String, dynamic> updateData = {

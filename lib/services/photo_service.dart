@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
@@ -67,7 +67,9 @@ class PhotoService {
     try {
       final f = File(localPath);
       if (await f.exists()) await f.delete();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('PhotoService error: $e');
+    }
   }
 
   // ── Upload ───────────────────────────────────────────────────────────────────
@@ -95,7 +97,9 @@ class PhotoService {
           return true;
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('PhotoService error: $e');
+    }
     return false;
   }
 

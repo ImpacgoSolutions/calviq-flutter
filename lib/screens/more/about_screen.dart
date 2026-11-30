@@ -1,9 +1,10 @@
-// lib/screens/more/about_screen.dart
+﻿// lib/screens/more/about_screen.dart
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../utils/constants.dart';
 import '../../utils/global_farm_data.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:calviq/utils/app_theme.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
@@ -26,20 +27,20 @@ class AboutScreen extends StatelessWidget {
         globalFarmData['farm_name'] ?? "Impacgo";
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.bgColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'About',
+        title: Text(
+          'about_title'.tr(),
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1E293B),
+            color: context.textPrimary,
           ),
         ),
       ),
@@ -81,23 +82,23 @@ class AboutScreen extends StatelessWidget {
             const SizedBox(height: 24),
 
             /// APP INFO
-            const Text(
-              'DAIRY FARM MANAGEMENT SYSTEM',
+            Text(
+              'CALVIQ',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
+                color: context.textPrimary,
               ),
             ),
 
             const SizedBox(height: 8),
 
-            const Text(
-              'Version 2.4.1',
+            Text(
+              'about_version'.tr(),
               style: TextStyle(
                 fontSize: 14,
-                color: Color(0xFF64748B),
+                color: context.textSecondary,
               ),
             ),
 
@@ -107,9 +108,9 @@ class AboutScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.cardColor,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFF3F4F6)),
+                border: Border.all(color: context.neutralBgColor),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.05),
@@ -119,21 +120,21 @@ class AboutScreen extends StatelessWidget {
                 ],
               ),
 
-              child: const Column(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'About DFMS',
+                    'CALVIQ',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
-                  SizedBox(height: 12),
+                  const SizedBox(height: 12),
                   Text(
-                    'DFMS is a comprehensive dairy farm management solution designed to streamline operations, monitor livestock health, manage inventory, track milk production, and improve overall farm productivity.',
-                    style: TextStyle(
+                    'about_description'.tr(),
+                    style: const TextStyle(
                       fontSize: 14,
                       color: Color(0xFF475569),
                       height: 1.5,
@@ -150,9 +151,9 @@ class AboutScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16),
 
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.cardColor,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFF3F4F6)),
+                border: Border.all(color: context.neutralBgColor),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.05),
@@ -165,20 +166,20 @@ class AboutScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Key Features',
+                  Text(
+                    'about_key_features'.tr(),
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 12),
-                  _buildFeatureItem('Livestock Management', Icons.pets),
-                  _buildFeatureItem('Health Monitoring', Icons.medical_services),
-                  _buildFeatureItem('Milk Production Tracking', Icons.water_drop),
-                  _buildFeatureItem('Inventory Management', Icons.inventory),
-                  _buildFeatureItem('Reports & Analytics', Icons.analytics),
+                  _buildFeatureItem(context, 'about_feature_livestock'.tr(), Icons.pets),
+                  _buildFeatureItem(context, 'about_feature_health'.tr(), Icons.medical_services),
+                  _buildFeatureItem(context, 'about_feature_milk'.tr(), Icons.water_drop),
+                  _buildFeatureItem(context, 'about_feature_inventory'.tr(), Icons.inventory),
+                  _buildFeatureItem(context, 'about_feature_reports'.tr(), Icons.analytics),
                 ],
               ),
             ),
@@ -190,9 +191,9 @@ class AboutScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16),
 
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.cardColor,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFF3F4F6)),
+                border: Border.all(color: context.neutralBgColor),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.05),
@@ -206,48 +207,53 @@ class AboutScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
 
-                  const Text(
-                    'Contact & Links',
+                  Text(
+                    'about_contact'.tr(),
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
 
                   const SizedBox(height: 12),
 
                   _buildLinkItem(
-                    'Website',
+                    context,
+                    'about_website'.tr(),
                     websiteUrl,
                     Icons.language,
                     () => _launchUrl(websiteUrl),
                   ),
 
                   _buildLinkItem(
-                    'Email',
+                    context,
+                    'about_email'.tr(),
                     supportEmail,
                     Icons.email,
                     () => _launchEmail(supportEmail),
                   ),
 
                   _buildLinkItem(
-                    'Phone',
+                    context,
+                    'about_phone'.tr(),
                     supportPhone,
                     Icons.phone,
                     () => _launchPhone(supportPhone),
                   ),
 
                   _buildLinkItem(
-                    'Privacy Policy',
-                    'View policy',
+                    context,
+                    'about_privacy'.tr(),
+                    'about_view_policy'.tr(),
                     Icons.privacy_tip,
                     () => context.push('/privacy-policy'),
                   ),
 
                   _buildLinkItem(
-                    'Terms of Service',
-                    'View terms',
+                    context,
+                    'about_terms'.tr(),
+                    'about_view_terms'.tr(),
                     Icons.description,
                     () => context.push('/terms'),
                   ),
@@ -258,10 +264,10 @@ class AboutScreen extends StatelessWidget {
             const SizedBox(height: 24),
 
             Text(
-              '© 2026 $farmName. All rights reserved.',
-              style: const TextStyle(
+              'about_copyright'.tr(args: [farmName]),
+              style: TextStyle(
                 fontSize: 12,
-                color: Color(0xFF64748B),
+                color: context.textSecondary,
               ),
             ),
 
@@ -296,7 +302,7 @@ class AboutScreen extends StatelessWidget {
     await launchUrl(phoneUri);
   }
 
-  Widget _buildFeatureItem(String text, IconData icon) {
+  Widget _buildFeatureItem(BuildContext context, String text, IconData icon) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -305,7 +311,7 @@ class AboutScreen extends StatelessWidget {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: const Color(0xFFDCFCE7),
+              color: context.successBorderColor,
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(icon, size: 16, color: const Color(0xFF059669)),
@@ -326,7 +332,7 @@ class AboutScreen extends StatelessWidget {
   }
 
   Widget _buildLinkItem(
-      String title, String value, IconData icon, VoidCallback onTap) {
+      BuildContext context, String title, String value, IconData icon, VoidCallback onTap) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -340,10 +346,10 @@ class AboutScreen extends StatelessWidget {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
+                  color: context.iconBoxColor,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(icon, size: 16, color: const Color(0xFF64748B)),
+                child: Icon(icon, size: 16, color: context.iconColor),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -352,25 +358,25 @@ class AboutScreen extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF475569),
+                        color: context.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       value,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF64748B),
+                        color: context.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.arrow_forward_ios,
-                  size: 14, color: Color(0xFF94A3B8)),
+              Icon(Icons.arrow_forward_ios,
+                  size: 14, color: context.iconColor),
             ],
           ),
         ),
