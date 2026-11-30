@@ -1,2 +1,21 @@
-# generated report exports (private, auto-deleted after retention)
-exports/
+# Secrets — never commit. Templates (.env.example, .env.*.example) are committed.
+.env
+.env.*
+!.env.example
+!.env.*.example
+firebase-service-account.json
+*.pem
+*.key
+
+# Installed packages — run `npm ci` on the server instead
+node_modules/
+
+# generated report exports (private, auto-deleted after retention).
+# Leading slash: only the top-level folder — NOT the source code in utils/exports/
+/exports/
+
+# Logs, editor and OS files, deploy backups
+*.log
+.deploy-backup/
+.DS_Store
+Thumbs.db

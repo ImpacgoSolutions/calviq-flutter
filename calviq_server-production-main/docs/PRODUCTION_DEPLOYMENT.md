@@ -10,6 +10,75 @@ This covers four code changes made on 27 Nov 2026:
 | Faster milk / animals / block-stats reports, monthly distinct-cow summary | [REPORT_QUERY_OPTIMIZATION.md](REPORT_QUERY_OPTIMIZATION.md) |
 | **Hardcoded database credentials removed from `server.js`** | the server now refuses to start without `DB_*` settings |
 | `.env.example` | lists every setting the server reads |
+| `deploy.sh` + `GET /api/health` | one-command, self-checking deployment with automatic rollback |
+
+---
+
+## Quick path: deploy with `deploy.sh` (Ubuntu server)
+
+The backend repository is `github.com/impacgodeveloper/calviq_server-production`. The server runs a git checkout of it.
+
+### Before the first deploy
+
+**1. Find out which database production really uses.**
+
+The current production code (`main`, 7 Aug 2026) falls back to the **old Supabase database** whenever `DB_*` settings are missing, and the committed `.env` has none. Check the running app:
+
+```bash
+pm2 env <id> | grep DB_                                  # or: sudo systemctl show <unit> -p Environment
+grep DB_ .env
+```
+
+If neither shows `DB_HOST`, production **is on Supabase**. Decide which database to use and set its `DB_*` values first.
+
+**2. Put the settings in `.env`, using `.env.example` as the template.**
+
+- `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL`
+- `JWT_SECRET_KEY`: **use a new value** (`openssl rand -hex 32`). The old one is committed in git. Everyone has to log in again once, and unsent offline saves are kept through that.
+- `REDIS_ENABLED=false` for the first deploy.
+
+**3. Make sure Node.js is version 20 or newer:** `node -v`. `geoip-lite` asks for Node 24; it ran on Node 22 in local tests, and npm only shows a warning.
+
+### First deploy
+
+The code currently on the server has no `deploy.sh` yet, so run a copy of it from `/tmp`:
+
+```bash
+cd /path/to/calviq_server-production
+git fetch origin
+git show origin/release/redis-offline-sync:deploy.sh > /tmp/deploy.sh
+bash /tmp/deploy.sh --dir "$PWD" --check                         # pre-flight only, changes nothing
+bash /tmp/deploy.sh --dir "$PWD" release/redis-offline-sync      # deploy
+```
+
+### Later deploys
+
+```bash
+./deploy.sh            # latest commit of the current branch
+./deploy.sh main       # or a named branch
+```
+
+### What `deploy.sh` does
+
+1. **Checks before touching anything:**
+   - Node 18 or newer, npm, git and curl are installed;
+   - it finds the app in pm2 by its folder (or uses `PM2_APP` / `SYSTEMD_SERVICE`);
+   - all `DB_*` settings and `JWT_SECRET_KEY` are set, in `.env` or the app's pm2 or systemd environment;
+   - there are no uncommitted code changes on the server.
+2. **Backs up** `.env`, `firebase-service-account.json` and the current commit, and moves the running `node_modules` aside, to `.deploy-backup/<time>/`.
+
+   This matters because, from this release on, `.env`, the Firebase key and `node_modules` are no longer tracked. A plain `git pull` would delete them from the server.
+3. **Updates the code** (fetch + checkout), then **puts the secrets back**.
+4. **Installs packages** with `npm ci --omit=dev` and checks the syntax.
+5. **Restarts the app**, then waits up to 90 seconds for `GET /api/health` to return `{"ok":true,"db":true,…}`.
+6. **If anything fails, rolls back automatically:** the previous commit, the exact previous `node_modules` (including packages installed by hand, such as `nodemailer` and `geoip-lite`, which the old `package.json` never listed), the secrets, and a restart.
+7. **If it's interrupted** (Ctrl+C, closed SSH session or an error), it still restores `.env` and the Firebase key, and prints how to go back by hand.
+
+It keeps the 3 most recent backups.
+
+### After it succeeds
+
+Watch `pm2 logs` for a while. Then turn on Redis as described in [section 2](#2-redis): set `REDIS_ENABLED=true`, run `./deploy.sh` again, and check `curl -s localhost:3000/api/health`, which should show `"redis":true`.
 
 ---
 

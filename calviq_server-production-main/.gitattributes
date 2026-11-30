@@ -1,0 +1,2 @@
+# Shell scripts must keep LF line endings (they run on the Ubuntu server)
+*.sh text eol=lf

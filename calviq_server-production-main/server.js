@@ -8106,6 +8106,17 @@ app.get("/api/super-admin/db-growth", verifySuperAdminToken, async (req, res) =>
   }
 });
 
+// Health check for deployments and uptime monitors (no auth, no details):
+// 200 when the database answers; redis: true / false / "disabled".
+app.get("/api/health", async (req, res) => {
+  const out = { ok: true, uptime_s: Math.round(process.uptime()), db: false, redis: cache.enabled() ? false : 'disabled' };
+  try { await pool.query('SELECT 1'); out.db = true; } catch (_) { out.ok = false; }
+  if (cache.enabled()) {
+    try { const s = await cache.stats(); out.redis = !!(s.connected && !s.breaker_open); } catch (_) { out.redis = false; }
+  }
+  res.status(out.ok ? 200 : 503).json(out);
+});
+
 // Performance monitoring (super admin only): API latency per route, PostgreSQL
 // statements and slow-query log, pool usage, process health, export jobs, cache.
 app.get("/api/super-admin/metrics", verifySuperAdminToken, async (req, res) => {
