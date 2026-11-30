@@ -53,6 +53,7 @@ app.*.map.json
 calviq_server-production-main/.env
 calviq_server-production-main/.env.*
 !calviq_server-production-main/.env.*.example
+!calviq_server-production-main/.env.example
 calviq_server-production-main/firebase-service-account.json
 calviq_server-production-main/node_modules/
 
